@@ -1,3 +1,4 @@
+import { getCamoTexture } from '../entities/operatorCamo.js';
 import * as THREE from 'three';
 import { assets } from '../engine/assets.js';
 import { pbr } from '../engine/pbr.js';
@@ -661,7 +662,7 @@ export const WEAPON_CATALOG = {
   pm:      { name: 'PL-15 LEBEDEV',   caliber: '9×19MM',     defaultMag: 14,  defaultRes: 42 },
 };
 
-function buildTacticalHand(isLeft, gloveMat, guardMat, skinMat, watchFaceMat) {
+function buildTacticalHand(isLeft, gloveMat, guardMat, watchFaceMat) {
   const hand = new THREE.Group();
   const side = isLeft ? 1 : -1;
 
@@ -671,7 +672,7 @@ function buildTacticalHand(isLeft, gloveMat, guardMat, skinMat, watchFaceMat) {
   hand.add(palm, knucklePlate);
 
   for (let f = 0; f < 4; f++) {
-    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.0068, 0.032, 3, 6), f === 0 ? skinMat : gloveMat);
+    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.0068, 0.032, 3, 6), gloveMat);
     finger.rotation.x = 1.05;
     finger.position.set(-0.021 + f * 0.014, -0.012, -0.044);
     hand.add(finger);
@@ -701,7 +702,7 @@ function buildTacticalHand(isLeft, gloveMat, guardMat, skinMat, watchFaceMat) {
  * [L] 1-Shaxs 3D Taktik Avto-Injektor ("Ukol" shprisi):
  * Chap qo'lda ko'tarilib bosiladigan yashil zardobli harbiy tibbiy shpris.
  */
-function buildStimInjectorMesh(sleeveMat, gloveMat, guardMat, skinMat, watchFaceMat) {
+function buildStimInjectorMesh(sleeveMat, gloveMat, guardMat, watchFaceMat) {
   const root = new THREE.Group();
   root.name = 'vm_stim_injector';
 
@@ -741,7 +742,7 @@ function buildStimInjectorMesh(sleeveMat, gloveMat, guardMat, skinMat, watchFace
   root.add(syringe);
 
   // Shprisni ushlagan taktik qo'lqop va bilak
-  const hand = buildTacticalHand(true, gloveMat, guardMat, skinMat, watchFaceMat);
+  const hand = buildTacticalHand(true, gloveMat, guardMat, watchFaceMat);
   hand.position.set(-0.016, -0.008, 0.028);
   hand.rotation.set(0.32, 0.48, -1.15);
   const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.042, 0.36, 10), sleeveMat);
@@ -777,36 +778,19 @@ export class FirstPersonWeapons {
 
     const fab = pbr.fabricTextures(3, 3);
     // Tarpedaning rasmga mos Multicam yashil-xaki yengi va to'q zaytun taktik qo'lqopi!
-    const camoCanvas = document.createElement('canvas');
-    camoCanvas.width = 64;
-    camoCanvas.height = 64;
-    const cctx = camoCanvas.getContext('2d');
-    if (cctx) {
-      cctx.fillStyle = '#4a5c39';
-      cctx.fillRect(0, 0, 64, 64);
-      const cols = ['#8c7a54', '#2e3c24', '#634d35', '#a89872'];
-      for (let i = 0; i < 65; i++) {
-        cctx.fillStyle = cols[i % cols.length];
-        cctx.fillRect((i * 19) % 60, (i * 31) % 60, 10, 6);
-      }
-    }
-    const sleeveCamoTex = new THREE.CanvasTexture(camoCanvas);
-    sleeveCamoTex.wrapS = sleeveCamoTex.wrapT = THREE.RepeatWrapping;
-    sleeveCamoTex.repeat.set(2, 2);
-    sleeveCamoTex.colorSpace = THREE.SRGBColorSpace;
+    const sleeveCamoTex = getCamoTexture('multicam');
 
     const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: sleeveCamoTex, bumpMap: fab.bumpMap, bumpScale: 0.014, roughness: 0.84 });
     const gloveMat = new THREE.MeshStandardMaterial({ color: 0x2d332b, bumpMap: fab.bumpMap, bumpScale: 0.009, roughness: 0.54, metalness: 0.14 });
     const guardMat = new THREE.MeshStandardMaterial({ color: 0x1e231e, roughness: 0.35, metalness: 0.72 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xcf9b74, roughness: 0.68 });
     const watchFaceMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
 
     const armGeo = new THREE.CylinderGeometry(0.033, 0.044, 0.42, 10);
     armGeo.rotateX(Math.PI / 2);
     this.rArm = new THREE.Mesh(armGeo, sleeveMat);
     this.lArm = new THREE.Mesh(armGeo, sleeveMat);
-    this.rHand = buildTacticalHand(false, gloveMat, guardMat, skinMat, watchFaceMat);
-    this.lHand = buildTacticalHand(true, gloveMat, guardMat, skinMat, watchFaceMat);
+    this.rHand = buildTacticalHand(false, gloveMat, guardMat, watchFaceMat);
+    this.lHand = buildTacticalHand(true, gloveMat, guardMat, watchFaceMat);
 
     this.armsGroup = new THREE.Group();
     this.armsGroup.add(this.rArm, this.lArm, this.rHand, this.lHand);
@@ -814,7 +798,7 @@ export class FirstPersonWeapons {
     this.headBobEnabled = true;
 
     // [L] 1-shaxs 3D Taktik Ukol (shpris) modeli va taymeri
-    this.stimInjector = buildStimInjectorMesh(sleeveMat, gloveMat, guardMat, skinMat, watchFaceMat);
+    this.stimInjector = buildStimInjectorMesh(sleeveMat, gloveMat, guardMat, watchFaceMat);
     this.stimInjector.visible = false;
     this.vmScene.add(this.stimInjector);
     this.stimT = 0;

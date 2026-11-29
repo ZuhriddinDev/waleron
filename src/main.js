@@ -1,3 +1,4 @@
+import { PlayableOperator } from './player/PlayableOperator.js';
 import * as THREE from 'three';
 import { Renderer } from './engine/renderer.js';
 import { ParticleSystem } from './engine/particles.js';
@@ -101,6 +102,7 @@ if (renderer.envMap) {
 const grenades = new GrenadeSystem(scene, particles);
 const classicPickups = new WeaponPickupManager(scene);
 const player = new Player(input, weapons, grenades);
+const playableOperator = new PlayableOperator(scene);
 const squad = new SquadSystem(scene, hud, particles);
 
 const menuCamera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 380);
@@ -156,6 +158,7 @@ renderer.onResize = (w, h) => {
 };
 
 function clearActiveMission() {
+  playableOperator.hide();
   sound.stopBaseSiren();
   sound.stopGeneratorHum();
   sound.stopVehicleEngine();
@@ -888,6 +891,8 @@ function gameLoop(now) {
 
   const cam = activeMission ? activeMission.getActiveCamera() : player.camera;
   const showVM = (state === 'PLAYING' || state === 'PAUSED') && player.alive && !inVehicle && !inCutscene;
+  playableOperator.update(player, state === 'PLAYING' ? dt : 0,
+    showVM && cam === player.camera && String(currentMissionId).startsWith('oper707_'));
   renderer.render(scene, cam, showVM ? weapons.vmScene : null, weapons.vmCamera);
   input.endFrame();
 }

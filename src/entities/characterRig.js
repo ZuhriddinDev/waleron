@@ -1,3 +1,4 @@
+import { getCamoTexture } from './operatorCamo.js';
 import * as THREE from 'three';
 import { assets } from '../engine/assets.js';
 import { pbr } from '../engine/pbr.js';
@@ -19,14 +20,14 @@ const ROLE_PRESETS = {
   tarpeda: {
     uniform: 0x4b5d3a, pants: 0x455636, vest: 0x435137, helmet: 0x34422d, boots: 0x635840, gloves: 0x31372e,
     camo: 'multicam', headgear: 'fast_comtac', masked: false, halfBalaclava: 0x4b5c3e, browGoggles: true,
-    skullMask: false, visor: false, pack: true, chestFlag: true, fourPouches: true, redStimPouch: true,
+    skullMask: false, visor: false, pack: true, chestFlag: true, fourPouches: true, redStimPouch: true, leftFlagPatch: true,
     bulk: 1.04, heightScale: 1.02, strideStyle: 1.0,
   },
   siroj: {
     uniform: 0xbfa178, pants: 0xb69870, vest: 0xa6885e, helmet: 0xba9c74, boots: 0xa88b62, gloves: 0x25282e,
     camo: 'desert_camo', headgear: 'fast_comtac', masked: false, skullMask: false, visor: true, pack: true,
     shemagh: true, shemaghColor: 0xb5966d, ammoBelt: true, groinPlate: true, fourPouches: true, hipPouch: true,
-    warmFace: true, bulk: 1.08, heightScale: 1.03, strideStyle: 0.98,
+    leftFlagPatch: true, warmFace: true, bulk: 1.08, heightScale: 1.03, strideStyle: 0.98,
   },
   ali: {
     uniform: 0x1b2230, pants: 0x171d29, vest: 0x12151d, helmet: 0x11141b, boots: 0x11141a, gloves: 0x14171f,
@@ -38,7 +39,7 @@ const ROLE_PRESETS = {
   mayor: {
     uniform: 0x394d2f, pants: 0x33452a, vest: 0x283524, helmet: 0x3b4f32, boots: 0x14171c,
     camo: 'woodland', headgear: 'cap', camoCap: true, masked: false, skullMask: false, visor: false, pack: false,
-    greyBeard: true, mustache: true, chestFlag: true, fourPouches: true, bareHands: true, noKneePads: true,
+    greyBeard: true, mustache: true, leftFlagPatch: true, chestFlag: true, fourPouches: true, bareHands: true, noKneePads: true,
     bulk: 1.06, heightScale: 1.03, strideStyle: 0.90,
   },
   general: {
@@ -148,63 +149,6 @@ function getSharedRigMat(key, factory) {
   RIG_MAT_CACHE.set(key, m);
   pbr.matCache?.set(`rigmat_${key}`, m);
   return m;
-}
-
-function getCamoTexture(kind) {
-  if (RIG_TEX_CACHE.has(`camo_${kind}`)) return RIG_TEX_CACHE.get(`camo_${kind}`);
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const g = c.getContext('2d');
-
-  const palettes = {
-    multicam: ['#4a5c39', '#8c7a54', '#2e3c24', '#634d35', '#a89872'],
-    navy_digital: ['#161c28', '#2a354d', '#0d1017', '#3c4b68', '#1f2838'],
-    desert_camo: ['#c2a37a', '#9c7d56', '#d8c2a0', '#6e543a', '#ae8f67'],
-    woodland: ['#384c2e', '#4f3a27', '#1c2618', '#5e7046', '#2b3a23'],
-  };
-  const pal = palettes[kind] || palettes.multicam;
-  g.fillStyle = pal[0];
-  g.fillRect(0, 0, 128, 128);
-
-  // Deterministik kamuflyaj naqshi (har safar bir xil aniq ko'rinish)
-  let seed = kind.length * 97 + 31;
-  const rand = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return (seed & 0xffff) / 65536;
-  };
-
-  if (kind === 'navy_digital') {
-    for (let i = 0; i < 220; i++) {
-      g.fillStyle = pal[1 + (i % (pal.length - 1))];
-      const px = Math.floor(rand() * 32) * 4;
-      const py = Math.floor(rand() * 32) * 4;
-      const pw = (1 + Math.floor(rand() * 4)) * 4;
-      const ph = (1 + Math.floor(rand() * 3)) * 4;
-      g.fillRect(px, py, pw, ph);
-    }
-  } else {
-    for (let i = 0; i < 150; i++) {
-      g.fillStyle = pal[1 + (i % (pal.length - 1))];
-      const cx = rand() * 128;
-      const cy = rand() * 128;
-      const rw = 6 + rand() * 18;
-      const rh = 4 + rand() * 11;
-      g.save();
-      g.translate(cx, cy);
-      g.rotate((rand() - 0.5) * 1.4);
-      g.fillRect(-rw * 0.5, -rh * 0.5, rw, rh);
-      g.restore();
-    }
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 2);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  RIG_TEX_CACHE.set(`camo_${kind}`, tex);
-  pbr.texCache?.set(`rig_camo_${kind}`, tex);
-  return tex;
 }
 
 function getPatchTexture(kind) {
@@ -365,13 +309,14 @@ export function buildAnatomicalSoldier({
 
   const buildFn = () => {
     const cfg = ROLE_PRESETS[role] || ROLE_PRESETS.tarpeda;
+    const featured = role === 'tarpeda' || role === 'ali' || role === 'siroj' || role === 'mayor';
     const bulk = cfg.bulk || 1.0;
     const hScale = cfg.heightScale || 1.0;
 
     const fab = pbr.fabricTextures(3, 3);
     const mTex = pbr.gunmetalTextures();
 
-    const varTint = (role === 'ali' || role === 'tarpeda' || role === 'siroj' || role === 'mayor')
+    const varTint = featured
       ? 0
       : (variant === 1 ? 0x060400 : variant === 2 ? -0x040302 : 0);
 
@@ -432,6 +377,11 @@ export function buildAnatomicalSoldier({
     belt.scale.set(1.08, 1, 0.78);
     belt.position.y = 0.93;
     body.add(pelvis, belt);
+    if (featured) {
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.036, 0.025), darkGearMat);
+      buckle.position.set(0, 0.93, -0.141);
+      body.add(buckle);
+    }
 
     if (cfg.groinPlate) {
       const groin = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.09, 4, 8), vestMat);
@@ -461,6 +411,14 @@ export function buildAnatomicalSoldier({
         const holster = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.09, 4, 8), darkGearMat);
         holster.position.set(0.082 * bulk, -0.14, 0);
         hip.add(holster);
+        if (featured) {
+          const strapGeometry = new THREE.CylinderGeometry(0.081 * bulk, 0.081 * bulk, 0.019, 10);
+          for (const height of [-0.135, -0.217]) {
+            const strap = new THREE.Mesh(strapGeometry, darkGearMat);
+            strap.position.y = height;
+            hip.add(strap);
+          }
+        }
       }
 
       const kneePivot = new THREE.Group();
@@ -484,6 +442,18 @@ export function buildAnatomicalSoldier({
       bootFoot.position.set(0, -0.405, -0.042);
 
       kneePivot.add(shin, bootAnkle, bootFoot);
+      if (featured) {
+        const sole = new THREE.Mesh(new THREE.CapsuleGeometry(0.059, 0.104, 4, 8), darkGearMat);
+        sole.rotation.x = Math.PI / 2;
+        sole.scale.z = 0.23;
+        sole.position.set(0, -0.435, -0.044);
+        const laces = new THREE.InstancedMesh(new THREE.BoxGeometry(0.041, 0.005, 0.006), darkGearMat, 4);
+        const placement = new THREE.Matrix4();
+        for (let i = 0; i < 4; i++) {
+          laces.setMatrixAt(i, placement.makeTranslation(0, -0.369 + i * 0.012, -0.083 + i * 0.005));
+        }
+        kneePivot.add(sole, laces);
+      }
       hip.add(kneePivot);
       body.add(hip);
       return { hip, kneePivot };
@@ -533,11 +503,26 @@ export function buildAnatomicalSoldier({
       frontPlate.castShadow = true;
       torso.add(frontPlate);
 
+      if (featured) {
+        const straps = new THREE.BoxGeometry(0.038, 0.25, 0.024);
+        for (const side of [-1, 1]) {
+          const strap = new THREE.Mesh(straps, darkGearMat);
+          strap.position.set(side * 0.128 * bulk, 0.41, -0.143 * bulk);
+          strap.rotation.z = side * -0.15;
+          torso.add(strap);
+        }
+      }
+
       const pouchOffsets = cfg.fourPouches ? [-0.125, -0.042, 0.042, 0.125] : [-0.105, 0, 0.105];
       for (const px of pouchOffsets) {
         const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.115, 0.052), vestMat);
         pouch.position.set(px * bulk, 0.205, -0.162 * bulk);
         torso.add(pouch);
+        if (featured) {
+          const flap = new THREE.Mesh(new THREE.BoxGeometry(0.071, 0.035, 0.015), darkGearMat);
+          flap.position.set(px * bulk, 0.248, -0.192 * bulk);
+          torso.add(flap);
+        }
       }
 
       if (cfg.redStimPouch) {
