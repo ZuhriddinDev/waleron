@@ -298,6 +298,7 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
     },
   });
 
+  activeMission.applyEnvironmentArt?.();
   renderer.applyGraphicsSettings(settings.current.graphics, scene);
   weapons.configureLoadout(activeMission.loadoutType || 'standard');
   player.applyGameplaySettings(settings.current.gameplay);
