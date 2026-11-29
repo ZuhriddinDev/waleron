@@ -146,6 +146,18 @@ class PBRLibrary {
     return { map, bumpMap: bump };
   }
 
+  surfaceRoughness(key, repX, repY, base, variation) {
+    return this._getCanvasTex(`rough_${key}`, repX, repY, false, (g, size) => {
+      g.fillStyle = `rgb(${base},${base},${base})`;
+      g.fillRect(0, 0, size, size);
+      for (let i = 0; i < 1450; i++) {
+        const value = base - ((i * 27) % variation);
+        g.fillStyle = `rgb(${value},${value},${value})`;
+        g.fillRect((i * 97) % size, (i * 127) % size, 2 + (i % 5), 2);
+      }
+    }, 128);
+  }
+
   /** Haqiqiy tog' tuprog'i, shag'al va g'ildirak izli yo'l teksturasi */
   groundTextures(repX = 18, repY = 64) {
     const map = this._getCanvasTex('soil_v2_alb', repX, repY, true, (g, s) => {
@@ -181,7 +193,7 @@ class PBRLibrary {
         g.fillRect((i * 89) % s, (i * 127) % s, 2 + (i % 4), 2 + (i % 4));
       }
     });
-    return { map, bumpMap: bump };
+    return { map, bumpMap: bump, roughnessMap: this.surfaceRoughness('soil', repX, repY, 250, 38) };
   }
 
   woodTextures(repX = 1, repY = 1) {
@@ -212,7 +224,11 @@ class PBRLibrary {
       g.strokeRect(3, 3, s - 6, s - 6);
       g.beginPath(); g.moveTo(0, s / 2); g.lineTo(s, s / 2); g.stroke();
     }, 256);
-    return { map };
+    return {
+      map,
+      bumpMap: this.surfaceRoughness('concrete_grain', repX, repY, 170, 42),
+      roughnessMap: this.surfaceRoughness('concrete', repX, repY, 242, 30),
+    };
   }
 
   fabricTextures(repX = 2, repY = 2) {
@@ -237,7 +253,7 @@ class PBRLibrary {
         g.fillRect((i * 53) % s, (i * 97) % s, 18, 1);
       }
     }, 256);
-    return { bumpMap: bump };
+    return { bumpMap: bump, roughnessMap: this.surfaceRoughness('gunmetal', 2, 2, 244, 68) };
   }
 
   /**

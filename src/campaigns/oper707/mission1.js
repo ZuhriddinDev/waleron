@@ -74,6 +74,9 @@ export class Oper707Mission1 extends Oper707MissionBase {
     this.cabinTime = 0;
     this.ambushTriggered = false;
     this.intelCollected = false;
+    this.dustTimer = 0;
+    this.dustPosition = new THREE.Vector3();
+    this.dustWind = new THREE.Vector3(0.9, 0.12, -0.25);
     this.sirojMove = new THREE.Vector3();
     this.sirojBriefingPos = new THREE.Vector3(4.4, 0, 53.5);
 
@@ -493,6 +496,18 @@ export class Oper707Mission1 extends Oper707MissionBase {
   }
 
   _onUpdateMission(dt, worldTime) {
+    if (this.sector >= 3 && (this.dustTimer -= dt) <= 0) {
+      this.dustTimer = 0.19;
+      const { x, z } = this.player.pos;
+      const dustX = x + (Math.random() - 0.5) * 18;
+      const dustZ = z - Math.random() * 16;
+      this.dustPosition.set(dustX, getTerrainHeight(dustX, dustZ) + 0.15, dustZ);
+      this.particles.spawnOne({
+        pos: this.dustPosition, vel: this.dustWind, life: 1.4, size: 0.025, grow: 0.6,
+        grav: 0, color: 0xb39b77,
+      });
+    }
+
     // 1-BOSQICH: Kazarmada karavotdan turish (2.8s silliq 1-shaxs kamera uyg'onishi) va NPC jonliligi
     if (this.sector === 1) {
       const spk = String(this.hud.activeSpeaker || '').toUpperCase();

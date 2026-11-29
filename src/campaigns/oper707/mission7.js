@@ -1,3 +1,4 @@
+import { pbr } from '../../engine/pbr.js';
 import * as THREE from 'three';
 import { setActiveTerrain, getTerrainHeight, makeBoxCollider } from '../../engine/physics.js';
 import { createMapHelpers } from '../../level/mapBuilder.js';
@@ -81,9 +82,10 @@ export class Oper707Mission7 extends Oper707MissionBase {
     });
     this.barrels = this.map.barrels;
 
+    const pavement = pbr.concreteTextures(24, 68);
     const tarmac = new THREE.Mesh(
       new THREE.PlaneGeometry(110, 310),
-      new THREE.MeshStandardMaterial({ color: 0x2d333d, roughness: 0.86 })
+      new THREE.MeshStandardMaterial({ color: 0x727b85, map: pavement.map, bumpMap: pavement.bumpMap, bumpScale: 0.09, roughnessMap: pavement.roughnessMap, roughness: 0.95 })
     );
     tarmac.rotation.x = -Math.PI / 2;
     tarmac.position.set(0, 0.01, -110);

@@ -1,3 +1,4 @@
+import { createMuzzleFlashTexture, ViewmodelSpring } from './WeaponViewModel.js';
 import * as THREE from 'three';
 import { assets } from '../engine/assets.js';
 import { pbr } from '../engine/pbr.js';
@@ -22,8 +23,8 @@ function sharedWeaponMaterials() {
   const mTex = pbr.gunmetalTextures();
   const wTex = pbr.woodTextures(1, 1);
   return {
-    steel: new THREE.MeshStandardMaterial({ color: 0x2a313a, bumpMap: mTex.bumpMap, bumpScale: 0.008, metalness: 0.88, roughness: 0.27 }),
-    darkSteel: new THREE.MeshStandardMaterial({ color: 0x161a20, bumpMap: mTex.bumpMap, bumpScale: 0.006, metalness: 0.91, roughness: 0.24 }),
+    steel: new THREE.MeshStandardMaterial({ color: 0x2a313a, bumpMap: mTex.bumpMap, roughnessMap: mTex.roughnessMap, bumpScale: 0.008, metalness: 0.88, roughness: 0.27 }),
+    darkSteel: new THREE.MeshStandardMaterial({ color: 0x161a20, bumpMap: mTex.bumpMap, roughnessMap: mTex.roughnessMap, bumpScale: 0.006, metalness: 0.91, roughness: 0.24 }),
     polymer: new THREE.MeshStandardMaterial({ color: 0x1d2126, roughness: 0.68, metalness: 0.12 }),
     olivePoly: new THREE.MeshStandardMaterial({ color: 0x323f2f, roughness: 0.62, metalness: 0.14 }),
     tanPoly: new THREE.MeshStandardMaterial({ color: 0x7c6b52, roughness: 0.64, metalness: 0.12 }),
@@ -772,6 +773,8 @@ export class FirstPersonWeapons {
     this.rim.position.set(-2.0, 1.2, -1.5);
     this.vmScene.add(this.hemi, this.dir, this.rim);
 
+    this.swaySpringX = new ViewmodelSpring(17);
+    this.swaySpringY = new ViewmodelSpring(17);
     this.holder = new THREE.Group();
     this.vmScene.add(this.holder);
 
@@ -821,7 +824,7 @@ export class FirstPersonWeapons {
     this.stimDuration = 0.84;
 
     const flashMat = new THREE.MeshBasicMaterial({
-      color: 0xffd275, transparent: true, opacity: 0.94,
+      color: 0xffffff, map: createMuzzleFlashTexture(), transparent: true, opacity: 0.94,
       blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false,
     });
     this.flashMesh = new THREE.Group();
@@ -1087,6 +1090,8 @@ export class FirstPersonWeapons {
     this.kickZ = 0;
     this.kickPitch = 0;
     this.kickRoll = 0;
+    this.swaySpringX.reset();
+    this.swaySpringY.reset();
     this.swayX = 0;
     this.swayY = 0;
     this.bobPhase = 0;
@@ -1387,7 +1392,6 @@ export class FirstPersonWeapons {
       sound.ak74Shot(null, false);
     }
 
-    if (w.id !== 'rpg') sound.shellCasingDrop(null);
     return w;
   }
 
@@ -1463,8 +1467,8 @@ export class FirstPersonWeapons {
 
     const targetSwayX = Math.max(-0.045, Math.min(0.045, -lookDX * 0.00072)) * (1 - this.adsT * 0.78);
     const targetSwayY = Math.max(-0.045, Math.min(0.045, lookDY * 0.00072)) * (1 - this.adsT * 0.78);
-    this.swayX += (targetSwayX - this.swayX) * (1 - Math.exp(-11 * dt));
-    this.swayY += (targetSwayY - this.swayY) * (1 - Math.exp(-11 * dt));
+    this.swayX = this.swaySpringX.update(targetSwayX, dt);
+    this.swayY = this.swaySpringY.update(targetSwayY, dt);
 
     const spdRatio = onGround ? Math.min(1.35, moveSpeed / 4.6) : 0.12;
     this.bobPhase += dt * (sprinting ? 13.0 : 8.6) * (0.28 + spdRatio);

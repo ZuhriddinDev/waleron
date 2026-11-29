@@ -165,6 +165,7 @@ export function createMapHelpers(root, colliders, opts = {}) {
         vertexColors: true,
         map: gTex.map,
         bumpMap: gTex.bumpMap,
+        roughnessMap: gTex.roughnessMap,
         bumpScale: 0.12,
         roughness: 0.92,
         metalness: 0.03,

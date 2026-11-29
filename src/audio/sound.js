@@ -1,3 +1,4 @@
+import { AudioEngine } from './AudioEngine.js';
 import * as THREE from 'three';
 import { assets } from '../engine/assets.js';
 
@@ -59,6 +60,7 @@ export class SoundEngine {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     this.ctx = new AC();
+    this.audioEngine = new AudioEngine(this.ctx);
 
     this.master = this.ctx.createGain();
     this.master.gain.value = this.volumes.masterVolume;
@@ -127,6 +129,12 @@ export class SoundEngine {
       indoor:   { dur: 0.48, decay: 4.8, slapAt: 0.028, slapGain: 0.45, wet: 0.26 },
     }[envType] || { dur: 1.2, decay: 3.0, slapAt: 0.12, slapGain: 0.38, wet: 0.32 };
 
+    const cached = this.audioEngine.impulses.get(envType);
+    if (cached) {
+      if (this.convolver.buffer !== cached) this.convolver.buffer = cached;
+      this.reverbSend.gain.value = cfg.wet;
+      return;
+    }
     const rate = this.ctx.sampleRate;
     const frames = Math.max(256, Math.floor(rate * cfg.dur));
     const ir = this.ctx.createBuffer(2, frames, rate);
@@ -145,6 +153,7 @@ export class SoundEngine {
     }
     try {
       this.convolver.buffer = ir;
+      this.audioEngine.impulses.set(envType, ir);
       if (this.reverbSend) this.reverbSend.gain.value = cfg.wet;
     } catch {}
   }
@@ -195,6 +204,7 @@ export class SoundEngine {
   updateListener(pos, yaw) {
     this.listenerPos.copy(pos);
     this.listenerYaw = yaw;
+    this.audioEngine?.setListener(pos, yaw);
   }
 
   _spatialOut(worldPos, baseGain = 1, channel = 'sfx', sendReverb = 0) {
@@ -227,9 +237,10 @@ export class SoundEngine {
       finalNode = airFilter;
     }
 
-    if (this.ctx.createStereoPanner) {
-      const p = this.ctx.createStereoPanner();
-      p.pan.value = pan;
+    const spatial = this.audioEngine.spatialNode(worldPos);
+    if (spatial || this.ctx.createStereoPanner) {
+      const p = spatial || this.ctx.createStereoPanner();
+      if (!spatial) p.pan.value = pan;
       finalNode.connect(p);
       p.connect(targetBus);
       if (sendReverb > 0 && this.convolver) {
@@ -248,8 +259,11 @@ export class SoundEngine {
   }
 
   _playRegisteredSample(key, out, pitchVar = 1.0, gainMul = 1.0) {
-    const buf = assets.getAudioBuffer(key);
-    if (!buf || !this.ctx) return false;
+    const buf = assets.getAudioBuffer(key) || this.audioEngine?.samples.get(key);
+    if (!buf || !this.ctx) {
+      this.audioEngine?.loadSample(key);
+      return false;
+    }
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     if (src.playbackRate) src.playbackRate.value = pitchVar;
@@ -440,8 +454,10 @@ export class SoundEngine {
   /** SR-3M Vikhr 9x39mm SP-6 (OPER 707 maxsus tovushsiz avtomati — bo'g'iq gaz + og'ir zatvor) */
   sr3mShot(worldPos = null, isRemote = false) {
     if (!this.ctx || !this._canTrigger('sr3m_shot', 24)) return;
+    if (isRemote && !this._allowRemoteWeapon(worldPos)) return;
     const pv = 0.96 + Math.random() * 0.08;
     const out = this._spatialOut(worldPos, isRemote ? 0.55 : 0.92, 'weapon', 0.28);
+    if (this._playRegisteredSample('sr3m_shot', out, pv, 1.0)) return;
     this._burstNoise(out, 1550 * pv, 1.6, 0.075, 0.78, 'bandpass', 0, 420);
     this._tone(out, 185 * pv, 58, 0.085, 0.88, 'sine');
     this._tone(out, 2650 * pv, 1820, 0.028, 0.35, 'triangle', 0.012); // Zatvor metall jaranggi
@@ -450,8 +466,10 @@ export class SoundEngine {
   /** PP-19-01 Vityaz-SN 9x19mm (OPER 707 tezkor taktik SMG) */
   vityazShot(worldPos = null, isRemote = false) {
     if (!this.ctx || !this._canTrigger('vityaz_shot', 22)) return;
+    if (isRemote && !this._allowRemoteWeapon(worldPos)) return;
     const pv = 0.96 + Math.random() * 0.10;
     const out = this._spatialOut(worldPos, isRemote ? 0.78 : 1.12, 'weapon', 0.52);
+    if (this._playRegisteredSample('vityaz_shot', out, pv, 1.0)) return;
     this._burstNoise(out, 4200 * pv, 1.0, 0.12, 0.95, 'lowpass', 0, 380, true);
     this._tone(out, 215 * pv, 56, 0.10, 0.90, 'sine');
     this._burstNoise(out, 1150, 0.7, 0.28, 0.22, 'lowpass', 0.05, 220);
@@ -460,8 +478,10 @@ export class SoundEngine {
   /** AKS-74U ("Ksyuxa") qisqa stvolli keskin dushman avtomati */
   aksuShot(worldPos = null, isRemote = false) {
     if (!this.ctx || !this._canTrigger('aksu_shot', 24)) return;
+    if (isRemote && !this._allowRemoteWeapon(worldPos)) return;
     const pv = 0.95 + Math.random() * 0.12;
     const out = this._spatialOut(worldPos, isRemote ? 0.90 : 1.26, 'weapon', 0.78);
+    if (this._playRegisteredSample('aksu_shot', out, pv, 1.0)) return;
     this._burstNoise(out, 3850 * pv, 0.82, 0.19, 1.18, 'lowpass', 0, 290, true);
     this._tone(out, 178 * pv, 46, 0.14, 1.05, 'sawtooth');
     this._burstNoise(out, 980, 0.6, 0.45, 0.28, 'lowpass', 0.07, 170);
@@ -470,8 +490,10 @@ export class SoundEngine {
   /** ORSIS T-5000M .338 Lapua Magnum og'ir mergan miltig'i + zatvor qayta tortilishi */
   orsisShot(worldPos = null, isRemote = false) {
     if (!this.ctx || !this._canTrigger('orsis_shot', 90)) return;
+    if (isRemote && !this._allowRemoteWeapon(worldPos)) return;
     const pv = 0.94 + Math.random() * 0.08;
     const out = this._spatialOut(worldPos, isRemote ? 1.28 : 1.62, 'weapon', 1.08);
+    if (this._playRegisteredSample('orsis_shot', out, pv, 1.0)) return;
     this._burstNoise(out, 5200 * pv, 0.75, 0.06, 1.15, 'highpass', 0, null, true);
     this._burstNoise(out, 2100 * pv, 0.58, 0.44, 1.48, 'lowpass', 0, 120, true);
     this._tone(out, 126 * pv, 26, 0.38, 1.45, 'sine');
@@ -489,6 +511,7 @@ export class SoundEngine {
     if (!this.ctx) return;
     const pv = 0.95 + Math.random() * 0.10;
     const out = this._spatialOut(null, 1.05, 'weapon', 0.55);
+    if (this._playRegisteredSample('pistol_shot', out, pv)) return;
     this._burstNoise(out, 3900 * pv, 0.95, 0.15, 0.98, 'lowpass', 0, 320, true);
     this._tone(out, 205 * pv, 54, 0.12, 0.92, 'sine');
     this._burstNoise(out, 980, 0.6, 0.38, 0.22, 'lowpass', 0.07, 190);
@@ -498,9 +521,30 @@ export class SoundEngine {
   rpgFire() {
     if (!this.ctx) return;
     const out = this._spatialOut(null, 1.45, 'weapon', 0.95);
+    if (this._playRegisteredSample('rpg_fire', out)) return;
     this._burstNoise(out, 1950, 0.65, 0.72, 1.35, 'bandpass', 0, 290, true);
     this._tone(out, 152, 32, 0.42, 1.28, 'sawtooth');
     this._burstNoise(out, 3800, 1.1, 0.28, 0.75, 'highpass');
+  }
+
+  bulletWhiz(start, end) {
+    if (!this.ctx) return;
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const dz = end.z - start.z;
+    const lengthSquared = dx * dx + dy * dy + dz * dz;
+    if (lengthSquared < 1) return;
+    const eye = this.listenerPos;
+    const t = ((eye.x - start.x) * dx + (eye.y - start.y) * dy + (eye.z - start.z) * dz) / lengthSquared;
+    if (t <= 0 || t >= 1) return;
+    const x = start.x + dx * t;
+    const y = start.y + dy * t;
+    const z = start.z + dz * t;
+    const distance = Math.hypot(x - eye.x, y - eye.y, z - eye.z);
+    if (distance > 2.1 || !this._canTrigger('bullet_whiz', 95)) return;
+    const out = this._spatialOut({ x, y, z }, 0.28 * (1 - distance / 2.5), 'sfx', 0.12);
+    this._burstNoise(out, 6200, 1.35, 0.075, 0.72, 'bandpass', 0, 1400);
+    this._tone(out, 4300, 1180, 0.057, 0.19, 'sine');
   }
 
   /** Mis gilza yerga tushib jiringlashi */
@@ -508,8 +552,8 @@ export class SoundEngine {
     if (!this.ctx || !this._canTrigger('casing_clink', 55)) return;
     const pv = 0.92 + Math.random() * 0.22;
     const out = this._spatialOut(worldPos, 0.22, 'weapon');
-    this._tone(out, 4850 * pv, 4400 * pv, 0.055, 0.34, 'sine', 0.22);
-    this._tone(out, 6120 * pv, 5800 * pv, 0.045, 0.22, 'triangle', 0.33);
+    this._tone(out, 4850 * pv, 4400 * pv, 0.055, 0.34, 'sine', 0.0);
+    this._tone(out, 6120 * pv, 5800 * pv, 0.045, 0.22, 'triangle', 0.035);
   }
 
   /** Yerdan qurol ko'tarib olish (Weapon Pickup) mexanik tovushi */
@@ -801,11 +845,15 @@ export class SoundEngine {
     else this._tone(out, 3200, 600, 0.18, 0.25, 'sine');
   }
 
-  footstep(sprint = false) {
+  footstep(sprint = false, surface = this.environmentType) {
     if (!this.ctx) return;
     const pv = 0.9 + Math.random() * 0.2;
     const out = this._spatialOut(null, sprint ? 0.34 : 0.22, 'env');
-    this._burstNoise(out, (sprint ? 950 : 680) * pv, 1.2, 0.068, 0.56, 'lowpass', 0, 175);
+    const snow = surface === 'snow';
+    const hard = ['indoor', 'bunker', 'urban', 'concrete'].includes(surface);
+    this._burstNoise(out, (hard ? 1400 : snow ? 2150 : sprint ? 950 : 680) * pv,
+      1.2, snow ? 0.12 : 0.068, 0.56, 'lowpass', 0, hard ? 430 : 175);
+    if (hard || snow) this._burstNoise(out, hard ? 3400 : 2800, 1.8, 0.047, 0.18, 'bandpass', 0.018);
   }
 
   hurt() {
@@ -842,7 +890,7 @@ export class SoundEngine {
     this._tone(out, 1450, 2200, 0.045, 0.42, 'triangle', 0.02);
     // 2. Igna va pnevmatik bosim ("psssht")
     this._burstNoise(out, 3200, 2.2, 0.24, 0.55, 'bandpass', 0.22);
-    this._tone(out, 320, 140, 0.14, 0.48, 'sine', 0.22);
+    this._tone(out, 320, 140, 0.14, 0.48, 'sine', 0.0);
     // 3. Adrenalin / sog'liq tiklanish silliq bio-ohangi
     this._tone(out, 520, 880, 0.28, 0.32, 'sine', 0.34);
     this._tone(out, 780, 1175, 0.32, 0.26, 'sine', 0.44);
