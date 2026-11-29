@@ -248,6 +248,66 @@ function getPatchTexture(kind) {
   return tex;
 }
 
+const ARM_DOWN = new THREE.Vector3(0, -1, 0);
+const armTarget = new THREE.Vector3();
+const armDirection = new THREE.Vector3();
+const armBend = new THREE.Vector3();
+const upperDirection = new THREE.Vector3();
+const lowerDirection = new THREE.Vector3();
+const inverseShoulder = new THREE.Quaternion();
+const gripOffset = new THREE.Vector3();
+
+const WEAPON_GRIPS = {
+  pm: [0.035, -0.055, 0.035, -0.032, -0.050, 0.015],
+  rpg: [0.026, -0.065, -0.080, -0.038, -0.050, -0.195],
+  svd: [0.027, -0.061, 0.040, -0.022, -0.045, -0.270],
+  orsis: [0.027, -0.061, 0.040, -0.022, -0.045, -0.270],
+  m4: [0.027, -0.066, 0.045, -0.018, -0.070, -0.255],
+  pkm: [0.027, -0.060, 0.040, -0.025, -0.043, -0.240],
+  shotgun: [0.024, -0.055, 0.045, -0.024, -0.040, -0.285],
+};
+const RIFLE_GRIPS = [0.026, -0.066, 0.048, -0.024, -0.043, -0.245];
+
+function gripWeapon(arm, weapon, point, side) {
+  const elbow = arm.userData.elbow;
+  const upper = 0.26;
+  const lower = 0.24;
+  armTarget.copy(point).applyMatrix4(weapon.matrix).sub(arm.position);
+  const distance = THREE.MathUtils.clamp(armTarget.length(), 0.025, upper + lower - 0.002);
+  armDirection.copy(armTarget).normalize();
+  armBend.set(side * 0.7, -1, 0);
+  armBend.addScaledVector(armDirection, -armBend.dot(armDirection)).normalize();
+
+  const along = (upper * upper - lower * lower + distance * distance) / (2 * distance);
+  upperDirection.copy(armDirection).multiplyScalar(along)
+    .addScaledVector(armBend, Math.sqrt(Math.max(0, upper * upper - along * along)));
+  lowerDirection.copy(armDirection).multiplyScalar(distance).sub(upperDirection).normalize();
+
+  arm.quaternion.setFromUnitVectors(ARM_DOWN, upperDirection.normalize());
+  inverseShoulder.copy(arm.quaternion).invert();
+  elbow.quaternion.setFromUnitVectors(ARM_DOWN, lowerDirection.applyQuaternion(inverseShoulder));
+}
+
+function poseHeldWeapon(ud, blend, { aiming = false, sprint = false, shootKick = 0, reload = 0, throwing = false } = {}) {
+  const weapon = ud.weapon;
+  if (!weapon?.visible) return;
+  const pistol = ud.weaponId === 'pm';
+  weapon.position.x = THREE.MathUtils.lerp(weapon.position.x, pistol ? 0.025 : 0.10, blend);
+  weapon.position.y = THREE.MathUtils.lerp(weapon.position.y, aiming ? 0.45 : 0.36, blend);
+  weapon.position.z = THREE.MathUtils.lerp(weapon.position.z, (pistol ? -0.37 : -0.14) + shootKick * 0.018, blend);
+  weapon.rotation.x = THREE.MathUtils.lerp(weapon.rotation.x, (sprint ? -0.33 : aiming ? 0.02 : -0.14) + shootKick * 0.075, blend);
+  weapon.rotation.y = THREE.MathUtils.lerp(weapon.rotation.y, pistol ? 0 : 0.28, blend);
+  weapon.rotation.z = THREE.MathUtils.lerp(weapon.rotation.z, reload * 0.30, blend);
+  weapon.updateMatrix();
+
+  const grips = WEAPON_GRIPS[ud.weaponId] || WEAPON_GRIPS[({ sniper: 'orsis', pkp: 'pkm', vityaz: 'm4' })[ud.weaponId]] || RIFLE_GRIPS;
+  if (!throwing) gripWeapon(ud.rArm, weapon, gripOffset.fromArray(grips), 1);
+  gripOffset.fromArray(grips, 3);
+  gripOffset.y -= reload * 0.08;
+  gripOffset.z += reload * 0.10;
+  gripWeapon(ud.lArm, weapon, gripOffset, -1);
+}
+
 export function recycleSoldier(root) {
   if (!root || !root.userData?._poolKey) return false;
   const key = root.userData._poolKey;
@@ -274,7 +334,10 @@ export function recycleSoldier(root) {
   if (ud.flash) ud.flash.visible = false;
   if (ud.glint) ud.glint.visible = false;
   if (ud.sniperLaser) ud.sniperLaser.visible = false;
-  if (ud.weapon) ud.weapon.visible = true;
+  if (ud.weapon) {
+    ud.weapon.visible = true;
+    poseHeldWeapon(ud, 1);
+  }
 
   let bucket = SOLDIER_POOL.get(key);
   if (!bucket) {
@@ -900,6 +963,11 @@ export function buildAnatomicalSoldier({
       weaponMesh.position.set(0.14, 0.33, -0.20);
       weaponMesh.rotation.set(-0.08, 0.08, 0);
       torso.add(weaponMesh);
+      const muzzle = weaponMesh.userData.muzzle;
+      if (muzzle) {
+        flash.position.set(0, 0, 0);
+        muzzle.add(flash);
+      }
     }
 
     root.userData = {
@@ -913,9 +981,12 @@ export function buildAnatomicalSoldier({
       rArm,
       lArm,
       weapon: weaponMesh,
+      weaponId,
       flash,
       strideStyle: cfg.strideStyle || 1.0,
     };
+
+    poseHeldWeapon(root.userData, 1);
 
     // Barcha yaratilgan geometriyalarni pbr.geoCache ga ro'yxatga olib himoyalaymiz
     root.traverse((o) => {
@@ -1011,6 +1082,7 @@ export function updateSoldierAnimation(rigOrUd, {
     const swing = Math.sin(throwingT * Math.PI);
     ud.rArm.rotation.x = THREE.MathUtils.lerp(ud.rArm.rotation.x, 2.55 * swing + 0.8, blend);
     ud.lArm.rotation.x = THREE.MathUtils.lerp(ud.lArm.rotation.x, 0.65, blend);
+    poseHeldWeapon(ud, blend, { throwing: true });
     return;
   }
 
@@ -1021,6 +1093,7 @@ export function updateSoldierAnimation(rigOrUd, {
     ud.lArm.rotation.x = THREE.MathUtils.lerp(ud.lArm.rotation.x, 0.72 + relCycle * 0.36, blend);
     ud.lArm.rotation.y = THREE.MathUtils.lerp(ud.lArm.rotation.y, 0.52, blend);
     ud.head.rotation.x = THREE.MathUtils.lerp(ud.head.rotation.x, -0.22, blend);
+    poseHeldWeapon(ud, blend, { reload: (relCycle + 1) * 0.5 });
     return;
   }
 
@@ -1043,4 +1116,5 @@ export function updateSoldierAnimation(rigOrUd, {
     );
     ud.head.rotation.x = THREE.MathUtils.lerp(ud.head.rotation.x, 0, blend * 0.65);
   }
+  poseHeldWeapon(ud, blend, { aiming, sprint: sprintSwing, shootKick });
 }
