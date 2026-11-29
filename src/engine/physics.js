@@ -321,7 +321,7 @@ export function traceBallisticRay(origin, dir, maxDist, colliders, {
 
     penetratedSolidLayers++;
     damageScale *= trans;
-    if (particles) particles.spawnImpact(pt, h.tag);
+    if (particles) particles.spawnImpact(pt, h.tag, h.collider);
   }
 
   return {

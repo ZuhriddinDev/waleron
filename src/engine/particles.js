@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { getTerrainHeight } from './physics.js';
 
+const decalForward = new THREE.Vector3(0, 0, 1);
+const impactNormal = new THREE.Vector3();
+
 /**
  * Yuqori samaradorlikdagi (60 FPS) Instanced zarrachalar va o'q trasserlari tizimi.
  */
@@ -179,7 +182,7 @@ export class ParticleSystem {
     });
   }
 
-  spawnImpact(pos, tag = 'rock') {
+  spawnImpact(pos, tag = 'rock', collider = null) {
     const isMetal = tag === 'metal' || tag === 'thick_metal' || tag === 'sheet_metal' || tag === 'barrel';
     const isGlass = tag === 'glass';
     const isWood = tag === 'wood';
@@ -195,7 +198,20 @@ export class ParticleSystem {
       const dec = this.decals[this._decalCursor];
       this._decalCursor = (this._decalCursor + 1) % this.decals.length;
       dec.life = 14.0;
-      dec.mesh.position.copy(pos);
+      impactNormal.set(0, 1, 0);
+      if (collider) {
+        const xFace = Math.abs(pos.x - collider.minx) < Math.abs(pos.x - collider.maxx) ? collider.minx : collider.maxx;
+        const yFace = Math.abs(pos.y - collider.miny) < Math.abs(pos.y - collider.maxy) ? collider.miny : collider.maxy;
+        const zFace = Math.abs(pos.z - collider.minz) < Math.abs(pos.z - collider.maxz) ? collider.minz : collider.maxz;
+        const dx = Math.abs(pos.x - xFace);
+        const dy = Math.abs(pos.y - yFace);
+        const dz = Math.abs(pos.z - zFace);
+        if (dx <= dy && dx <= dz) impactNormal.set(xFace === collider.minx ? -1 : 1, 0, 0);
+        else if (dz <= dy) impactNormal.set(0, 0, zFace === collider.minz ? -1 : 1);
+        else if (yFace === collider.miny) impactNormal.y = -1;
+      }
+      dec.mesh.position.copy(pos).addScaledVector(impactNormal, 0.005);
+      dec.mesh.quaternion.setFromUnitVectors(decalForward, impactNormal);
       dec.mesh.scale.setScalar(isMetal ? 0.85 : 1.05 + Math.random() * 0.35);
       dec.mesh.material.color.setHex(isMetal ? 0x1d2026 : isWood ? 0x261a10 : 0x121417);
       dec.mesh.material.opacity = 0.82;

@@ -74,22 +74,62 @@ export class Oper707Mission1 extends Oper707MissionBase {
     this.cabinTime = 0;
     this.ambushTriggered = false;
     this.intelCollected = false;
+    this.sirojMove = new THREE.Vector3();
+    this.sirojBriefingPos = new THREE.Vector3(4.4, 0, 53.5);
 
     this._buildEnvironment();
   }
 
   _buildEnvironment() {
-    this.scene.background = new THREE.Color(0x88b5da);
-    this.scene.fog = new THREE.FogExp2(0xa3c5e0, 0.0044);
+    this.scene.background = new THREE.Color(0xa6bac9);
+    this.scene.fog = new THREE.FogExp2(0xa6bac9, 0.0048);
 
-    const hemi = new THREE.HemisphereLight(0xdceeff, 0x3b4439, 1.42);
-    const sun = new THREE.DirectionalLight(0xfff1d6, 2.65);
-    sun.position.set(52, 88, 38);
+    const hemi = new THREE.HemisphereLight(0xa7c9e8, 0x5c4b40, 1.20);
+    const sun = new THREE.DirectionalLight(0xffd5a4, 2.85);
+    sun.position.set(82, 58, 42);
+    sun.shadow.normalBias = 0.035;
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;
     sc.left = -98; sc.right = 98; sc.top = 98; sc.bottom = -98; sc.near = 5; sc.far = 280;
     this.root.add(hemi, sun);
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(270, 20, 12), new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        horizon: { value: this.scene.fog.color },
+        zenith: { value: new THREE.Color(0x436a90) },
+        glow: { value: new THREE.Color(0xffbb79) },
+        sunDirection: { value: sun.position.clone().normalize() },
+      },
+      vertexShader: `
+        varying vec3 skyPoint;
+        void main() {
+          skyPoint = (modelMatrix * vec4(position, 1.0)).xyz;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_Position.z = gl_Position.w * 0.99999;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 horizon, zenith, glow, sunDirection;
+        varying vec3 skyPoint;
+        void main() {
+          vec3 ray = normalize(skyPoint - cameraPosition);
+          vec3 color = mix(horizon, zenith, smoothstep(0.0, 0.78, ray.y));
+          color = mix(color, glow, 0.48 * pow(max(0.0, dot(ray, sunDirection)), 12.0));
+          gl_FragColor = vec4(color, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
+    }));
+    sky.frustumCulled = false;
+    sky.renderOrder = -1;
+    sky.onBeforeRender = (_renderer, _scene, camera) => {
+      camera.getWorldPosition(sky.position);
+      sky.updateMatrixWorld();
+    };
+    this.root.add(sky);
 
     this.map = createMapHelpers(this.root, this.colliders, {
       rockColor: 0x4f5866,
@@ -183,6 +223,24 @@ export class Oper707Mission1 extends Oper707MissionBase {
     this.root.add(desk, folder);
     this.intelFolder = folder;
     this.intelPos = new THREE.Vector3(postCx, postY + 0.95, -289.2);
+
+    const relayZ = -315;
+    const relayX = getCanyonCenterX(relayZ) + 5;
+    const relayY = getTerrainHeight(relayX, relayZ);
+    this.relayPos = new THREE.Vector3(relayX, relayY, relayZ);
+    const relay = new THREE.Mesh(
+      new THREE.BoxGeometry(0.72, 1.22, 0.48),
+      new THREE.MeshStandardMaterial({ color: 0x394349, metalness: 0.45, roughness: 0.58 }),
+    );
+    relay.position.set(relayX, relayY + 0.61, relayZ);
+    relay.castShadow = true;
+    relay.receiveShadow = true;
+    this.relayLamp = new THREE.Mesh(
+      new THREE.BoxGeometry(0.13, 0.13, 0.04),
+      new THREE.MeshBasicMaterial({ color: 0xff9a43 }),
+    );
+    this.relayLamp.position.set(relayX + 0.16, relayY + 1, relayZ + 0.25);
+    this.root.add(relay, this.relayLamp);
   }
 
   _onEnterSector(sector) {
@@ -279,6 +337,8 @@ export class Oper707Mission1 extends Oper707MissionBase {
       this.cabinRig.cabin.visible = false;
       this.cutsceneCamera = null;
       this.intelCollected = false;
+      this._intelPromptAdded = false;
+      this.relayLamp.material.color.setHex(0xff9a43);
       this.intelFolder.visible = true;
 
       const midCx = getCanyonCenterX(-195);
@@ -406,14 +466,27 @@ export class Oper707Mission1 extends Oper707MissionBase {
           this.intelFolder.visible = false;
           sound.objectiveComplete();
           this.hud.showToast('MAXFIY XARITA VA ALOQA KODLARI QO‘LGA KIRITILDI!');
-          this.hud.setObjective('1-BOB YAKUNLANDI — MAYOR AKROMGA HISOBOT BERILMOQDA');
+          this.hud.setObjective('XARITANI TOG‘DAGI ALOQA TERMINALIDAN YUBORING', this.relayPos);
 
           this.radio.play([
-            { delay: 250, speaker: 'TARPEDA', text: '"Kapitan, hujjatlar qo‘limda. Chegara ortida yanada yirik mustahkamlangan post bor ekan."', dur: 4.6 },
-            { delay: 5100, speaker: 'MAYOR AKROM (ALOQA)', text: '"Qabul qilindi, OPER 707! Yaxshi ish. Keyingi chuqur chegara nuqtasiga siljishga tayyorlaning!"', dur: 4.8 },
+            { delay: 250, speaker: 'TARPEDA', text: 'Hujjatlar qo‘limda. Dara ichida aloqa uzilib qoldi.', dur: 3.8 },
+            { delay: 4200, speaker: 'KAPITAN ALI', text: 'Qoya ustidagi terminal ishlayapti. Xarita nusxasini Akromga o‘sha yerdan yubor.', dur: 4.8 },
           ]);
-
-          this.completeMission(9.8, 'RAZVEDKA MA’LUMOTLARI', 'CHEGARA XARITASI QO‘LGA KIRITILDI');
+          this.addInteractable({
+            pos: this.relayPos,
+            radius: 2.4,
+            label: 'XARITANI SHTABGA YUBORISH',
+            onUse: () => {
+              this.relayLamp.material.color.setHex(0x94f6a4);
+              sound.objectiveComplete();
+              this.hud.setObjective('XARITA SHTABGA YUBORILDI');
+              this.radio.clear();
+              this.radio.play([
+                { delay: 200, speaker: 'MAYOR AKROM (ALOQA)', text: 'Xarita qabul qilindi. Endi keyingi post qayerda ekanini bilamiz. OPER 707, qaytish tayyorgarligini boshlang.', dur: 5.4 },
+              ]);
+              this.completeMission(6.2, 'RAZVEDKA MA’LUMOTLARI', 'CHEGARA XARITASI SHTABGA YUBORILDI');
+            },
+          });
         },
       });
     }
@@ -427,12 +500,14 @@ export class Oper707Mission1 extends Oper707MissionBase {
       updateSoldierAnimation(this.aliHQActor.userData, { dt, speed: 0, aiming: true, talking: spk.includes('ALI'), idleSeed: 1.7 });
 
       // Siroj kazarmadan shtabga Tarpeda bilan birga o'tadi
-      const sirojTarget = this.player.pos.x > -1.5 ? new THREE.Vector3(4.4, 0, 53.5) : this.hq.sirojBarracksPos;
+      const sirojTarget = this.player.pos.x > -1.5 ? this.sirojBriefingPos : this.hq.sirojBarracksPos;
       const sDist = this.sirojHQActor.position.distanceTo(sirojTarget);
       if (sDist > 0.35) {
-        const sDir = sirojTarget.clone().sub(this.sirojHQActor.position).normalize();
+        const sDir = this.sirojMove.subVectors(sirojTarget, this.sirojHQActor.position).normalize();
         this.sirojHQActor.position.addScaledVector(sDir, Math.min(sDist, dt * 3.8));
-        this.sirojHQActor.rotation.y = Math.atan2(-sDir.x, -sDir.z);
+        const yaw = Math.atan2(-sDir.x, -sDir.z);
+        const turn = yaw - this.sirojHQActor.rotation.y;
+        this.sirojHQActor.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-9 * dt));
       }
       updateSoldierAnimation(this.sirojHQActor.userData, {
         dt,
@@ -522,6 +597,7 @@ export class Oper707Mission1 extends Oper707MissionBase {
       }
 
       if ((t > 0.5 && this.input.wasPressed('Space')) || t >= 14.5) {
+        this.cabinFlightActive = false;
         this.saveCheckpoint(3);
         this.ui.playBlackFadeTransition(420, () => this.startFromSector(3), '◈ CHEGARA HUDUDIGA TUSHILDI...');
       }
