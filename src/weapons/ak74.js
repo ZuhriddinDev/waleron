@@ -1266,9 +1266,7 @@ export class FirstPersonWeapons {
     }
     cur.mesh.userData.muzzle.add(this.flashMesh);
     this._ensureWeaponGLB(cur.id);
-    if (!cur.mesh.userData?.hasGLB) {
-      this._placeHands(0, 0);
-    }
+    this._placeHands(0, 0);
   }
 
   _limbBetween(mesh, a, b) {
@@ -1298,6 +1296,15 @@ export class FirstPersonWeapons {
             -0.030 - magDrop * 0.22 + boltReach * 0.05,
             baseZ + magDrop * 0.12 + boltReach * 0.17
           );
+
+    // The GLB replaces the weapon only. Keep its separate hands in the same viewmodel.
+    if (this.current.mesh.userData.hasGLB) {
+      rPos.x += isPistol ? 0.012 : 0.025;
+      rPos.y -= 0.015;
+      lPos.x -= isPistol ? 0.01 : 0.025;
+      lPos.y -= 0.018;
+      if (id === 'orsis' || id === 'pkp') lPos.z -= 0.045;
+    }
 
     this.rHand.position.copy(rPos);
     this.rHand.rotation.set(0.24, 0, 0);
@@ -1386,10 +1393,6 @@ export class FirstPersonWeapons {
 
   update(dt, { adsWanted, moveSpeed, onGround, sprinting, sliding = false, lookDX, lookDY }) {
     const w = this.current;
-    if (this.armsGroup) {
-      // Real GLB qurol ulanganida soddalashtirilgan silindr qo'llarni yashirib, toza AAA ko'rinish beramiz
-      this.armsGroup.visible = !w.mesh?.userData?.hasGLB;
-    }
     if (this.cooldown > 0) this.cooldown -= dt;
     if (this.switchT > 0) this.switchT = Math.max(0, this.switchT - dt * 3.4);
     if (this.inspectT > 0) {
@@ -1451,6 +1454,8 @@ export class FirstPersonWeapons {
       sound.scopeClick(scopedNow);
     }
     this.holder.visible = !scopedNow;
+    this.lHand.visible = this.stimT <= 0;
+    this.lArm.visible = this.lHand.visible;
 
     this.kickZ *= Math.exp(-16 * dt);
     this.kickPitch *= Math.exp(-14 * dt);
