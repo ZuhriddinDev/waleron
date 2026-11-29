@@ -153,8 +153,6 @@ renderer.onResize = (w, h) => {
   player.resize(w, h);
   menuCamera.aspect = w / h;
   menuCamera.updateProjectionMatrix();
-  gunsmithCamera.aspect = w / h;
-  gunsmithCamera.updateProjectionMatrix();
 };
 
 function clearActiveMission() {
@@ -406,6 +404,11 @@ ui.callbacks = {
     ensureMenuBackdrop();
     state = 'MENU';
     ui.showCampaignMenu();
+  },
+  onGunsmithStageLayout: (bounds) => {
+    if (bounds.width <= 0 || bounds.height <= 0) return;
+    gunsmithCamera.setViewOffset(bounds.width, bounds.height, -bounds.left, -bounds.top,
+      window.innerWidth, window.innerHeight);
   },
   onOpenGunsmith: (weaponId, catId) => {
     input.enabled = false;

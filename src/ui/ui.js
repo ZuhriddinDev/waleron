@@ -952,7 +952,7 @@ export class UIManager {
         <!-- Yuqori Qurol Tanlash va Ekipirovka Paneli -->
         <header class="gs-top-bar">
           <div class="gs-brand-block">
-            <span class="gs-kicker">WALERON // QUROLSOZ STENDI</span>
+            <span class="gs-kicker">WALERON / OPER 707</span>
             <h2 class="gs-main-title">QUROL USTAXONASI</h2>
           </div>
 
@@ -961,25 +961,24 @@ export class UIManager {
           <button class="tac-btn ghost small" data-action="gs-close">‹ ORQAGA [ESC]</button>
         </header>
 
-        <div id="gs-weapon-strip" class="gs-weapon-strip" role="tablist" aria-label="Qurollar ro'yxati"></div>
+        <nav id="gs-weapon-strip" class="gs-weapon-strip" aria-label="Qurollar"></nav>
 
         <!-- Asosiy 3-ustunli Ustaxona Maydoni: Chap modullar | Markaziy 360° 3D sahna | O'ng ballistika -->
         <div class="gs-workspace">
           <aside id="gs-left-panel" class="gs-left-panel"></aside>
 
-          <div id="gs-stage" class="gs-center-stage" title="Sichqoncha bilan ushlab 360° aylantiring · G'ildirak bilan yaqinlashtiring">
-            <div class="gs-stage-hint">
-              <span>🖱 TORTIB 360° AYLANTIRING</span>
-              <span>⚙ SCROLL — YAQINLASHTIRISH</span>
-              <span>[SPACE] — JONLI OTIB KO‘RISH</span>
+          <section id="gs-stage" class="gs-center-stage" aria-label="Qurolning 3D ko‘rinishi">
+            <div class="gs-stage-heading">
+              <strong id="gs-stage-name"></strong>
+              <span>Tortish — aylantirish · G‘ildirak — masshtab</span>
             </div>
 
             <div class="gs-stage-toolbar">
-              <button class="gs-tool-btn fire" data-action="gs-fire">🔥 OTIB KO‘RISH [SPACE]</button>
-              <button class="gs-tool-btn" data-action="gs-spin">↻ 360° AVTO</button>
-              <button class="gs-tool-btn" data-action="gs-reset-cam">⌖ RAKURSNI TIKLASH</button>
+              <button class="gs-tool-btn fire" data-action="gs-fire">OTIB KO‘RISH <kbd>SPACE</kbd></button>
+              <button class="gs-tool-btn" data-action="gs-spin" aria-pressed="false">360° AYLANTIRISH</button>
+              <button class="gs-tool-btn" data-action="gs-reset-cam">RAKURSNI TIKLASH</button>
             </div>
-          </div>
+          </section>
 
           <aside id="gs-right-panel" class="gs-right-panel"></aside>
         </div>
@@ -992,7 +991,7 @@ export class UIManager {
 
     this._spaceHandler = (e) => {
       if (this.activeView !== 'GUNSMITH') return;
-      if (e.code === 'Space') {
+      if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         this.callbacks.onGunsmithTestFire?.();
       }
@@ -1040,6 +1039,12 @@ export class UIManager {
       this.callbacks.onGunsmithZoom?.(e.deltaY);
     };
 
+    const updateStage = () => this.callbacks.onGunsmithStageLayout?.(stage.getBoundingClientRect());
+    const observer = new ResizeObserver(updateStage);
+    observer.observe(stage);
+    window.addEventListener('scroll', updateStage, true);
+    updateStage();
+
     stage.addEventListener('pointerdown', onDown);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
@@ -1047,6 +1052,8 @@ export class UIManager {
 
     this._wheelHandler = onWheel;
     this._dragCleanup = () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', updateStage, true);
       stage.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
@@ -1064,6 +1071,7 @@ export class UIManager {
     const pMeta = gunsmith.getWeaponMeta(pSlot);
     const sMeta = gunsmith.getWeaponMeta(sSlot);
 
+    this.root.querySelector('#gs-stage-name').textContent = meta.name;
     const sumEl = this.root.querySelector('#gs-loadout-summary');
     if (sumEl) {
       sumEl.innerHTML = `
@@ -1074,6 +1082,7 @@ export class UIManager {
 
     const stripEl = this.root.querySelector('#gs-weapon-strip');
     if (stripEl) {
+      const weaponScroll = stripEl.scrollLeft;
       stripEl.innerHTML = GUNSMITH_WEAPONS.map((w) => {
         const isAct = w.id === wId;
         const slotBadge = w.id === pSlot ? '1-SLOT' : (w.id === sSlot ? '2-SLOT' : '');
@@ -1082,7 +1091,7 @@ export class UIManager {
           return v && v !== defVal;
         }).length;
         return `
-          <button class="gs-wep-tab ${isAct ? 'active' : ''}" data-gs-weapon="${w.id}">
+          <button class="gs-wep-tab ${isAct ? 'active' : ''}" data-gs-weapon="${w.id}" aria-pressed="${isAct}">
             <span class="gwt-top">
               <span class="gwt-role">${w.caliber}</span>
               ${slotBadge ? `<span class="gwt-slot">${slotBadge}</span>` : modCount > 0 ? `<span class="gwt-mods">+${modCount}</span>` : ''}
@@ -1091,6 +1100,8 @@ export class UIManager {
           </button>
         `;
       }).join('');
+      stripEl.scrollLeft = weaponScroll;
+      stripEl.querySelector('.gs-wep-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
     }
 
     const leftEl = this.root.querySelector('#gs-left-panel');
@@ -1100,9 +1111,10 @@ export class UIManager {
       const selectedOptId = cfg[this.gunsmithCatId];
 
       leftEl.innerHTML = `
+        <h3 class="gs-panel-label">MODULLAR</h3>
         <div class="gs-cat-tabs">
           ${availCats.map((c) => `
-            <button class="gs-cat-btn ${c.id === this.gunsmithCatId ? 'active' : ''}" data-gs-cat="${c.id}">
+            <button class="gs-cat-btn ${c.id === this.gunsmithCatId ? 'active' : ''}" data-gs-cat="${c.id}" aria-pressed="${c.id === this.gunsmithCatId}">
               <span class="gcb-title">${c.label}</span>
               <span class="gcb-sub">${c.sub}</span>
             </button>
@@ -1116,7 +1128,7 @@ export class UIManager {
               ? `<span class="gs-camo-swatch" style="background: linear-gradient(135deg, ${opt.swatch[0]} 50%, ${opt.swatch[1]} 50%)"></span>`
               : '';
             return `
-              <button class="gs-opt-card ${equipped ? 'equipped' : ''}" data-gs-opt="${opt.id}">
+              <button class="gs-opt-card ${equipped ? 'equipped' : ''}" data-gs-opt="${opt.id}" aria-pressed="${equipped}">
                 <div class="goc-head">
                   <div class="goc-title-wrap">
                     ${swatchHtml}
@@ -1159,7 +1171,7 @@ export class UIManager {
         <div class="gs-spec-header">
           <div class="gsh-role">${meta.role} · ${meta.caliber}</div>
           <h3 class="gsh-title">${meta.fullName}</h3>
-          <p class="gsh-desc">${meta.desc}</p>
+
         </div>
 
         <div class="gs-stat-list">
@@ -1466,6 +1478,7 @@ export class UIManager {
       this.callbacks.onGunsmithTestFire?.();
     } else if (act === 'gs-spin') {
       const spinning = this.callbacks.onGunsmithToggleSpin?.();
+      btn.setAttribute('aria-pressed', String(!!spinning));
       btn.classList.toggle('active', !!spinning);
     } else if (act === 'gs-reset-cam') {
       this.callbacks.onGunsmithResetView?.();
