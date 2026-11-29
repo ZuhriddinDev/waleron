@@ -93,43 +93,6 @@ export class Oper707Mission1 extends Oper707MissionBase {
     const sc = sun.shadow.camera;
     sc.left = -98; sc.right = 98; sc.top = 98; sc.bottom = -98; sc.near = 5; sc.far = 280;
     this.root.add(hemi, sun);
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(270, 20, 12), new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      uniforms: {
-        horizon: { value: this.scene.fog.color },
-        zenith: { value: new THREE.Color(0x436a90) },
-        glow: { value: new THREE.Color(0xffbb79) },
-        sunDirection: { value: sun.position.clone().normalize() },
-      },
-      vertexShader: `
-        varying vec3 skyPoint;
-        void main() {
-          skyPoint = (modelMatrix * vec4(position, 1.0)).xyz;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          gl_Position.z = gl_Position.w * 0.99999;
-        }
-      `,
-      fragmentShader: `
-        uniform vec3 horizon, zenith, glow, sunDirection;
-        varying vec3 skyPoint;
-        void main() {
-          vec3 ray = normalize(skyPoint - cameraPosition);
-          vec3 color = mix(horizon, zenith, smoothstep(0.0, 0.78, ray.y));
-          color = mix(color, glow, 0.48 * pow(max(0.0, dot(ray, sunDirection)), 12.0));
-          gl_FragColor = vec4(color, 1.0);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }
-      `,
-    }));
-    sky.frustumCulled = false;
-    sky.renderOrder = -1;
-    sky.onBeforeRender = (_renderer, _scene, camera) => {
-      camera.getWorldPosition(sky.position);
-      sky.updateMatrixWorld();
-    };
-    this.root.add(sky);
 
     this.map = createMapHelpers(this.root, this.colliders, {
       rockColor: 0x4f5866,

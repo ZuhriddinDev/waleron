@@ -1,3 +1,5 @@
+import { dressAirportApproach, addAirportSmoke } from './shared/AirportDressing.js';
+import { pbr } from '../../engine/pbr.js';
 import * as THREE from 'three';
 import { setActiveTerrain, getTerrainHeight, makeBoxCollider } from '../../engine/physics.js';
 import { createMapHelpers } from '../../level/mapBuilder.js';
@@ -81,9 +83,10 @@ export class Oper707Mission7 extends Oper707MissionBase {
     });
     this.barrels = this.map.barrels;
 
+    const pavement = pbr.groundTextures(24, 68);
     const tarmac = new THREE.Mesh(
       new THREE.PlaneGeometry(110, 310),
-      new THREE.MeshStandardMaterial({ color: 0x2d333d, roughness: 0.86 })
+      new THREE.MeshStandardMaterial({ color: 0x666d72, map: pavement.map, bumpMap: pavement.bumpMap, bumpScale: 0.105, roughness: 0.91 })
     );
     tarmac.rotation.x = -Math.PI / 2;
     tarmac.position.set(0, 0.01, -110);
@@ -91,6 +94,7 @@ export class Oper707Mission7 extends Oper707MissionBase {
     this.root.add(tarmac);
 
     buildUrbanBoulevard(this.root, this.colliders, { zStart: 28, zEnd: -236, roadWidth: 18 });
+    dressAirportApproach(this.root);
 
     // Yon yordamchi aeroport inshootlari (Avtoturargoh va Yuk omborlari)
     addCityBlockBuilding(this.root, this.colliders, -34, -65, 16, 12, 28, 0x4b5563);
@@ -110,6 +114,12 @@ export class Oper707Mission7 extends Oper707MissionBase {
     addUrbanVehicle(this.root, this.colliders, -4.8, -182, 0.4, 'van');
     addUrbanVehicle(this.root, this.colliders, 5.4, -192, -0.25, 'white');
 
+    // Parked airport support vehicles outside the main approach lane.
+    addUrbanVehicle(this.root, this.colliders, -23, 9, Math.PI / 2, 'white');
+    addUrbanVehicle(this.root, this.colliders, 23.2, -3, -Math.PI / 2, 'van');
+    addUrbanVehicle(this.root, this.colliders, -23.4, -25, Math.PI / 2, 'sedan');
+    addUrbanVehicle(this.root, this.colliders, 22.8, -44, -Math.PI / 2, 'white');
+
     const barrierMat = this.map.mats.concrete;
     for (const [bx, bz] of [[-8, -26], [8, -26], [0, -82], [-8.5, -148], [8.5, -148], [0, -206]]) {
       const b = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.2, 0.75), barrierMat);
@@ -128,8 +138,10 @@ export class Oper707Mission7 extends Oper707MissionBase {
       const fl = new THREE.PointLight(0xff6b22, 8.0, 16);
       fl.position.set(sx, 2.0, sz);
       this.root.add(fl);
-      this.smokePoints.push({ pos: new THREE.Vector3(sx, 1.4, sz), acc: Math.random() * 0.2 });
+      this.smokePoints.push(new THREE.Vector3(sx, 1.4, sz));
     }
+
+    this.updateSmoke = addAirportSmoke(this.root, this.smokePoints, this.scene.fog);
 
     // Xavf ostidagi tinch fuqarolar (avtomobillar va ustunlar ortida cho'kkalab panalangan!)
     for (const [cx, cz] of [[-8.2, -44], [-9.2, -45.2], [8.4, -126], [9.3, -127.2], [-10.5, -214]]) {
@@ -303,22 +315,7 @@ export class Oper707Mission7 extends Oper707MissionBase {
   }
 
   _onUpdateMission(dt, worldTime) {
-    // Tutun ustunlari
-    for (const sp of this.smokePoints) {
-      sp.acc += dt;
-      if (sp.acc >= 0.14) {
-        sp.acc = 0;
-        this.particles.spawnOne({
-          pos: sp.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.2, 0.4, (Math.random() - 0.5) * 1.2)),
-          vel: new THREE.Vector3((Math.random() - 0.5) * 0.8, 2.2 + Math.random() * 1.4, (Math.random() - 0.5) * 0.8),
-          life: 2.2,
-          size: 0.85,
-          grow: 2.3,
-          grav: -0.25,
-          color: Math.random() < 0.25 ? 0xff7722 : 0x1e242b,
-        });
-      }
-    }
+    this.updateSmoke(worldTime);
 
     // Fuqarolar animatsiyasi (xavf paytida cho'kkalab o'tiradi, qutqarilgach xavfsiz orqaga ketadi)
     for (let i = 0; i < this.civilians.length; i++) {

@@ -1,3 +1,4 @@
+import { addMissionAtmosphere } from './MissionAtmosphere.js';
 import * as THREE from 'three';
 import { AmmoCrateManager } from '../../../entities/ammoCrate.js';
 import { GrenadeSystem } from '../../../weapons/grenade.js';
@@ -163,6 +164,10 @@ export class Oper707MissionBase {
     this.victoryTimer = -1;
     this.victoryExtra = null;
     this.interactables = [];
+  }
+
+  applyEnvironmentArt() {
+    if (!this.atmosphere) this.atmosphere = addMissionAtmosphere(this.root, this.scene, this.partNum);
   }
 
   get enemies() {
