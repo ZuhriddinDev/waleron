@@ -20,6 +20,12 @@ export function addMissionAtmosphere(root, scene, partNumber) {
   const profile = PROFILES[partNumber];
   if (!profile) return null;
   const [sun, sky, ridge, skyline, glow] = profile;
+  const keyTint = new THREE.Color(sun);
+  const ambientTint = new THREE.Color(sky);
+  root.traverse((light) => {
+    if (light.isDirectionalLight) light.color.lerp(keyTint, 0.22);
+    else if (light.isHemisphereLight) light.color.lerp(ambientTint, 0.21);
+  });
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,

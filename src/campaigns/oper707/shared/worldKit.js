@@ -95,9 +95,9 @@ export function buildUrbanBoulevard(root, colliders, { zStart = 28, zEnd = -260,
   const zMid = (zStart + zEnd) * 0.5;
   const cTex = pbr.concreteTextures(6, 40);
 
-  const asphalt = pbr.groundTextures(5, Math.ceil(len / 5));
+  const asphalt = pbr.groundTextures(12, Math.ceil(len / 2.5));
   const asphaltMat = new THREE.MeshStandardMaterial({
-    color: 0x565759, map: asphalt.map, bumpMap: asphalt.bumpMap, bumpScale: 0.07, roughness: 0.93,
+    color: 0x565759, map: asphalt.map, bumpMap: asphalt.bumpMap, bumpScale: 0.031, roughness: 0.93,
   });
   const curbMat = new THREE.MeshStandardMaterial({ color: 0x646c78, map: cTex.map, roughness: 0.85 });
   const lineMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });

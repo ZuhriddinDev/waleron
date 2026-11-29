@@ -18,10 +18,16 @@ export function dressAirportApproach(root) {
   const concrete = new THREE.MeshStandardMaterial({ color: 0x8b9195, roughness: 0.94 });
   const yellow = new THREE.MeshStandardMaterial({ color: 0xcda14a, roughness: 0.87 });
   const steel = new THREE.MeshStandardMaterial({ color: 0x53616a, metalness: 0.58, roughness: 0.63 });
-  const curbs = [], paint = [], rails = [], posts = [];
+  const curbs = [], paint = [], rails = [], posts = [], bayLines = [], planters = [], plants = [];
+  const fadedWhite = new THREE.MeshStandardMaterial({ color: 0xb2b5ad, roughness: 0.92 });
   for (const sign of [-1, 1]) {
     for (let z = 26; z > -232; z -= 4) curbs.push([sign * 9.03, 0.10, z, 0.18, 0.19, 3.92]);
     for (let z = 21; z > -222; z -= 8) paint.push([sign * 8.66, 0.038, z, 0.10, 0.01, 5.6]);
+    for (let z = 23; z > -77; z -= 5.4) bayLines.push([sign * 23.0, 0.019, z, 6.1, 0.009, 0.11]);
+    for (const z of [19, -15, -76, -126, -169, -220]) {
+      planters.push([sign * 14.8, 0.29, z, 1.4, 0.58, 3.5]);
+      for (const offset of [-1.08, 0, 1.08]) plants.push([sign * 14.8, 0.78, z + offset, 0.68, 0.46, 0.62]);
+    }
     for (let z = 18; z > -228; z -= 10) {
       rails.push([sign * 18.7, 0.70, z - 4.95, 0.085, 0.16, 9.8]);
       posts.push([sign * 18.7, 0.47, z, 0.11, 0.94, 0.14]);
@@ -33,6 +39,10 @@ export function dressAirportApproach(root) {
   addInstances(root, new THREE.BoxGeometry(1, 1, 1), concrete, curbs);
   addInstances(root, new THREE.BoxGeometry(1, 1, 1), yellow, paint);
   addInstances(root, new THREE.BoxGeometry(1, 1, 1), steel, [...rails, ...posts]);
+  addInstances(root, new THREE.BoxGeometry(1, 1, 1), fadedWhite, bayLines);
+  addInstances(root, new THREE.BoxGeometry(1, 1, 1), concrete, planters);
+  addInstances(root, new THREE.IcosahedronGeometry(1, 1),
+    new THREE.MeshStandardMaterial({ color: 0x43513c, roughness: 0.98, flatShading: true }), plants);
 
   const canvas = document.createElement('canvas');
   canvas.width = 768;
@@ -64,10 +74,10 @@ export function dressAirportApproach(root) {
 export function addAirportSmoke(root, sources, fog) {
   const anchors = [];
   const phases = [];
-  for (const position of sources) {
+  for (const [sourceIndex, position] of sources.entries()) {
     for (let i = 0; i < 9; i++) {
       anchors.push(position.x, position.y, position.z);
-      phases.push(i / 9 + sources.indexOf(position) * 0.12);
+      phases.push(i / 9 + sourceIndex * 0.12);
     }
   }
   const geometry = new THREE.BufferGeometry();

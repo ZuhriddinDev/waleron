@@ -114,6 +114,12 @@ export class Oper707Mission7 extends Oper707MissionBase {
     addUrbanVehicle(this.root, this.colliders, -4.8, -182, 0.4, 'van');
     addUrbanVehicle(this.root, this.colliders, 5.4, -192, -0.25, 'white');
 
+    // Parked airport support vehicles outside the main approach lane.
+    addUrbanVehicle(this.root, this.colliders, -23, 9, Math.PI / 2, 'white');
+    addUrbanVehicle(this.root, this.colliders, 23.2, -3, -Math.PI / 2, 'van');
+    addUrbanVehicle(this.root, this.colliders, -23.4, -25, Math.PI / 2, 'sedan');
+    addUrbanVehicle(this.root, this.colliders, 22.8, -44, -Math.PI / 2, 'white');
+
     const barrierMat = this.map.mats.concrete;
     for (const [bx, bz] of [[-8, -26], [8, -26], [0, -82], [-8.5, -148], [8.5, -148], [0, -206]]) {
       const b = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.2, 0.75), barrierMat);
