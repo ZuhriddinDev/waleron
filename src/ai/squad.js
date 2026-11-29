@@ -1,0 +1,462 @@
+import * as THREE from 'three';
+import { moveBody, rayAABB, hasLineOfSight, getTerrainHeight } from '../engine/physics.js';
+import { sound } from '../audio/sound.js';
+import { buildAnatomicalSoldier, updateSoldierAnimation } from '../entities/characterRig.js';
+
+/** Maxsus kuchlar ("OPER 707" va "Burgut") safdoshi anatomik 3D modeli */
+function buildAllyModel(memberId = 'temur', role = 'leader', suppressed = false) {
+  if (memberId === 'ali') {
+    return buildAnatomicalSoldier({ role: 'ali', weaponId: 'm4', cacheKey: 'waleron_v2_ally_ali' });
+  }
+  if (memberId === 'siroj') {
+    return buildAnatomicalSoldier({ role: 'siroj', weaponId: 'pkm', cacheKey: 'waleron_v2_ally_siroj' });
+  }
+  const rigRole = role === 'heavy' ? 'ally_heavy' : role === 'leader' ? 'ally_leader' : 'ally_assault';
+  const wep = role === 'heavy' ? 'pkm' : suppressed ? 'ak74' : 'm4';
+  return buildAnatomicalSoldier({ role: rigRole, weaponId: wep, cacheKey: `waleron_v2_${rigRole}_${wep}` });
+}
+
+const _aEye = new THREE.Vector3();
+const _eEye = new THREE.Vector3();
+
+/**
+ * 3 kishilik "BURGUT" O'zbekiston Maxsus Kuchlari AI Guruhi:
+ * 1. Kapitan Temur (Guruh komandiri)
+ * 2. Sardor (Hujumchi)
+ * 3. Jasur (Og'ir o't ochish ko'magi — PKM)
+ */
+export class SquadSystem {
+  constructor(scene, hud, particles) {
+    this.scene = scene;
+    this.hud = hud;
+    this.particles = particles;
+    this.members = [];
+    this.rosterType = 'burgut'; // 'burgut' | 'oper707'
+    this.order = 'FOLLOW'; // 'FOLLOW' | 'ATTACK' | 'COVER'
+    this.stealthHoldFire = false;
+    this.chatterCooldown = 6;
+    this.hadEnemiesVisible = false;
+    this.customTargets = null; // 4-qism Vodiy kuzatuvi uchun maxsus marshrut
+  }
+
+  deploy(startPos, { onlyTwoStealth = false, rosterType = 'burgut', includeAli = true } = {}) {
+    this.dispose();
+    this.rosterType = rosterType;
+    this.order = 'FOLLOW';
+    this.stealthHoldFire = onlyTwoStealth;
+    this.customTargets = null;
+    this.sirojSaveCooldown = 18;
+
+    let roster;
+    if (rosterType === 'oper707') {
+      roster = [];
+      if (includeAli) {
+        roster.push({ id: 'ali', name: 'Kapitan Ali', role: 'leader', offset: new THREE.Vector3(-2.5, 0, -2.4) });
+      }
+      roster.push({ id: 'siroj', name: "Siroj Po'latov", role: 'heavy', offset: new THREE.Vector3(2.5, 0, -2.2) });
+    } else {
+      roster = [
+        { id: 'temur', name: 'Kapitan Temur', role: 'leader', offset: new THREE.Vector3(-2.4, 0, -2.6) },
+        { id: 'sardor', name: 'Sardor', role: 'assault', offset: new THREE.Vector3(2.5, 0, -2.2) },
+      ];
+      if (!onlyTwoStealth) {
+        roster.push({ id: 'jasur', name: 'Jasur', role: 'heavy', offset: new THREE.Vector3(-1.4, 0, 2.4) });
+      }
+    }
+
+    for (const r of roster) {
+      const p = startPos.clone().add(r.offset);
+      p.y = getTerrainHeight(p.x, p.z);
+      const mesh = buildAllyModel(r.id, r.role, onlyTwoStealth);
+      mesh.position.copy(p);
+      this.scene.add(mesh);
+
+      this.members.push({
+        ...r,
+        pos: p,
+        vel: new THREE.Vector3(),
+        yaw: 0,
+        crouched: onlyTwoStealth,
+        wounded: false,
+        woundedPos: null,
+        recoverTimer: 0,
+        fireCd: 0.5 + Math.random() * 0.8,
+        burstLeft: 0,
+        reloadCd: 0,
+        roundsFired: 0,
+        walkPhase: Math.random() * 6,
+        flashTimer: 0,
+        mesh,
+      });
+    }
+  }
+
+  /** 10-qism Maxfiy Bunkerda Kapitan Ali ozod qilinganda safga jonli qo'shilish */
+  joinOper707Member(id, worldPos) {
+    if (this.members.some((m) => m.id === id)) return;
+    const p = worldPos.clone();
+    p.y = getTerrainHeight(p.x, p.z);
+    const mesh = buildAllyModel(id, 'leader', false);
+    mesh.position.copy(p);
+    this.scene.add(mesh);
+    this.members.unshift({
+      id: 'ali',
+      name: 'Kapitan Ali',
+      role: 'leader',
+      offset: new THREE.Vector3(-2.5, 0, -2.4),
+      pos: p,
+      vel: new THREE.Vector3(),
+      yaw: 0,
+      crouched: false,
+      wounded: false,
+      woundedPos: null,
+      recoverTimer: 0,
+      fireCd: 0.4,
+      burstLeft: 0,
+      reloadCd: 0,
+      roundsFired: 0,
+      walkPhase: 0,
+      flashTimer: 0,
+      mesh,
+    });
+  }
+
+  setMemberWounded(id, wounded, holdPos = null) {
+    const m = this.members.find((x) => x.id === id);
+    if (!m) return;
+    m.wounded = wounded;
+    m.crouched = wounded;
+    if (holdPos) {
+      m.woundedPos = holdPos.clone();
+      m.woundedPos.y = getTerrainHeight(holdPos.x, holdPos.z);
+      m.pos.copy(m.woundedPos);
+      m.vel.set(0, 0, 0);
+    } else if (!wounded) {
+      m.woundedPos = null;
+    }
+  }
+
+  setStealthHoldFire(hold) {
+    this.stealthHoldFire = hold;
+  }
+
+  setCustomAdvanceTargets(targets) {
+    // targets: Array<THREE.Vector3> — vodiy bo'ylab harakat nuqtasi
+    this.customTargets = targets;
+  }
+
+  getPositions() {
+    return this.members.map((m) => ({ x: m.pos.x, y: m.pos.y, z: m.pos.z }));
+  }
+
+  restorePositions(arr) {
+    arr.forEach((p, i) => {
+      if (this.members[i]) {
+        this.members[i].pos.set(p.x, p.y, p.z);
+        this.members[i].vel.set(0, 0, 0);
+      }
+    });
+  }
+
+  /** G — HUJUMGA! | F — YOPING! buyruqlari */
+  commandAttack() {
+    if (this.members.length === 0) return;
+    this.order = 'ATTACK';
+    this.stealthHoldFire = false;
+    if (this.rosterType === 'oper707') {
+      this.hud.showRadio('Tarpeda', '"OPER 707, oldinga bosamiz!"', 2.4);
+      setTimeout(() => {
+        if (this.members.length > 0) this.hud.showRadio('Kapitan Ali', '"Qabul! Siroj, qanotdan o\'t ochib bor!"', 3.5);
+      }, 1150);
+    } else {
+      this.hud.showRadio('Siz', '"Burgut guruhi, oldinga!"', 2.4);
+      setTimeout(() => {
+        if (this.members.length > 0) this.hud.showRadio('Kapitan Temur', '"Qabul qilindi, hujumga!"', 3.5);
+      }, 1200);
+    }
+  }
+
+  commandCover() {
+    if (this.members.length === 0) return;
+    this.order = 'COVER';
+    if (this.rosterType === 'oper707') {
+      this.hud.showRadio('Tarpeda', '"Meni yopib turinglar!"', 2.4);
+      setTimeout(() => {
+        if (this.members.length > 0) this.hud.showRadio("Siroj Po'latov", '"Orqangdaman, Tarpeda! Harakat qilaver!"', 3.5);
+      }, 1150);
+    } else {
+      this.hud.showRadio('Siz', '"Meni yopib turing!"', 2.4);
+      setTimeout(() => {
+        if (this.members.length > 0) this.hud.showRadio('Sardor', '"Xavotir olma, orqangdaman!"', 3.5);
+      }, 1200);
+    }
+  }
+
+  onEnemyShotNearSquad() {
+    const m = this.members[Math.floor(Math.random() * this.members.length)];
+    if (m && Math.random() < 0.18 && m.recoverTimer <= 0) {
+      m.recoverTimer = 3.8; // 4 soniya panaga cho'kkalab tiklanadi
+    }
+  }
+
+  onPlayerHeadshotKill() {
+    if (this.members.length === 0 || this.chatterCooldown > 0) return;
+    this.chatterCooldown = 11;
+    if (this.rosterType === 'oper707') {
+      this.hud.showRadio('Kapitan Ali', '"Aniq nishon, Tarpeda! Shu sur\'atda davom et!"', 3.8);
+    } else {
+      this.hud.showRadio('Kapitan Temur', '"Ajoyib zarba! Davom etamiz!"', 3.8);
+    }
+  }
+
+  onZoneCleared() {
+    if (this.members.length === 0) return;
+    this.chatterCooldown = 8;
+    if (this.rosterType === 'oper707') {
+      this.hud.showRadio('Kapitan Ali', '"Sektor tozalandi! OPER 707, keyingi marraga!"', 4.2);
+    } else {
+      this.hud.showRadio('Kapitan Temur', '"Toza! Hamma joyidami? Oldinga yuraylik!"', 4.2);
+    }
+  }
+
+  /** Friendly Fire himoyasi uchun nur tekshiruvi */
+  raycastAlly(origin, dir, maxDist) {
+    let bestT = maxDist;
+    let hitAlly = null;
+    for (const m of this.members) {
+      const box = {
+        minx: m.pos.x - 0.34, maxx: m.pos.x + 0.34,
+        miny: m.pos.y, maxy: m.pos.y + (m.crouched ? 1.25 : 1.72),
+        minz: m.pos.z - 0.34, maxz: m.pos.z + 0.34,
+      };
+      const t = rayAABB(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, box, bestT);
+      if (t >= 0 && t < bestT) {
+        bestT = t;
+        hitAlly = m;
+      }
+    }
+    return hitAlly ? { ally: hitAlly, t: bestT } : null;
+  }
+
+  update(dt, player, enemies, colliders, onAllyKilledEnemy) {
+    if (this.chatterCooldown > 0) this.chatterCooldown -= dt;
+    if (this.sirojSaveCooldown > 0) this.sirojSaveCooldown -= dt;
+
+    // Yaqin tirik dushmanlarni topish
+    const activeEnemies = enemies.filter((e) => e.alive && !e.disposed);
+
+    // Siroj va Tarpeda do'stligi gameplay mexanikasi: Tarpeda og'ir yaralanganda Siroj himoyaga chiqib qutqaradi!
+    if (this.rosterType === 'oper707' && player.alive && player.hp < 34 && activeEnemies.length > 0 && (this.sirojSaveCooldown || 0) <= 0) {
+      const siroj = this.members.find((m) => m.id === 'siroj' && !m.wounded);
+      if (siroj) {
+        this.sirojSaveCooldown = 32;
+        siroj.burstLeft = 9;
+        siroj.fireCd = 0.05;
+        player.hp = Math.min(100, player.hp + 18);
+        this.hud.showRadio("Siroj Po'latov", '"Tarpeda, boshni eg! PKM bilan ularni bosib turaman — men borman, yiqilmaysan!"', 4.6);
+      }
+    }
+
+    for (let idx = 0; idx < this.members.length; idx++) {
+      const m = this.members[idx];
+      const ud = m.mesh.userData;
+
+      if (m.recoverTimer > 0) m.recoverTimer -= dt;
+      if (m.reloadCd > 0) m.reloadCd -= dt;
+
+      // Ko'rinadigan eng yaqin dushman
+      let targetEnemy = null;
+      let bestDist = 85;
+      _aEye.set(m.pos.x, m.pos.y + 1.45, m.pos.z);
+
+      for (const e of activeEnemies) {
+        const d = m.pos.distanceTo(e.pos);
+        if (d < bestDist) {
+          e.eyePos(_eEye);
+          if (hasLineOfSight(_aEye, _eEye, colliders)) {
+            bestDist = d;
+            targetEnemy = e;
+          }
+        }
+      }
+
+      if (targetEnemy && !this.hadEnemiesVisible && this.chatterCooldown <= 0 && !this.stealthHoldFire) {
+        this.hadEnemiesVisible = true;
+        this.chatterCooldown = 12;
+        if (this.rosterType === 'oper707') {
+          this.hud.showRadio("Siroj Po'latov", '"Tarpeda, oldinda qurolli guruh! Panaga o\'t!"', 3.6);
+        } else {
+          this.hud.showRadio('Sardor', '"Oldinda harakat bor, dushman!"', 3.6);
+        }
+      } else if (activeEnemies.length === 0) {
+        this.hadEnemiesVisible = false;
+      }
+
+      // Mo'ljal harakat nuqtasi (Formation / Attack / Custom Valley Route / Wounded Hold)
+      let goal = new THREE.Vector3();
+      if (m.wounded && m.woundedPos) {
+        goal.copy(m.woundedPos);
+      } else if (this.customTargets && this.customTargets[idx]) {
+        goal.copy(this.customTargets[idx]);
+      } else {
+        // O'yinchi atrofida taktik shaxmat tartibi (kamerani hech qachon to'smaydi!)
+        const rightX = Math.cos(player.yaw);
+        const rightZ = -Math.sin(player.yaw);
+        const fwdX = -Math.sin(player.yaw);
+        const fwdZ = -Math.cos(player.yaw);
+
+        let lat = m.offset.x;
+        let fwd = m.offset.z;
+        if (this.order === 'ATTACK' && targetEnemy) {
+          fwd = 6.5 + (m.role === 'assault' ? 2.5 : 0);
+        } else if (this.order === 'COVER') {
+          fwd = -2.2;
+          lat *= 0.8;
+        }
+        goal.set(
+          player.pos.x + rightX * lat + fwdX * fwd,
+          player.pos.y,
+          player.pos.z + rightZ * lat + fwdZ * fwd
+        );
+      }
+
+      const gx = goal.x - m.pos.x;
+      const gz = goal.z - m.pos.z;
+      const gDist = Math.hypot(gx, gz);
+
+      let moveX = 0, moveZ = 0, topSpd = 5.2;
+      if (m.wounded) {
+        m.crouched = true;
+        topSpd = 0;
+      } else if (m.recoverTimer > 0) {
+        m.crouched = true;
+      } else if (gDist > 1.35) {
+        moveX = gx / gDist;
+        moveZ = gz / gDist;
+        topSpd = gDist > 9 ? 6.8 : 4.8;
+        m.crouched = this.stealthHoldFire && player.crouched;
+      } else {
+        m.crouched = this.stealthHoldFire ? true : (!!targetEnemy && Math.random() < 0.02 ? true : m.crouched && !!targetEnemy);
+      }
+
+      // O'yinchi ko'zi oldini va o't ochish chizig'ini to'sib qolmaslik uchun aqlli chetlanish
+      const toPlayerX = m.pos.x - player.pos.x;
+      const toPlayerZ = m.pos.z - player.pos.z;
+      const pDist = Math.hypot(toPlayerX, toPlayerZ);
+      if (!m.wounded && pDist > 0.01 && !this.customTargets) {
+        if (pDist < 1.75) {
+          moveX += (toPlayerX / pDist) * 1.8;
+          moveZ += (toPlayerZ / pDist) * 1.8;
+        } else if (pDist < 4.5) {
+          const pFwdX = -Math.sin(player.yaw);
+          const pFwdZ = -Math.cos(player.yaw);
+          const dotFwd = (toPlayerX * pFwdX + toPlayerZ * pFwdZ) / pDist;
+          if (dotFwd > 0.86) {
+            // O'yinchi stvoli to'g'risidan yon tomonga silliq chetga chiqish
+            const sideSign = (toPlayerX * (-pFwdZ) + toPlayerZ * pFwdX) >= 0 ? 1 : -1;
+            moveX += (-pFwdZ) * sideSign * 2.2;
+            moveZ += pFwdX * sideSign * 2.2;
+          }
+        }
+      }
+
+      m.vel.x += (moveX * topSpd - m.vel.x) * Math.min(1, dt * 10);
+      m.vel.z += (moveZ * topSpd - m.vel.z) * Math.min(1, dt * 10);
+      moveBody(m.pos, m.vel, dt, 0.35, 1.7, colliders, 24, !!this.customTargets || m.wounded);
+
+      if (targetEnemy) {
+        m.yaw = Math.atan2(-(targetEnemy.pos.x - m.pos.x), -(targetEnemy.pos.z - m.pos.z));
+      } else if (Math.hypot(m.vel.x, m.vel.z) > 0.4) {
+        m.yaw = Math.atan2(-m.vel.x, -m.vel.z);
+      } else {
+        m.yaw = player.yaw;
+      }
+
+      // Dushmanga o't ochish (3-5 o'qli burst, yashil-sariq do'stona trasserlar!)
+      m.fireCd -= dt;
+      if (targetEnemy && !this.stealthHoldFire && m.recoverTimer <= 0 && m.reloadCd <= 0 && m.fireCd <= 0) {
+        if (m.burstLeft <= 0) m.burstLeft = m.role === 'heavy' ? 5 : 3;
+        this._allyShoot(m, targetEnemy, onAllyKilledEnemy);
+        m.burstLeft--;
+        m.roundsFired++;
+        if (m.roundsFired >= 26) {
+          m.roundsFired = 0;
+          m.reloadCd = 2.1;
+          if (this.chatterCooldown <= 0) {
+            this.chatterCooldown = 13;
+            const spk = this.rosterType === 'oper707' ? 'Kapitan Ali' : 'Sardor';
+            this.hud.showRadio(spk, '"O\'q almashtiryapman, yopib tur!"', 3.4);
+          }
+        } else if (m.role === 'heavy' && !m.wounded && this.chatterCooldown <= 0 && Math.random() < 0.08) {
+          this.chatterCooldown = 14;
+          const spk = this.rosterType === 'oper707' ? "Siroj Po'latov" : 'Jasur';
+          this.hud.showRadio(spk, '"Bosib turyapman, qanotdan o\'tinglar!"', 3.6);
+        }
+        m.fireCd = m.burstLeft > 0 ? 0.11 : (m.wounded ? 1.6 : 0.75 + Math.random() * 0.85);
+      }
+
+      const hSpd = Math.hypot(m.vel.x, m.vel.z);
+      if (hSpd > 0.2) m.walkPhase += dt * hSpd * 3.1;
+      const activeSpk = String(this.hud.activeSpeaker || '').toUpperCase();
+      const isTalking = this.hud.radioTimer > 0 && (
+        (m.id === 'ali' && activeSpk.includes('ALI')) ||
+        (m.id === 'siroj' && activeSpk.includes('SIROJ')) ||
+        (m.id === 'temur' && activeSpk.includes('TEMUR'))
+      );
+
+      updateSoldierAnimation(ud, {
+        dt,
+        speed: hSpd,
+        walkPhase: m.walkPhase,
+        crouched: m.crouched,
+        aiming: !!targetEnemy,
+        shootKick: m.flashTimer > 0 ? 0.85 : 0,
+        talking: isTalking,
+        idleSeed: idx * 1.7,
+      });
+
+      if (m.flashTimer > 0) {
+        m.flashTimer -= dt;
+        if (m.flashTimer <= 0) ud.flash.visible = false;
+      }
+
+      m.mesh.position.copy(m.pos);
+      const rotDiff = ((m.yaw - m.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      m.mesh.rotation.y += rotDiff * Math.min(1, dt * 11);
+    }
+  }
+
+  _allyShoot(m, enemy, onAllyKilledEnemy) {
+    m.mesh.userData.flash.visible = true;
+    m.flashTimer = 0.045;
+    if (this.stealthHoldFire) sound.suppressedShot(m.pos, true);
+    else if (m.role === 'heavy') sound.pkmShot(m.pos, true);
+    else if (m.id === 'ali') sound.m4Shot(m.pos, true);
+    else sound.ak74Shot(m.pos, true);
+
+    const muzzle = new THREE.Vector3(0.16, m.crouched ? 1.05 : 1.32, -0.85)
+      .applyAxisAngle(new THREE.Vector3(0, 1, 0), m.yaw)
+      .add(m.pos);
+
+    const hitPos = new THREE.Vector3(
+      enemy.pos.x + (Math.random() - 0.5) * 0.55,
+      enemy.pos.y + 1.15 + (Math.random() - 0.5) * 0.45,
+      enemy.pos.z + (Math.random() - 0.5) * 0.55
+    );
+
+    this.particles.spawnTracer(muzzle, hitPos, 0x9eff66, 215, 0.030);
+
+    // Muvozanatlangan yordamchi zarar (o'yinchi asosiy qahramon bo'lib qoladi, lekin otryad haqiqatan yordam beradi!)
+    if (Math.random() < 0.36) {
+      const killed = enemy.takeDamage(16);
+      this.particles.spawnBlood(hitPos, false);
+      if (killed) onAllyKilledEnemy?.(enemy);
+    }
+  }
+
+  dispose() {
+    for (const m of this.members) this.scene.remove(m.mesh);
+    this.members = [];
+    this.customTargets = null;
+  }
+}

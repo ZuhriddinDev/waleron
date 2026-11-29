@@ -1,0 +1,747 @@
+import * as THREE from 'three';
+import { Renderer } from './engine/renderer.js';
+import { ParticleSystem } from './engine/particles.js';
+import { CheckpointManager } from './engine/checkpoint.js';
+import { raycastWorld, traceBallisticRay, getWeaponBallisticPower } from './engine/physics.js';
+import { disposeSceneGraph } from './engine/dispose.js';
+import { InputManager } from './player/input.js';
+import { Player } from './player/player.js';
+import { FirstPersonWeapons } from './weapons/ak74.js';
+import { GrenadeSystem } from './weapons/grenade.js';
+import { WeaponPickupManager } from './weapons/weaponPickup.js';
+import { SquadSystem } from './ai/squad.js';
+import { buildCinematicMenuScene } from './level/menuScene.js';
+import {
+  completeMissionAndUnlockNext,
+  markMissionPlayed,
+  getMissionMeta,
+  normalizeOper707Id,
+} from './campaign/missions.js';
+import { settings } from './settings/settings.js';
+import { sound } from './audio/sound.js';
+import { HUD } from './ui/hud.js';
+import { UIManager } from './ui/ui.js';
+import { TacticalMap } from './ui/tacticalMap.js';
+
+/**
+ * WALERON — Dinamik ES-modul missiya yuklagichlari (Code-Splitting):
+ *  - OPER 707 12 qismli kampaniyasi (`oper707_01` .. `oper707_12` + eski `101..112` mosligi)
+ *  - Klassik operatsiyalar (`0` .. `5`) 100% saqlangan.
+ */
+const OPER_LOADERS = [
+  () => import('./campaigns/oper707/mission1.js').then((m) => m.Oper707Mission1),
+  () => import('./campaigns/oper707/mission2.js').then((m) => m.Oper707Mission2),
+  () => import('./campaigns/oper707/mission3.js').then((m) => m.Oper707Mission3),
+  () => import('./campaigns/oper707/mission4.js').then((m) => m.Oper707Mission4),
+  () => import('./campaigns/oper707/mission5.js').then((m) => m.Oper707Mission5),
+  () => import('./campaigns/oper707/mission6.js').then((m) => m.Oper707Mission6),
+  () => import('./campaigns/oper707/mission7.js').then((m) => m.Oper707Mission7),
+  () => import('./campaigns/oper707/mission8.js').then((m) => m.Oper707Mission8),
+  () => import('./campaigns/oper707/mission9.js').then((m) => m.Oper707Mission9),
+  () => import('./campaigns/oper707/mission10.js').then((m) => m.Oper707Mission10),
+  () => import('./campaigns/oper707/mission11.js').then((m) => m.Oper707Mission11),
+  () => import('./campaigns/oper707/mission12.js').then((m) => m.Oper707Mission12),
+];
+
+const MISSION_LOADERS = {
+  0: () => import('./missions/mission0.js').then((m) => m.Mission0),
+  1: () => import('./missions/mission1.js').then((m) => m.Mission1),
+  2: () => import('./missions/mission2.js').then((m) => m.Mission2),
+  3: () => import('./missions/mission3.js').then((m) => m.Mission3),
+  4: () => import('./missions/mission4.js').then((m) => m.Mission4),
+  5: () => import('./missions/mission5.js').then((m) => m.Mission5),
+};
+OPER_LOADERS.forEach((fn, idx) => {
+  const part = idx + 1;
+  MISSION_LOADERS[`oper707_${String(part).padStart(2, '0')}`] = fn;
+  MISSION_LOADERS[100 + part] = fn;
+});
+
+const canvasContainer = document.getElementById('game-canvas');
+const hudRoot = document.getElementById('hud-root');
+const uiRoot = document.getElementById('ui-root');
+
+const renderer = new Renderer(canvasContainer);
+const input = new InputManager(renderer.canvas);
+const hud = new HUD(hudRoot);
+const ui = new UIManager(uiRoot);
+const tacticalMap = new TacticalMap();
+const checkpoints = new CheckpointManager();
+
+window.addEventListener('keydown', (e) => {
+  const mapKey = settings.current.controls?.tacticalMap || 'Tab';
+  if (state === 'PLAYING' && e.code === mapKey) {
+    e.preventDefault();
+    tacticalMap.setVisible(true);
+  }
+});
+window.addEventListener('keyup', (e) => {
+  const mapKey = settings.current.controls?.tacticalMap || 'Tab';
+  if (e.code === mapKey) {
+    tacticalMap.setVisible(false);
+  }
+});
+
+ui.getSavedCheckpointInfo = (missionId) => {
+  const norm = normalizeOper707Id(missionId);
+  return checkpoints.getSavedCheckpointMeta(norm) || checkpoints.getSavedCheckpointMeta(missionId);
+};
+
+const scene = new THREE.Scene();
+let menuBackdrop = buildCinematicMenuScene(scene);
+const particles = new ParticleSystem(scene);
+const weapons = new FirstPersonWeapons(scene);
+if (renderer.envMap) {
+  scene.environment = renderer.envMap;
+  weapons.vmScene.environment = renderer.envMap;
+}
+const grenades = new GrenadeSystem(scene, particles);
+const classicPickups = new WeaponPickupManager(scene);
+const player = new Player(input, weapons, grenades);
+const squad = new SquadSystem(scene, hud, particles);
+
+const menuCamera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 380);
+
+let activeMission = null;
+let currentMissionId = 'oper707_01';
+let launchToken = 0;
+let state = 'MENU'; // 'MENU' | 'BRIEFING' | 'INTRO' | 'PLAYING' | 'PAUSED' | 'DEAD' | 'VICTORY'
+let worldTime = 0;
+
+function applyAllSettings(cfg = settings.current) {
+  renderer.applyGraphicsSettings(cfg.graphics, scene);
+  particles.setEffectsQuality(cfg.graphics.effectsQuality);
+  player.applyGameplaySettings(cfg.gameplay);
+  sound.applyAudioSettings(cfg.audio);
+}
+
+applyAllSettings(settings.current);
+settings.onChange((cfg) => applyAllSettings(cfg));
+
+renderer.onResize = (w, h) => {
+  player.resize(w, h);
+  menuCamera.aspect = w / h;
+  menuCamera.updateProjectionMatrix();
+};
+
+function clearActiveMission() {
+  sound.stopBaseSiren();
+  sound.stopGeneratorHum();
+  sound.stopVehicleEngine();
+  classicPickups.clear();
+  if (activeMission) {
+    const oldRoot = activeMission.root;
+    activeMission.dispose();
+    if (oldRoot) disposeSceneGraph(oldRoot);
+    activeMission = null;
+  }
+  particles.clear();
+  grenades.reset(3);
+  renderer.setNVG(false);
+  renderer.setMotionBlurVector(0, 0);
+  weapons.setNVG(false);
+  hud.setNVG(false);
+  hud.setStopwatch(null);
+  hud.setWaveCounter(null);
+  hud.setInteractPrompt(null);
+  hud.setCallsign('BURGUT-1');
+  tacticalMap.setVisible(false);
+}
+
+function ensureMenuBackdrop() {
+  clearActiveMission();
+  if (!menuBackdrop) {
+    menuBackdrop = buildCinematicMenuScene(scene);
+    renderer.applyGraphicsSettings(settings.current.graphics, scene);
+  }
+}
+
+function removeMenuBackdrop() {
+  if (menuBackdrop) {
+    menuBackdrop.dispose();
+    menuBackdrop = null;
+  }
+}
+
+function handleMissionVictory(result) {
+  state = 'VICTORY';
+  input.enabled = false;
+  input.unlock();
+  hud.show(false);
+  sound.stopVehicleEngine();
+  renderer.setMotionBlurVector(0, 0);
+
+  completeMissionAndUnlockNext(result.missionId, {
+    timeSec: result.timeSec,
+    kills: player.stats.kills,
+  });
+
+  if (result.isOper707Finale) {
+    ui.showOper707MemorialScreen({
+      timeSec: result.timeSec,
+      kills: player.stats.kills,
+    });
+    return;
+  }
+
+  ui.showVictoryScreen({
+    missionId: result.missionId,
+    title: result.title,
+    timeSec: result.timeSec,
+    shots: player.stats.shots,
+    hits: player.stats.hits,
+    headshots: player.stats.headshots,
+    kills: player.stats.kills,
+    extraStatLabel: result.extraStatLabel,
+    extraStatValue: result.extraStatValue,
+  });
+}
+
+async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withColdOpen = true } = {}) {
+  const missionId = normalizeOper707Id(rawMissionId);
+  const loader = MISSION_LOADERS[missionId];
+  if (!loader) return;
+
+  const myToken = ++launchToken;
+  sound.init();
+  sound.stopMenuMusic();
+  sound.stopMemorialElegy();
+  sound.applyAudioSettings(settings.current.audio);
+  markMissionPlayed(missionId);
+
+  currentMissionId = missionId;
+  checkpoints.setMissionContext(missionId);
+  if (!fromSavedCheckpoint) {
+    checkpoints.clear(true);
+  }
+
+  const MissionCls = await loader();
+  if (myToken !== launchToken) return;
+
+  removeMenuBackdrop();
+  clearActiveMission();
+
+  if (typeof missionId === 'number') {
+    sound.setAcousticEnvironment('mountain');
+  }
+
+  activeMission = new MissionCls({
+    scene,
+    hud,
+    ui,
+    particles,
+    player,
+    squad,
+    input,
+    checkpoints,
+    onVictory: handleMissionVictory,
+    onDeployToMission1: () => {
+      completeMissionAndUnlockNext(0, { timeSec: 0, kills: 0 });
+      state = 'INTRO';
+      input.enabled = false;
+      hud.show(false);
+      ui.playBlackFadeTransition(
+        1400,
+        () => launchMission(1, { withColdOpen: false }),
+        "◈ SARIOSIYOGA YO'L OLINDI..."
+      );
+    },
+  });
+
+  renderer.applyGraphicsSettings(settings.current.graphics, scene);
+  weapons.configureLoadout(activeMission.loadoutType || 'standard');
+  player.applyGameplaySettings(settings.current.gameplay);
+  hud.setMissionTitle(activeMission.title);
+  hud.setCallsign(activeMission.callsign || 'BURGUT-1');
+
+  if (fromSavedCheckpoint && checkpoints.hasCheckpoint(missionId)) {
+    ui.hideAll();
+    activeMission.startFromSector(1);
+    const restored = checkpoints.restore({ player, squad });
+    if (restored) {
+      activeMission.startFromSector(restored.sector, restored.extra);
+    }
+    state = 'PLAYING';
+    input.enabled = true;
+    hud.show(true);
+    sound.startNightWind();
+    input.lock();
+    return;
+  }
+
+  const startMissionFlow = () => {
+    if (myToken !== launchToken || !activeMission) return;
+    if (activeMission.has3DBriefing) {
+      state = 'BRIEFING';
+      input.enabled = false;
+      input.unlock();
+      activeMission.beginWithBriefing(() => {
+        state = 'PLAYING';
+        input.enabled = true;
+        hud.show(true);
+        sound.startNightWind();
+        input.lock();
+      });
+    } else {
+      state = 'INTRO';
+      hud.show(false);
+      ui.playIntroSequence(activeMission.introLines, () => {
+        activeMission.startFromSector(1);
+        state = 'PLAYING';
+        input.enabled = true;
+        hud.show(true);
+        sound.startNightWind();
+        input.lock();
+      });
+    }
+  };
+
+  startMissionFlow();
+}
+
+function continueFromCheckpoint() {
+  if (!activeMission || !checkpoints.hasCheckpoint(currentMissionId)) {
+    launchMission(currentMissionId, { withColdOpen: false });
+    return;
+  }
+  const restored = checkpoints.restore({ player, squad });
+  if (restored) {
+    ui.hideAll();
+    activeMission.startFromSector(restored.sector, restored.extra);
+    state = 'PLAYING';
+    input.enabled = true;
+    hud.show(true);
+    input.lock();
+  }
+}
+
+window.addEventListener('mousedown', (e) => {
+  if (state === 'PLAYING' && !input.locked && !e.target.closest('#ui-root .screen')) {
+    input.lock();
+  }
+});
+
+input.onLockChange = (locked) => {
+  if (state === 'PLAYING' && !locked) {
+    if (activeMission?.finaleActive) return;
+    state = 'PAUSED';
+    tacticalMap.setVisible(false);
+    hud.show(false);
+    renderer.setMotionBlurVector(0, 0);
+    ui.showPauseMenu();
+  } else if (state === 'PAUSED' && locked) {
+    state = 'PLAYING';
+    ui.hideAll();
+    hud.show(true);
+  }
+};
+
+ui.callbacks = {
+  onRequestPointerLock: () => {
+    input.lock();
+  },
+  onMenuInteraction: () => {
+    if (state === 'MENU') {
+      sound.applyAudioSettings(settings.current.audio);
+    }
+  },
+  onLaunchMission: (id, opts = {}) => launchMission(id, { fromSavedCheckpoint: false, withColdOpen: opts.withColdOpen !== false }),
+  onResumeSavedCheckpoint: (id) => launchMission(id, { fromSavedCheckpoint: true, withColdOpen: false }),
+  onOpenCampaign: () => {
+    input.enabled = false;
+    input.unlock();
+    sound.stopNightWind();
+    sound.stopMemorialElegy();
+    hud.show(false);
+    ensureMenuBackdrop();
+    state = 'MENU';
+    ui.showCampaignMenu();
+  },
+  onResume: () => {
+    ui.hideAll();
+    state = 'PLAYING';
+    hud.show(true);
+    input.lock();
+  },
+  onContinueCheckpoint: () => continueFromCheckpoint(),
+  onRetry: () => launchMission(currentMissionId, { fromSavedCheckpoint: false, withColdOpen: false }),
+  onMainMenu: () => {
+    input.enabled = false;
+    input.unlock();
+    sound.stopNightWind();
+    sound.stopMemorialElegy();
+    hud.show(false);
+    ensureMenuBackdrop();
+    state = 'MENU';
+    sound.startMenuMusic();
+    ui.showMainMenu();
+  },
+};
+
+function spawnClassicEnemyDrop(enemy) {
+  if (!activeMission || activeMission.pickups) return; // OPER 707 o'zining pickups menejeriga ega
+  if (enemy && !enemy.weaponDropped && enemy.weaponId) {
+    enemy.weaponDropped = true;
+    classicPickups.spawnDroppedWeapon({
+      weaponId: enemy.weaponId,
+      pos: enemy.pos,
+      yaw: enemy.yaw,
+    });
+  }
+}
+
+const _shotRight = new THREE.Vector3();
+const _shotUp = new THREE.Vector3();
+const _muzzleWorld = new THREE.Vector3();
+const _ejectPos = new THREE.Vector3();
+
+function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
+  if (!activeMission) return;
+  if (!isExtraPellet) activeMission.onPlayerFired?.(weapon);
+
+  const alertRadius = weapon.suppressed ? 7.0 : 65.0;
+  for (const e of activeMission.enemies) {
+    if (e.alive && e.pos.distanceTo(origin) < alertRadius) e.alert();
+  }
+
+  _shotRight.set(1, 0, 0).applyQuaternion(player.camera.quaternion);
+  _shotUp.set(0, 1, 0).applyQuaternion(player.camera.quaternion);
+  // O'q va RPG raketasi aynan faol qurol stvolining haqiqiy dunyo koordinatasidan chiqadi!
+  weapons.getWorldMuzzlePosition(player.camera, _muzzleWorld);
+
+  if (weapon.projectile === 'rpg') {
+    // Nishon nuqtasiga qarab stvoldan parallax-to'g'rilangan yo'nalishda uchirish
+    const aimCheck = raycastWorld(origin, dir, 220, activeMission.colliders, false);
+    const targetPt = aimCheck ? aimCheck.point : origin.clone().addScaledVector(dir, 160);
+    const rocketDir = targetPt.clone().sub(_muzzleWorld).normalize();
+    grenades.launchRocket(_muzzleWorld, rocketDir);
+    return;
+  }
+
+  if (!isExtraPellet) {
+    if (!weapon.suppressed) particles.spawnMuzzleSmoke(_muzzleWorld, dir);
+    _ejectPos.copy(origin)
+      .addScaledVector(dir, 0.42)
+      .addScaledVector(_shotRight, 0.18)
+      .addScaledVector(_shotUp, -0.08);
+    particles.spawnShellCasing(_ejectPos, _shotRight, _shotUp);
+  }
+
+  const maxRange = (weapon.id === 'svd' || weapon.id === 'sniper') ? 320 : weapon.id === 'shotgun' ? 48 : 185;
+  const ballistic = traceBallisticRay(origin, dir, maxRange, activeMission.colliders, {
+    weaponPower: getWeaponBallisticPower(weapon.id),
+    checkCliffWalls: false,
+    particles,
+  });
+  const worldHit = ballistic.blocked
+    ? {
+        t: ballistic.stopPoint ? origin.distanceTo(ballistic.stopPoint) : (ballistic.firstHit?.t ?? maxRange),
+        point: ballistic.stopPoint || ballistic.firstHit?.point,
+        tag: ballistic.stopTag || ballistic.firstHit?.tag || 'rock',
+        collider: ballistic.stopCollider || ballistic.firstHit?.collider,
+      }
+    : ballistic.firstHit;
+  const maxCheckDist = (ballistic.blocked && worldHit) ? worldHit.t : maxRange;
+
+  const allyHit = squad.raycastAlly(origin, dir, maxCheckDist);
+
+  let closestEnemy = null;
+  let closestHit = null;
+  for (const e of activeMission.enemies) {
+    const h = e.raycastHit(origin, dir, maxCheckDist);
+    if (h && (!closestHit || h.t < closestHit.t)) {
+      closestHit = h;
+      closestEnemy = e;
+    }
+  }
+
+  if (allyHit && (!closestHit || allyHit.t < closestHit.t)) {
+    if (!isExtraPellet) hud.showToast("O'z safdoshingizga o't ochmang!");
+    return;
+  }
+
+  // Har bir qurol turiga mos o'q tezligi, qalinligi va rangi (ulkan lazer chiziqlarsiz!)
+  const tracerSpeed = weapon.tracerSpeed || ((weapon.id === 'svd' || weapon.id === 'sniper') ? 420 : weapon.id === 'pkm' ? 305 : weapon.id === 'pm' ? 245 : 330);
+  const tracerWidth = weapon.tracerWidth || ((weapon.id === 'svd' || weapon.id === 'sniper') ? 0.022 : weapon.id === 'shotgun' ? 0.017 : weapon.id === 'pkm' ? 0.028 : 0.024);
+  const tracerColor = weapon.suppressed ? 0xa8e6cf : (weapon.tracerColor || (weapon.id === 'pkm' ? 0xffb35c : 0xffe094));
+
+  const targetHit = activeMission.raycastTargets?.(origin, dir, maxCheckDist);
+  if (targetHit) {
+    if (!targetHit.friendly && !isExtraPellet) {
+      player.stats.hits++;
+      hud.triggerHitmarker(targetHit.headshot);
+      sound.hitmarker(false);
+    }
+    particles.spawnImpact(targetHit.point, 'wood');
+    particles.spawnTracer(_muzzleWorld, targetHit.point, tracerColor, tracerSpeed, tracerWidth);
+    return;
+  }
+
+  const vehHit = activeMission.vehicles?.raycastEnemyVehicle?.(origin, dir, maxCheckDist);
+  if (vehHit && (!closestHit || vehHit.t < closestHit.t)) {
+    particles.spawnImpact(vehHit.point, 'metal');
+    if (!isExtraPellet) sound.bulletImpact(vehHit.point, 'metal');
+    particles.spawnTracer(_muzzleWorld, vehHit.point, tracerColor, tracerSpeed, tracerWidth);
+    if (weapon.id === 'pkm' || weapon.id === 'svd' || weapon.id === 'sniper') {
+      const destroyed = vehHit.vehicle.takeDamage(weapon.damage * 0.28, false);
+      hud.triggerHitmarker(false, destroyed);
+      if (destroyed) activeMission._onVehicleDestroyed?.(vehHit.vehicle);
+    }
+    return;
+  }
+
+  if (closestEnemy && closestHit) {
+    const hitPoint = origin.clone().addScaledVector(dir, closestHit.t);
+    if (!isExtraPellet) player.stats.hits++;
+    if (closestHit.headshot && !isExtraPellet) player.stats.headshots++;
+
+    const hitThroughCover = !!(ballistic.firstHit && closestHit.t > ballistic.firstHit.t + 0.05);
+    const penScale = hitThroughCover ? Math.max(0.35, ballistic.damageScale || 0.5) : 1.0;
+    const dmg = (closestHit.headshot ? weapon.damage * 2.5 : weapon.damage) * penScale;
+    const killed = closestEnemy.takeDamage(dmg, dir);
+
+    hud.triggerHitmarker(closestHit.headshot, killed);
+    if (!isExtraPellet) {
+      if (killed) {
+        sound.killConfirm(closestHit.headshot);
+        hud.showKillScore(closestHit.headshot);
+      } else {
+        sound.hitmarker(closestHit.headshot);
+      }
+    }
+    particles.spawnBlood(hitPoint, closestHit.headshot);
+    particles.spawnTracer(_muzzleWorld, hitPoint, tracerColor, tracerSpeed, tracerWidth);
+
+    if (killed) {
+      player.stats.kills++;
+      spawnClassicEnemyDrop(closestEnemy);
+      activeMission.onEnemyKilled(closestEnemy, { headshot: closestHit.headshot, byPlayer: true });
+    } else if (activeMission.id === 3 && !weapon.suppressed) {
+      activeMission.triggerAlarm?.();
+    }
+  } else if (worldHit) {
+    particles.spawnImpact(worldHit.point, worldHit.tag);
+    if (!isExtraPellet) sound.bulletImpact(worldHit.point, worldHit.tag);
+    particles.spawnTracer(_muzzleWorld, worldHit.point, tracerColor, tracerSpeed, tracerWidth);
+
+    if (worldHit.tag === 'barrel' && activeMission.barrels) {
+      const barrel = activeMission.barrels.find((b) => b.col === worldHit.collider);
+      if (barrel && barrel.alive) {
+        barrel.hp -= weapon.damage;
+        if (barrel.hp <= 0) detonateBarrel(barrel);
+      }
+    }
+  } else {
+    const farPoint = origin.clone().addScaledVector(dir, weapon.id === 'shotgun' ? 45 : 165);
+    particles.spawnTracer(_muzzleWorld, farPoint, tracerColor, tracerSpeed, tracerWidth);
+  }
+}
+
+const _blastOrigin = new THREE.Vector3();
+const _blastTarget = new THREE.Vector3();
+const _blastDir = new THREE.Vector3();
+
+function detonateArea(center, radius, maxDamage) {
+  if (!activeMission) return;
+  activeMission.onExplosion?.(center, radius);
+  if (activeMission.id === 3) activeMission.triggerAlarm?.();
+
+  _blastOrigin.set(center.x, center.y + 0.65, center.z);
+
+  const inVeh = !!activeMission.vehicles?.controlled;
+  const distToPlayer = player.pos.distanceTo(center);
+  if (distToPlayer < 28) player.addShake((1 - distToPlayer / 28) * 1.05);
+
+  if (!inVeh && distToPlayer < radius * 0.78) {
+    _blastTarget.set(player.pos.x, player.pos.y + (player.crouched ? 0.85 : 1.35), player.pos.z);
+    _blastDir.subVectors(_blastTarget, _blastOrigin);
+    const pLen = _blastDir.length();
+    let coverShield = 1.0;
+    if (pLen > 0.25) {
+      _blastDir.divideScalar(pLen);
+      const bRay = traceBallisticRay(_blastOrigin, _blastDir, pLen - 0.15, activeMission.colliders, { weaponPower: 2 });
+      if (bRay.blocked) coverShield = 0.20; // Beton devor / pana portlash zararining 80% ini to'sadi!
+    }
+    const pDmg = Math.round((1 - distToPlayer / (radius * 0.78)) * 58 * coverShield);
+    if (pDmg > 1) player.takeDamage(pDmg);
+  }
+
+  for (const e of activeMission.enemies) {
+    if (!e.alive || e.disposed) continue;
+    const d = e.pos.distanceTo(center);
+    if (d >= radius) continue;
+
+    const falloff = 1 - d / radius;
+    _blastTarget.set(e.pos.x, e.pos.y + 1.05, e.pos.z);
+    _blastDir.subVectors(_blastTarget, _blastOrigin);
+    const bLen = _blastDir.length() || 1;
+    _blastDir.divideScalar(bLen);
+
+    // Portlash yo'lida qalin beton/qoya devor bormi tekshiramiz (devor orqali askar uchib ketmaydi!)
+    let obstructionMul = 1.0;
+    if (bLen > 0.4) {
+      const bCheck = traceBallisticRay(_blastOrigin, _blastDir, bLen - 0.2, activeMission.colliders, { weaponPower: 2 });
+      if (bCheck.blocked) {
+        obstructionMul = d < 3.0 ? 0.35 : 0.0;
+      }
+    }
+    if (obstructionMul <= 0) continue;
+
+    const pushHoriz = new THREE.Vector3(e.pos.x - center.x, 0, e.pos.z - center.z);
+    if (pushHoriz.lengthSq() < 0.001) pushHoriz.set(0, 0, 1);
+    else pushHoriz.normalize();
+
+    const dmg = maxDamage * Math.pow(falloff, 0.82) * obstructionMul;
+    const killed = e.takeDamage(dmg, null);
+    e.applyExplosionForce(pushHoriz, falloff * obstructionMul, killed);
+
+    if (killed) {
+      player.stats.kills++;
+      hud.triggerHitmarker(false, true);
+      sound.killConfirm(false);
+      hud.showKillScore(false);
+      spawnClassicEnemyDrop(e);
+      activeMission.onEnemyKilled(e, { headshot: false, byPlayer: true });
+    }
+  }
+
+  if (activeMission.barrels) {
+    for (const b of activeMission.barrels) {
+      if (b.alive && b.pos.distanceTo(center) < radius * 0.85) {
+        detonateBarrel(b);
+      }
+    }
+  }
+}
+
+function detonateBarrel(barrel) {
+  if (!barrel.alive) return;
+  barrel.alive = false;
+  barrel.mesh.visible = false;
+  barrel.col.noSolid = true;
+  barrel.col.noShoot = true;
+  particles.spawnExplosion(barrel.pos, 1.35);
+  sound.explosion(barrel.pos);
+  detonateArea(barrel.pos, 9.0, 150);
+}
+
+ui.showMainMenu();
+
+const _aimCheckDir = new THREE.Vector3();
+let lastNow = performance.now();
+
+function gameLoop(now) {
+  requestAnimationFrame(gameLoop);
+
+  const fpsCap = settings.current.graphics.fpsLimit;
+  const elapsedMs = now - lastNow;
+  if (fpsCap > 0 && elapsedMs < (1000 / fpsCap) - 0.5) {
+    return;
+  }
+
+  const dt = Math.min(elapsedMs / 1000, 0.05);
+  lastNow = now;
+  worldTime += dt;
+
+  particles.update(dt);
+
+  if (state === 'MENU' || state === 'INTRO') {
+    renderer.setMotionBlurVector(0, 0);
+    if (menuBackdrop) menuBackdrop.update(dt, worldTime, particles, menuCamera);
+    renderer.render(scene, menuCamera);
+    return;
+  }
+
+  if (state === 'BRIEFING' && activeMission) {
+    renderer.setMotionBlurVector(0, 0);
+    activeMission.update(dt, worldTime, {});
+    hud.update(dt, player, squad, false);
+    renderer.render(scene, activeMission.getActiveCamera());
+    input.endFrame();
+    return;
+  }
+
+  const inVehicle = !!activeMission?.vehicles?.controlled;
+  const inCutscene = !!activeMission?.cutsceneCamera;
+
+  if (state === 'PLAYING' && activeMission) {
+    if (!inVehicle && !inCutscene) {
+      player.update(dt, activeMission.colliders, {
+        onPlayerShot: handlePlayerShot,
+        onCommandAttack: () => squad.commandAttack(),
+        onCommandCover: () => squad.commandCover(),
+        onToggleNVG: (on) => {
+          renderer.setNVG(on);
+          weapons.setNVG(on);
+          hud.setNVG(on);
+        },
+      });
+      renderer.setMotionBlurVector(player.lastVelX * 0.0022, player.lastVelY * 0.0022);
+    } else {
+      renderer.setMotionBlurVector(0, 0);
+    }
+
+    grenades.update(
+      dt,
+      (pos, radius, dmg) => detonateArea(pos, radius, dmg),
+      activeMission.colliders,
+      activeMission.enemies,
+      activeMission.vehicles
+    );
+
+    activeMission.update(dt, worldTime, {
+      onHitPlayer: (dmg, attackerPos) => {
+        player.takeDamage(dmg);
+        if (attackerPos) hud.showDamageDirection(attackerPos, player);
+        if (!player.alive && state === 'PLAYING') {
+          state = 'DEAD';
+          renderer.setMotionBlurVector(0, 0);
+          input.enabled = false;
+          input.unlock();
+          hud.show(false);
+          ui.showDeathScreen(checkpoints.hasCheckpoint(currentMissionId), activeMission.deathCallsign || '"Tarpeda"');
+        }
+      },
+      onSuppressSquad: () => squad.onEnemyShotNearSquad(),
+    });
+
+    // Klassik missiyalarda (1..5) yerdagi 3D qurollarni olish
+    if (!activeMission.pickups && classicPickups.items.length > 0) {
+      const promptAlreadyShown = !hud.el.interact.classList.contains('hidden');
+      const pkPrompt = classicPickups.update(dt, player, input, hud, activeMission.colliders, !promptAlreadyShown);
+      if (!promptAlreadyShown && pkPrompt) hud.setInteractPrompt(pkPrompt);
+    }
+
+    player.getAimDirection(_aimCheckDir);
+    const aimingAlly = !inVehicle && !!squad.raycastAlly(player.camera.position, _aimCheckDir, 65);
+
+    const activeCam = activeMission.getActiveCamera();
+    sound.updateListener(activeCam.position, player.yaw);
+    sound.updateGeneratorHum();
+    hud.update(dt, player, squad, aimingAlly);
+    if (tacticalMap.visible) {
+      const meta = getMissionMeta(currentMissionId);
+      tacticalMap.render({
+        mission: activeMission,
+        player,
+        squad,
+        objectivePos: hud.objectivePos || null,
+        objectiveText: hud.el?.objText?.textContent || meta?.title || '',
+        missionTitle: meta?.title || 'OPER 707',
+        time: worldTime,
+      });
+    }
+    if (!input.locked && !inCutscene) {
+      hud.setInteractPrompt('[SICHQONCHA CHAP TUGMASINI BOSING] — NISHON VA HARAKATNI YOQISH');
+    }
+  } else if (state === 'DEAD' && activeMission) {
+    player.update(dt, activeMission.colliders, {});
+  }
+
+  const cam = activeMission ? activeMission.getActiveCamera() : player.camera;
+  const showVM = (state === 'PLAYING' || state === 'PAUSED') && player.alive && !inVehicle && !inCutscene;
+  renderer.render(scene, cam, showVM ? weapons.vmScene : null, weapons.vmCamera);
+  input.endFrame();
+}
+
+requestAnimationFrame(gameLoop);

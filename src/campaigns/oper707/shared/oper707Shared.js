@@ -1,0 +1,515 @@
+import * as THREE from 'three';
+import { AmmoCrateManager } from '../../../entities/ammoCrate.js';
+import { GrenadeSystem } from '../../../weapons/grenade.js';
+import { WeaponPickupManager } from '../../../weapons/weaponPickup.js';
+import { VehicleManager } from '../../../entities/vehicles/vehicleManager.js';
+import { TacticalHelicopterSystem } from '../../../entities/helicopter.js';
+import { Enemy } from '../../../ai/enemy.js';
+import { disposeSceneGraph } from '../../../engine/dispose.js';
+import { sound } from '../../../audio/sound.js';
+import { settings, formatKeyCode } from '../../../settings/settings.js';
+import { normalizeOper707Id, OPER707_MISSIONS } from '../../../campaign/oper707Campaign.js';
+import { updateSoldierAnimation } from '../../../entities/characterRig.js';
+
+export class RadioTimeline {
+  constructor(hud) {
+    this.hud = hud;
+    this.timers = [];
+  }
+
+  play(lines = []) {
+    this.clear();
+    let accDelay = 200;
+    for (const ln of lines) {
+      const d = ln.delay !== undefined ? ln.delay : accDelay;
+      const dur = ln.dur || 4.8;
+      const id = setTimeout(() => {
+        if (ln.mystery) sound.mysteryStatic();
+        if (ln.medBeep) sound.medicalMonitorBeep(ln.weakBeep);
+        this.hud.showRadio(ln.speaker, ln.text, dur, ln.voiceId || null, ln.worldPos || null);
+      }, d);
+      this.timers.push(id);
+      accDelay = d + dur * 1000 + 320;
+    }
+  }
+
+  after(ms, fn) {
+    const id = setTimeout(fn, ms);
+    this.timers.push(id);
+    return id;
+  }
+
+  clear() {
+    for (const t of this.timers) clearTimeout(t);
+    this.timers = [];
+  }
+}
+
+export class TacticalWaveSpawner {
+  constructor(scene, maxConcurrent = 8) {
+    this.scene = scene;
+    this.maxConcurrent = maxConcurrent;
+    this.enemies = [];
+    this.queue = [];
+    this.killedTotal = 0;
+  }
+
+  clear() {
+    for (const e of this.enemies) e.dispose();
+    this.enemies = [];
+    this.queue = [];
+  }
+
+  spawnWave(defs) {
+    this.queue.push(...defs);
+    this.pump();
+  }
+
+  pump() {
+    let active = this.enemies.filter((e) => e.alive && !e.disposed).length;
+    while (active < this.maxConcurrent && this.queue.length > 0) {
+      const def = this.queue.shift();
+      this.enemies.push(new Enemy(this.scene, def));
+      active++;
+    }
+  }
+
+  remaining() {
+    return this.enemies.filter((e) => e.alive && !e.disposed).length + this.queue.length;
+  }
+
+  onKilled() {
+    this.killedTotal++;
+    this.pump();
+  }
+}
+
+/**
+ * WALERON — OPER 707 (oper707_01 .. oper707_12) Missiyalari Bazaviy Runtime Tizimi:
+ *  - Kanonik `oper707_01`..`oper707_12` identifikatorlari
+ *  - Muhitga mos akustik aks-sado (`mountain`, `urban`, `bunker`, `indoor`)
+ *  - Call of Duty uslubidagi 3D Qurol Pickup tizimi (`WeaponPickupManager`)
+ *  - Dushman ratsiya chaqiruvi (`onEnemyRadioAlert`) va yolg'iz askar taslim bo'lishi (`Surrender`)
+ *  - Tank, BTR, Vertolyotlar, Checkpoint va to'liq VRAM xotira tozalash.
+ */
+export class Oper707MissionBase {
+  constructor(ctx, {
+    id,
+    partNum,
+    title,
+    loadoutType = 'oper707',
+    includeAliInSquad = true,
+    briefingLines = [],
+    briefingDialogues = [],
+    deployCaption = '◈ OPER 707 AMALIYOT HUDUDIGA TUSHMOQDA...',
+  }) {
+    this.id = normalizeOper707Id(id);
+    this.partNum = partNum;
+    this.title = `${partNum}-QISM: ${title.toUpperCase()}`;
+    this.loadoutType = loadoutType;
+    this.callsign = 'TARPEDA · OPER 707';
+    this.deathCallsign = '"Tarpeda (OPER 707)"';
+    this.has3DBriefing = true;
+    this.includeAliInSquad = includeAliInSquad;
+    this.briefingLines = briefingLines;
+    this.briefingDialogues = briefingDialogues;
+    this.deployCaption = deployCaption;
+
+    // Xarita muhitiga mos akustik aks-sado tanlash
+    const envByPart = {
+      3: 'urban',
+      4: 'urban',
+      7: 'indoor',
+      9: 'urban',
+      10: 'bunker',
+    };
+    this.acousticEnv = envByPart[partNum] || 'mountain';
+    sound.setAcousticEnvironment(this.acousticEnv);
+
+    this.scene = ctx.scene;
+    this.hud = ctx.hud;
+    this.ui = ctx.ui;
+    this.particles = ctx.particles;
+    this.player = ctx.player;
+    this.squad = ctx.squad;
+    this.input = ctx.input;
+    this.checkpoints = ctx.checkpoints;
+    this.onVictory = ctx.onVictory;
+
+    this.root = new THREE.Group();
+    this.scene.add(this.root);
+    this.colliders = [];
+    this.barrels = [];
+
+    this.ammoCrates = new AmmoCrateManager(this.scene);
+    this.pickups = new WeaponPickupManager(this.scene);
+    this.vehicles = new VehicleManager(this.scene, this.particles, this.colliders);
+    this.helis = new TacticalHelicopterSystem(this.scene, this.particles);
+    this.enemyRockets = new GrenadeSystem(this.scene, this.particles);
+    this.spawner = new TacticalWaveSpawner(this.scene, 8);
+    this.radio = new RadioTimeline(this.hud);
+
+    this.briefingCamera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 440);
+    this.cutsceneCamera = null;
+    this.inBriefing = false;
+    this.briefingTime = 0;
+    this.briefingDuration = 13.5;
+    this._sectorInitializedForBriefing = false;
+    this._finishBriefingFn = null;
+    this.sector = 1;
+    this.elapsed = 0;
+    this.victoryTimer = -1;
+    this.victoryExtra = null;
+    this.interactables = [];
+  }
+
+  get enemies() {
+    return this.spawner.enemies;
+  }
+
+  addInteractable({ pos, radius = 3.4, label, onUse }) {
+    const item = { pos, radius, label, done: false, onUse };
+    this.interactables.push(item);
+    return item;
+  }
+
+  beginWithBriefing(onDeployReady) {
+    // Haqiqiy missiya muhitini (1-sektorni) darhol yuklab, dushmanlarni vaqtincha muzlatib qo'yamiz
+    this.startFromSector(1);
+    this._sectorInitializedForBriefing = true;
+    this.inBriefing = true;
+    this.briefingTime = 0;
+    for (const e of this.enemies) e.holdFire = true;
+
+    const meta = OPER707_MISSIONS.find((m) => m.id === this.id) || {};
+    const missionName = meta.title ? `${this.partNum}-QISM: ${meta.title.toUpperCase()}` : this.title;
+    const locationName = meta.region || this.briefingLines?.[0] || 'MAXSUS AMALIYOT HUDUDI';
+    const operationName = `OPER 707 // ${String(this.partNum).padStart(2, '0')}-AMALIYOT`;
+    const primaryObj = this.hud?.el?.objText?.textContent || this.briefingLines?.[2] || this.briefingLines?.[1] || 'JANGOVAR VAZIFANI BAJARING';
+    const squadNames = this.includeAliInSquad
+      ? 'TARPEDA · KAPITAN ALI · SIROJ PO‘LATOV'
+      : 'TARPEDA · SIROJ PO‘LATOV · MAYOR AKROM (ALOQA)';
+
+    const finishIntro = (skipped = false) => {
+      if (!this.inBriefing) return;
+      this.inBriefing = false;
+      this._finishBriefingFn = null;
+      for (const e of this.enemies) e.holdFire = false;
+      this.hud.setMinimalRadioOnly(false);
+      if (skipped) {
+        this.ui.playBlackFadeTransition(
+          380,
+          () => {
+            this.ui.hideAll();
+            onDeployReady?.();
+          },
+          this.deployCaption
+        );
+      } else {
+        this.ui.hideAll();
+        onDeployReady?.();
+      }
+    };
+    this._finishBriefingFn = finishIntro;
+
+    this.ui.showBriefingOverlay({
+      title: missionName,
+      location: locationName,
+      operation: operationName,
+      objective: primaryObj,
+      squad: squadNames,
+      lines: this.briefingLines,
+      onLaunchPressed: () => finishIntro(true),
+    });
+
+    this.hud.show(true);
+    this.hud.setMinimalRadioOnly(true);
+    this.radio.play(this.briefingDialogues);
+  }
+
+  startFromSector(sector = 1, extra = {}) {
+    this.inBriefing = false;
+    this._finishBriefingFn = null;
+    this.cutsceneCamera = null;
+    sound.setAcousticEnvironment(this.acousticEnv);
+    this.hud.setMinimalRadioOnly(false);
+    this.hud.setCallsign(this.callsign);
+    this.hud.setWaveCounter(null);
+    this.hud.setStopwatch(null);
+    this.radio.clear();
+    this.spawner.clear();
+    this.pickups.clear();
+    this.enemyRockets.reset(0);
+    this.victoryTimer = -1;
+    this.sector = sector;
+
+    if (this.vehicles.controlled) {
+      this.vehicles.dismountVehicle(this.player, this.squad);
+    }
+
+    this._onEnterSector(sector, extra);
+  }
+
+  _onEnterSector(_sector, _extra) {}
+  _onUpdateMission(_dt, _worldTime, _enemyCallbacks) {}
+
+  saveCheckpoint(nextSector, extra = {}) {
+    this.checkpoints.save({
+      sector: nextSector,
+      player: this.player,
+      squad: this.squad,
+      extra,
+      hud: this.hud,
+    });
+  }
+
+  completeMission(delaySec = 4.2, extraStatLabel = 'MAXSUS BO\'LINMA', extraStatValue = 'OPER 707 — TOPSHIRIQ BAJARILDI') {
+    this.victoryExtra = { extraStatLabel, extraStatValue };
+    this.victoryTimer = delaySec;
+  }
+
+  onExplosion(center, radius) {
+    this.vehicles.applyExplosionDamage(center, radius, 260, (veh) => this._onVehicleDestroyed(veh));
+    this._onExplosionCustom?.(center, radius);
+  }
+
+  _onVehicleDestroyed(_veh) {
+    this.hud.showToast('ZIRHLI TEXNIKA YO\'Q QILINDI!');
+    this._checkSectorClear?.();
+  }
+
+  onEnemyKilled(enemy, info = {}) {
+    if (info.byPlayer && info.headshot) this.squad.onPlayerHeadshotKill();
+    if (enemy && !enemy.weaponDropped && enemy.weaponId) {
+      enemy.weaponDropped = true;
+      this.pickups.spawnDroppedWeapon({
+        weaponId: enemy.weaponId,
+        pos: enemy.pos,
+        yaw: enemy.yaw,
+      });
+    }
+    this.spawner.onKilled();
+    this._onEnemyKilledCustom?.(enemy, info);
+    this._checkSectorClear?.();
+  }
+
+  onPlayerFired() {}
+
+  getActiveCamera() {
+    if (this.inBriefing) return this.briefingCamera;
+    if (this.cutsceneCamera) return this.cutsceneCamera;
+    if (this.vehicles.controlled) {
+      this.vehicles.controlled.updateCamera(this.player.camera);
+    }
+    return this.player.camera;
+  }
+
+  update(dt, worldTime, enemyCallbacks) {
+    if (this.inBriefing) {
+      this.briefingTime += dt;
+      const p = Math.min(1, this.briefingTime / this.briefingDuration);
+      const smooth = p * p * (3 - 2 * p);
+
+      this.briefingCamera.aspect = window.innerWidth / window.innerHeight;
+      this.briefingCamera.updateProjectionMatrix();
+
+      // Haqiqiy missiya xaritasi bo'ylab silliq kinokamera parvozi -> Otryad -> Tarpeda 1-shaxs ko'zi!
+      const px = this.player.pos.x;
+      const py = this.player.pos.y;
+      const pz = this.player.pos.z;
+
+      const startX = px + 6.8;
+      const startY = py + 9.2;
+      const startZ = pz - 22.0;
+      const midX = px - 2.4;
+      const midY = py + 2.4;
+      const midZ = pz + 4.2;
+      const endX = px;
+      const endY = py + 1.65;
+      const endZ = pz;
+
+      if (p < 0.62) {
+        const k = (p / 0.62);
+        const s = k * k * (3 - 2 * k);
+        this.briefingCamera.position.set(
+          THREE.MathUtils.lerp(startX, midX, s),
+          THREE.MathUtils.lerp(startY, midY, s),
+          THREE.MathUtils.lerp(startZ, midZ, s)
+        );
+        this.briefingCamera.lookAt(
+          THREE.MathUtils.lerp(px, px + 0.4, s),
+          THREE.MathUtils.lerp(py + 1.8, py + 1.35, s),
+          THREE.MathUtils.lerp(pz - 8.0, pz - 6.5, s)
+        );
+      } else {
+        const k = (p - 0.62) / 0.38;
+        const s = k * k * (3 - 2 * k);
+        this.briefingCamera.position.set(
+          THREE.MathUtils.lerp(midX, endX, s),
+          THREE.MathUtils.lerp(midY, endY, s),
+          THREE.MathUtils.lerp(midZ, endZ, s)
+        );
+        this.briefingCamera.lookAt(
+          px,
+          THREE.MathUtils.lerp(py + 1.35, py + 1.62, s),
+          THREE.MathUtils.lerp(pz - 6.5, pz - 24.0, s)
+        );
+      }
+
+      // Otryad askarlarining jonli tayyorgarlik harakati va gulxan/tutun yangilanishi
+      this.map?.updateCampfires?.(dt, worldTime, this.particles);
+      this._onUpdate?.(dt, worldTime);
+      for (let i = 0; i < this.squad.members.length; i++) {
+        const m = this.squad.members[i];
+        updateSoldierAnimation(m.mesh.userData, {
+          dt,
+          speed: 0,
+          aiming: true,
+          talking: this.hud.radioTimer > 0 && i === 0,
+          idleSeed: i * 1.7 + smooth,
+        });
+      }
+
+      if (this.briefingTime >= this.briefingDuration) {
+        this._finishBriefingFn?.(false);
+      }
+      return;
+    }
+
+    this.elapsed += dt;
+    this.map?.updateCampfires?.(dt, worldTime, this.particles);
+    this._onUpdate?.(dt, worldTime);
+
+    const nearAmmo = !this.vehicles.controlled && this.ammoCrates.update(dt, worldTime, this.player, this.input, this.hud);
+    const vehPrompt = this.vehicles.update(dt, {
+      input: this.input,
+      player: this.player,
+      squad: this.squad,
+      hud: this.hud,
+      enemies: this.enemies,
+      enemyCallbacks: {
+        ...enemyCallbacks,
+        onVehicleKilledEnemy: (e) => this.onEnemyKilled(e, { headshot: false, byPlayer: true }),
+      },
+      onVehicleDestroyed: (v) => this._onVehicleDestroyed(v),
+      onRangeTargetShellHit: (pos, rad, dmg) => this._onRangeTargetShellHit?.(pos, rad, dmg),
+    });
+
+    const iKey = settings.current.controls.interact || 'KeyE';
+    let customPrompt = vehPrompt;
+    if (!customPrompt && !this.vehicles.controlled) {
+      for (const it of this.interactables) {
+        if (it.done || it.disabled) continue;
+        if (this.player.pos.distanceTo(it.pos) <= it.radius) {
+          customPrompt = `[${formatKeyCode(iKey)}] — ${it.label}`;
+          if (this.input.wasPressed(iKey)) {
+            it.done = true;
+            it.onUse?.(it);
+            customPrompt = null;
+          }
+          break;
+        }
+      }
+    }
+
+    // Yerdagi 3D qurollarni olish (missiya obyekti yoki o'q-dori qutisi ustun turadi)
+    const pickupPrompt = this.pickups.update(
+      dt,
+      this.player,
+      this.input,
+      this.hud,
+      this.colliders,
+      !customPrompt && !nearAmmo && !this.vehicles.controlled
+    );
+    if (!customPrompt && pickupPrompt) {
+      customPrompt = pickupPrompt;
+    }
+
+    if (customPrompt) this.hud.setInteractPrompt(customPrompt);
+    else if (!nearAmmo) this.hud.setInteractPrompt(null);
+
+    this.enemyRockets.update(dt, (pos, rad) => {
+      const dp = this.player.pos.distanceTo(pos);
+      if (dp < rad && !this.vehicles.controlled) {
+        this.player.addShake(0.75);
+        enemyCallbacks?.onHitPlayer?.(Math.round(34 * (1 - dp / rad)), pos);
+      } else if (this.vehicles.controlled && this.vehicles.controlled.pos.distanceTo(pos) < rad + 2) {
+        this.vehicles.controlled.takeDamage(95, true);
+        this.player.addShake(0.65);
+      }
+    }, this.colliders, null);
+
+    this.helis.update(dt, this.enemies, this.vehicles.aliveEnemyVehicles());
+
+    const wrappedEnemyCbs = {
+      ...enemyCallbacks,
+      onHitPlayer: (dmg, attackerPos) => {
+        if (this.vehicles.controlled) return;
+        enemyCallbacks?.onHitPlayer?.(dmg, attackerPos);
+      },
+      onEnemyLaunchRocket: (muzzle, dir) => {
+        this.enemyRockets.launchRocket(muzzle, dir);
+      },
+      onEnemyRadioAlert: (alertPos) => {
+        // Barcha dushmanlarni emas, faqat 25m atrofdagi yaqin bo'linmani taktik uyg'otish!
+        for (const other of this.enemies) {
+          if (other.alive && other.pos.distanceTo(alertPos) < 25) {
+            other.alert();
+          }
+        }
+      },
+      canEnemySurrender: () => this.partNum !== 8 && this.spawner.remaining() === 1 && this.vehicles.aliveEnemyVehicles().length === 0,
+      onEnemySurrendered: (surrEnemy) => {
+        this.hud.showToast('OXIRGI DUSHMAN QUROL TASHLAB TASLIM BO\'LDI!');
+        this.onEnemyKilled(surrEnemy, { headshot: false, byPlayer: false });
+      },
+    };
+
+    for (const e of this.enemies) {
+      e.update(dt, this.player, this.squad, this.colliders, this.particles, wrappedEnemyCbs);
+    }
+
+    if (!this.vehicles.controlled || !this.vehicles.controlled.carryingSquad) {
+      this.squad.update(dt, this.player, this.enemies, this.colliders, (e) => {
+        this.onEnemyKilled(e, { headshot: false, byPlayer: false });
+      });
+    }
+
+    this._onUpdateMission(dt, worldTime, enemyCallbacks);
+
+    if (this.victoryTimer > 0) {
+      this.victoryTimer -= dt;
+      if (this.victoryTimer <= 0) {
+        this.victoryTimer = -1;
+        this.checkpoints.clear(true);
+        this.onVictory?.({
+          missionId: this.id,
+          title: `${this.title} — BAJARILDI`,
+          timeSec: this.elapsed,
+          extraStatLabel: this.victoryExtra?.extraStatLabel,
+          extraStatValue: this.victoryExtra?.extraStatValue,
+          isOper707Finale: this.id === 'oper707_12' || this.partNum === 12,
+        });
+      }
+    }
+  }
+
+  dispose() {
+    this.radio.clear();
+    sound.stopGeneratorHum();
+    sound.stopBaseSiren();
+    sound.stopVehicleEngine();
+    this.hud.setWaveCounter(null);
+    this.hud.setStopwatch(null);
+    this.hud.setCallsign('BURGUT-1');
+    this.spawner.clear();
+    this.pickups.dispose();
+    this.enemyRockets.reset(0);
+    this.vehicles.dispose();
+    this.helis.dispose();
+    this.squad.dispose();
+    this.ammoCrates.dispose();
+    this.scene.remove(this.root);
+    disposeSceneGraph(this.root);
+  }
+}

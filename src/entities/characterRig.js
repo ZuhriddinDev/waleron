@@ -1,0 +1,792 @@
+import * as THREE from 'three';
+import { assets } from '../engine/assets.js';
+import { pbr } from '../engine/pbr.js';
+import { createWorldWeaponMesh } from '../weapons/ak74.js';
+
+/**
+ * WALERON — Modular 3D Anatomik Personaj Konstruktori va Silliq Animatsiya Tizimi:
+ *  - Oddiy kub/quti geometriyalaridan butunlay voz kechilgan.
+ *  - Har bir asosiy qahramon va 7 ta dushman klassi o'ziga xos tana proporsiyasi, bo'y-basti,
+ *    yuz tuzilishi, bosh kiyimi, zirhli jileti, ryukzagi va harakat uslubi bilan farqlanadi:
+ *    * Tarpeda: tajribali maxsus operator (haqiqiy ismi sir), ComTac garniturali FAST shlem, taktik ko'zoynak.
+ *    * Siroj Po'latov: samimiy ochiq chehra, qosh-ko'z va tabassum chizig'i, PKM patron tasmasi, og'ir ryukzak.
+ *    * Kapitan Ali: QORA taktik forma va FAQAT UNGA TEGISHLI anatomik SKULL MASKA + qora FAST shlem!
+ *    * Mayor Akrom: komandir furajkasi, pogonlar, mo'ylovli jiddiy yuz, ko'krak ratsiya trubkasi, tik qomat.
+ *    * 7 xil dushman: Assault, Heavy Gunner, Ghillie Sniper, RPG Operator, Enemy Commander, Recon, Medic.
+ */
+
+const ROLE_PRESETS = {
+  tarpeda: {
+    uniform: 0x263228, pants: 0x1e2720, vest: 0x171d18, helmet: 0x222c24,
+    headgear: 'fast_comtac', masked: true, skullMask: false, visor: true, pack: true,
+    bulk: 1.03, heightScale: 1.02, strideStyle: 1.0, patch: 0xdc2626,
+  },
+  siroj: {
+    uniform: 0x394f31, pants: 0x2d3e28, vest: 0x243020, helmet: 0x31452b,
+    headgear: 'helmet_angled', masked: false, skullMask: false, visor: false, pack: true,
+    ammoBelt: true, warmFace: true, bulk: 1.11, heightScale: 1.04, strideStyle: 0.96, patch: 0xf59e0b,
+  },
+  ali: {
+    uniform: 0x111419, pants: 0x0c0e13, vest: 0x090b0f, helmet: 0x12161c,
+    headgear: 'fast_comtac', masked: true, skullMask: true, visor: false, pack: true,
+    bulk: 1.05, heightScale: 1.03, strideStyle: 1.05, patch: 0xef4444,
+  },
+  mayor: {
+    uniform: 0x1f3424, pants: 0x18281c, vest: 0x152319, helmet: 0x192e20,
+    headgear: 'cap', masked: false, skullMask: false, visor: false, pack: false,
+    epaulettes: true, mustache: true, bulk: 1.06, heightScale: 1.03, strideStyle: 0.88, patch: 0xeab308,
+  },
+  medic: {
+    uniform: 0x2f4636, pants: 0x26372a, vest: 0x213025, helmet: 0xf1f5f9,
+    headgear: 'helmet', masked: false, visor: false, pack: true, medicCross: true,
+    bulk: 0.98, heightScale: 0.99, strideStyle: 1.04, patch: 0xef4444,
+  },
+  sergeant: {
+    uniform: 0x364a30, pants: 0x2b3a27, vest: 0x222d20, helmet: 0x2d3d28,
+    headgear: 'boonie', masked: false, visor: true, pack: true,
+    bulk: 1.02, heightScale: 1.0, strideStyle: 1.0, patch: 0x22c55e,
+  },
+  prosecutor: {
+    uniform: 0x1e293b, pants: 0x0f172a, vest: 0xe2e8f0, helmet: 0x27272a,
+    headgear: 'hair', masked: false, visor: false, pack: false,
+    bulk: 0.96, heightScale: 0.99, strideStyle: 0.92,
+  },
+  ally_leader: {
+    uniform: 0x30452b, pants: 0x263623, vest: 0x1d281c, helmet: 0x283824,
+    headgear: 'fast_comtac', masked: false, visor: true, pack: true,
+    bulk: 1.03, heightScale: 1.02, strideStyle: 1.0, patch: 0xef4444,
+  },
+  ally_assault: {
+    uniform: 0x354a30, pants: 0x2a3927, vest: 0x202b1f, helmet: 0x2c3c27,
+    headgear: 'helmet', masked: true, visor: true, pack: true,
+    bulk: 1.0, heightScale: 0.99, strideStyle: 1.06, patch: 0x22c55e,
+  },
+  ally_heavy: {
+    uniform: 0x384d31, pants: 0x2c3c28, vest: 0x222c20, helmet: 0x2e3f28,
+    headgear: 'helmet', masked: false, visor: false, pack: true, ammoBelt: true,
+    bulk: 1.12, heightScale: 1.04, strideStyle: 0.92, patch: 0xf59e0b,
+  },
+  // 7 TA ALOHIDA DUSHMAN KLASSI (Call of Duty darajasidagi taktik siluet va rang-farq):
+  enemy_rifle: {
+    uniform: 0x454136, pants: 0x2b2c26, vest: 0x1c1e1a, helmet: 0x2f312b,
+    headgear: 'helmet', masked: true, visor: true, pack: true, shemagh: true, enemyBand: true,
+    bulk: 1.02, heightScale: 1.0, strideStyle: 1.0,
+  },
+  enemy_heavy: {
+    uniform: 0x20242b, pants: 0x16191f, vest: 0x11141a, helmet: 0x181c24,
+    headgear: 'altyn_visor', masked: true, visor: true, pack: true, heavyArmor: true, groinPlate: true,
+    shoulderPads: true, crimsonVisor: true, enemyBand: true,
+    bulk: 1.22, heightScale: 1.07, strideStyle: 0.84,
+  },
+  enemy_sniper: {
+    uniform: 0x3b472d, pants: 0x2a3222, vest: 0x21281b, helmet: 0x445033,
+    headgear: 'ghillie', ghillieMantle: true, masked: true, visor: false, pack: false, shemagh: true,
+    bulk: 0.92, heightScale: 0.99, strideStyle: 1.08,
+  },
+  enemy_rpg: {
+    uniform: 0x54402e, pants: 0x2e2822, vest: 0x211c18, helmet: 0x3b3228,
+    headgear: 'wrap', masked: true, visor: true, pack: true, rpgPack: true, shemagh: true, enemyBand: true,
+    bulk: 1.05, heightScale: 1.01, strideStyle: 0.96,
+  },
+  enemy_commander: {
+    uniform: 0x281e21, pants: 0x18171b, vest: 0x121115, helmet: 0x8f1d1d,
+    headgear: 'beret_cmd', masked: false, mustache: true, visor: true, pack: false,
+    coatSkirt: true, dualRadio: true, shoulderPads: true, enemyBand: true,
+    bulk: 1.08, heightScale: 1.05, strideStyle: 0.94, patch: 0xef4444,
+  },
+  enemy_recon: {
+    uniform: 0x293038, pants: 0x1d2228, vest: 0x14181e, helmet: 0x1f252d,
+    headgear: 'nvg_scout', masked: true, visor: false, pack: false, enemyBand: true,
+    bulk: 0.93, heightScale: 0.98, strideStyle: 1.16,
+  },
+  enemy_medic: {
+    uniform: 0x38443b, pants: 0x262e29, vest: 0x1d2420, helmet: 0xe2e8f0,
+    headgear: 'helmet', masked: false, visor: false, pack: true, medicCross: true,
+    bulk: 0.98, heightScale: 0.99, strideStyle: 1.04,
+  },
+  enemy_cqb: {
+    uniform: 0x252b33, pants: 0x1a1e24, vest: 0x13161b, helmet: 0x1a1e24,
+    headgear: 'fast_comtac', masked: true, visor: true, pack: false, shoulderPads: true, enemyBand: true,
+    bulk: 1.04, heightScale: 1.01, strideStyle: 1.10,
+  },
+  enemy_rusher: {
+    uniform: 0x4a392b, pants: 0x29231e, vest: 0x1c1815, helmet: 0x352b23,
+    headgear: 'wrap', masked: true, visor: false, pack: false, shemagh: true, enemyBand: true,
+    bulk: 0.97, heightScale: 0.99, strideStyle: 1.15,
+  },
+};
+
+// Qayta ishlatiluvchi Askar Object Pool + Umumiy Material Kesh (Qotish va VRAM oqishini 100% yo'qotadi!)
+const SOLDIER_POOL = new Map(); // poolKey -> Array<THREE.Group>
+const RIG_MAT_CACHE = new Map();
+let rigGeoSeq = 0;
+
+function getSharedRigMat(key, factory) {
+  if (RIG_MAT_CACHE.has(key)) return RIG_MAT_CACHE.get(key);
+  const m = factory();
+  RIG_MAT_CACHE.set(key, m);
+  pbr.matCache?.set(`rigmat_${key}`, m);
+  return m;
+}
+
+export function recycleSoldier(root) {
+  if (!root || !root.userData?._poolKey) return false;
+  const key = root.userData._poolKey;
+  const ud = root.userData;
+  if (ud.body) {
+    ud.body.position.set(0, 0, 0);
+    ud.body.rotation.set(0, 0, 0);
+  }
+  if (ud.torso) {
+    ud.torso.position.set(0, 0.94, 0);
+    ud.torso.rotation.set(0, 0, 0);
+  }
+  if (ud.head) ud.head.rotation.set(0, 0, 0);
+  if (ud.lLeg) {
+    ud.lLeg.rotation.set(0, 0, 0);
+    if (ud.lLeg.userData?.knee) ud.lLeg.userData.knee.rotation.set(0, 0, 0);
+  }
+  if (ud.rLeg) {
+    ud.rLeg.rotation.set(0, 0, 0);
+    if (ud.rLeg.userData?.knee) ud.rLeg.userData.knee.rotation.set(0, 0, 0);
+  }
+  if (ud.rArm) ud.rArm.rotation.set(1.02, -0.12, -0.06);
+  if (ud.lArm) ud.lArm.rotation.set(1.10, 0.34, -0.26);
+  if (ud.flash) ud.flash.visible = false;
+  if (ud.glint) ud.glint.visible = false;
+  if (ud.sniperLaser) ud.sniperLaser.visible = false;
+  if (ud.weapon) ud.weapon.visible = true;
+
+  let bucket = SOLDIER_POOL.get(key);
+  if (!bucket) {
+    bucket = [];
+    SOLDIER_POOL.set(key, bucket);
+  }
+  if (bucket.length < 18) {
+    bucket.push(root);
+    return true;
+  }
+  return false;
+}
+
+export function buildAnatomicalSoldier({
+  role = 'tarpeda',
+  weaponId = null,
+  variant = 0,
+  cacheKey = null,
+} = {}) {
+  const poolKey = cacheKey || `rig_${role}_${weaponId || 'none'}_${variant}`;
+  const pooledBucket = SOLDIER_POOL.get(poolKey);
+  if (pooledBucket && pooledBucket.length > 0) {
+    return pooledBucket.pop();
+  }
+
+  const buildFn = () => {
+    const cfg = ROLE_PRESETS[role] || ROLE_PRESETS.tarpeda;
+    const bulk = cfg.bulk || 1.0;
+    const hScale = cfg.heightScale || 1.0;
+
+    const fab = pbr.fabricTextures(3, 3);
+    const mTex = pbr.gunmetalTextures();
+
+    const varTint = (role === 'ali' || role === 'tarpeda' || role === 'siroj' || role === 'mayor')
+      ? 0
+      : (variant === 1 ? 0x060400 : variant === 2 ? -0x040302 : 0);
+
+    const uniHex = cfg.uniform + varTint;
+    const uniMat = getSharedRigMat(`uni_${uniHex}`, () => new THREE.MeshStandardMaterial({
+      color: uniHex, bumpMap: fab.bumpMap, bumpScale: 0.012, roughness: 0.80, metalness: 0.05,
+    }));
+    const pantsMat = getSharedRigMat(`pants_${cfg.pants}`, () => new THREE.MeshStandardMaterial({
+      color: cfg.pants, bumpMap: fab.bumpMap, bumpScale: 0.012, roughness: 0.84, metalness: 0.03,
+    }));
+    const vestMat = getSharedRigMat(`vest_${cfg.vest}_${cfg.heavyArmor ? 1 : 0}`, () => new THREE.MeshStandardMaterial({
+      color: cfg.vest, bumpMap: fab.bumpMap, bumpScale: 0.015, roughness: 0.64, metalness: cfg.heavyArmor ? 0.38 : 0.16,
+    }));
+    const helmMat = getSharedRigMat(`helm_${cfg.helmet}`, () => new THREE.MeshStandardMaterial({
+      color: cfg.helmet, bumpMap: mTex.bumpMap, bumpScale: 0.006, roughness: 0.44, metalness: 0.30,
+    }));
+    const skinMat = getSharedRigMat('skin_std', () => new THREE.MeshStandardMaterial({ color: 0xd29e77, roughness: 0.64, metalness: 0.02 }));
+    const darkGearMat = getSharedRigMat('dark_gear', () => new THREE.MeshStandardMaterial({ color: 0x14171c, roughness: 0.58, metalness: 0.28 }));
+    const visorMat = getSharedRigMat('visor_std', () => new THREE.MeshStandardMaterial({ color: 0x0d1520, roughness: 0.10, metalness: 0.92 }));
+    const boneMat = getSharedRigMat('bone_std', () => new THREE.MeshStandardMaterial({ color: 0xe5e2d9, roughness: 0.52, metalness: 0.08 }));
+
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    body.scale.y = hScale;
+    root.add(body);
+
+    // 1. TOS QISMI, KAMAR VA KOMANDIR PLASH/ZIRH ETAGI
+    const pelvis = new THREE.Mesh(new THREE.CapsuleGeometry(0.145 * bulk, 0.08, 6, 12), pantsMat);
+    pelvis.scale.set(1.12, 0.85, 0.78);
+    pelvis.position.y = 0.86;
+    pelvis.castShadow = true;
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.172 * bulk, 0.170 * bulk, 0.055, 14), darkGearMat);
+    belt.scale.set(1.08, 1, 0.78);
+    belt.position.y = 0.93;
+    body.add(pelvis, belt);
+
+    if (cfg.groinPlate) {
+      const groin = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.09, 4, 8), vestMat);
+      groin.scale.set(1.2, 1.0, 0.35);
+      groin.position.set(0, 0.81, -0.135 * bulk);
+      body.add(groin);
+    }
+    if (cfg.coatSkirt) {
+      const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.178 * bulk, 0.215 * bulk, 0.28, 14, 1, true), uniMat);
+      coat.scale.set(1.08, 1, 0.80);
+      coat.position.y = 0.78;
+      body.add(coat);
+    }
+
+    // 2. OYOQLAR (Son -> Tizza -> Boldir -> Harbiy Etik)
+    const buildLeg = (side) => {
+      const hip = new THREE.Group();
+      hip.position.set(side * 0.108 * bulk, 0.85, 0);
+
+      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.078 * bulk, 0.26, 6, 12), pantsMat);
+      thigh.scale.set(1.0, 1.0, 1.05);
+      thigh.position.y = -0.19;
+      thigh.castShadow = true;
+      hip.add(thigh);
+
+      if (side === 1 && role !== 'prosecutor') {
+        const holster = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.09, 4, 8), darkGearMat);
+        holster.position.set(0.082 * bulk, -0.14, 0);
+        hip.add(holster);
+      }
+
+      const kneePivot = new THREE.Group();
+      kneePivot.position.set(0, -0.39, 0);
+      if (role !== 'prosecutor') {
+        const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.066, 10, 8), darkGearMat);
+        kneePad.scale.set(1.05, 0.85, 0.70);
+        kneePad.position.set(0, 0, -0.048);
+        kneePivot.add(kneePad);
+      }
+
+      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.064 * bulk, 0.26, 6, 12), pantsMat);
+      shin.position.y = -0.19;
+      shin.castShadow = true;
+
+      const bootAnkle = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.068, 0.11, 10), darkGearMat);
+      bootAnkle.position.set(0, -0.36, 0);
+      const bootFoot = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.11, 5, 10), darkGearMat);
+      bootFoot.rotation.x = Math.PI / 2;
+      bootFoot.scale.set(1.08, 1.0, 0.72);
+      bootFoot.position.set(0, -0.405, -0.042);
+
+      kneePivot.add(shin, bootAnkle, bootFoot);
+      hip.add(kneePivot);
+      body.add(hip);
+      return { hip, kneePivot };
+    };
+
+    const leftLeg = buildLeg(-1);
+    const rightLeg = buildLeg(1);
+    const lLeg = leftLeg.hip;
+    const rLeg = rightLeg.hip;
+    lLeg.userData.knee = leftLeg.kneePivot;
+    rLeg.userData.knee = rightLeg.kneePivot;
+
+    // 3. GAVDA, KO'KRAK QAFASI, ZIRHLI JILET VA MAXSUS ANJOMLAR
+    const torso = new THREE.Group();
+    torso.position.y = 0.94;
+    body.add(torso);
+
+    const abdomen = new THREE.Mesh(new THREE.CylinderGeometry(0.184 * bulk, 0.158 * bulk, 0.24, 14), uniMat);
+    abdomen.scale.set(1.10, 1, 0.74);
+    abdomen.position.y = 0.12;
+    abdomen.castShadow = true;
+
+    const ribcage = new THREE.Mesh(new THREE.CylinderGeometry(0.214 * bulk, 0.184 * bulk, 0.30, 16), uniMat);
+    ribcage.scale.set(1.12, 1, 0.76);
+    ribcage.position.y = 0.36;
+    ribcage.castShadow = true;
+
+    const trap = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.20 * bulk, 0.10, 14), uniMat);
+    trap.scale.set(1.15, 1, 0.74);
+    trap.position.y = 0.53;
+    torso.add(abdomen, ribcage, trap);
+
+    if (cfg.epaulettes) {
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.78, roughness: 0.28 });
+      for (const sx of [-1, 1]) {
+        const ep = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.016, 0.048), goldMat);
+        ep.position.set(sx * 0.185 * bulk, 0.515, 0);
+        ep.rotation.z = -sx * 0.16;
+        torso.add(ep);
+      }
+    }
+
+    if (role !== 'prosecutor') {
+      const frontPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.204 * bulk, 0.194 * bulk, 0.33, 14), vestMat);
+      frontPlate.scale.set(1.06, 1, 0.84);
+      frontPlate.position.y = 0.32;
+      frontPlate.castShadow = true;
+      torso.add(frontPlate);
+
+      for (const px of [-0.105, 0, 0.105]) {
+        const pouch = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.072, 4, 8), vestMat);
+        pouch.scale.set(1.1, 1, 0.75);
+        pouch.position.set(px * bulk, 0.21, -0.155 * bulk);
+        torso.add(pouch);
+      }
+
+      const radioUnit = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.055, 4, 8), darkGearMat);
+      radioUnit.position.set(-0.135 * bulk, 0.42, -0.135 * bulk);
+      const whip = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.004, 0.28, 6), darkGearMat);
+      whip.position.set(-0.145 * bulk, 0.59, -0.13 * bulk);
+      whip.rotation.z = 0.12;
+      torso.add(radioUnit, whip);
+
+      if (cfg.dualRadio) {
+        const whip2 = whip.clone();
+        whip2.position.set(0.145 * bulk, 0.62, 0.14 * bulk);
+        whip2.rotation.z = -0.10;
+        torso.add(whip2);
+      }
+
+      if (cfg.pack) {
+        const packColorMat = cfg.medicCross
+          ? new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.72 })
+          : vestMat;
+        const packMain = new THREE.Mesh(new THREE.CapsuleGeometry(0.125, 0.19, 6, 12), packColorMat);
+        packMain.scale.set(1.12, 1.0, 0.68);
+        packMain.position.set(0, 0.33, 0.175 * bulk);
+        packMain.castShadow = true;
+        torso.add(packMain);
+
+        if (cfg.rpgPack) {
+          const whMat = new THREE.MeshStandardMaterial({ color: 0x3e5933, roughness: 0.48 });
+          for (const rx of [-0.06, 0, 0.06]) {
+            const warhead = new THREE.Mesh(new THREE.ConeGeometry(0.034, 0.22, 8), whMat);
+            warhead.position.set(rx, 0.55, 0.18);
+            torso.add(warhead);
+          }
+        }
+        if (cfg.medicCross) {
+          const redMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+          const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.028, 0.015), redMat);
+          c1.position.set(0, 0.34, 0.265 * bulk);
+          const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.09, 0.015), redMat);
+          c2.position.copy(c1.position);
+          torso.add(c1, c2);
+        }
+      }
+
+      if (cfg.ghillieMantle) {
+        const mossMat = new THREE.MeshStandardMaterial({ color: 0x4b5936, roughness: 0.95, flatShading: true });
+        const cape = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.48, 9, 1, true), mossMat);
+        cape.position.set(0, 0.38, 0.04);
+        torso.add(cape);
+      }
+
+      if (cfg.heavyArmor) {
+        const collar = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.042, 8, 16), vestMat);
+        collar.rotation.x = Math.PI / 2;
+        collar.position.y = 0.52;
+        torso.add(collar);
+      }
+
+      if (cfg.shemagh) {
+        const scarfMat = new THREE.MeshStandardMaterial({ color: 0x5c4f3d, bumpMap: fab.bumpMap, roughness: 0.92 });
+        const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.115 * bulk, 0.036, 7, 14), scarfMat);
+        scarf.rotation.x = Math.PI / 2 + 0.14;
+        scarf.position.set(0, 0.535, -0.01);
+        torso.add(scarf);
+      }
+
+      if (cfg.shoulderPads) {
+        for (const sx of [-1, 1]) {
+          const pad = new THREE.Mesh(new THREE.SphereGeometry(0.088 * bulk, 10, 8), vestMat);
+          pad.scale.set(0.85, 1.15, 1.05);
+          pad.position.set(sx * 0.245 * bulk, 0.46, 0);
+          pad.castShadow = true;
+          torso.add(pad);
+        }
+      }
+
+      if (cfg.enemyBand) {
+        const bandMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55, metalness: 0.12 });
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.056 * bulk, 0.056 * bulk, 0.055, 10), bandMat);
+        band.position.set(0.245 * bulk, 0.36, 0);
+        torso.add(band);
+      }
+
+      if (cfg.ammoBelt) {
+        const brassMat = new THREE.MeshStandardMaterial({ color: 0xdca83a, metalness: 0.88, roughness: 0.26 });
+        const bandolier = new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.019, 6, 18), brassMat);
+        bandolier.scale.set(0.95, 1.25, 0.82);
+        bandolier.rotation.set(0.25, 0.35, 0.62);
+        bandolier.position.set(0, 0.34, -0.02);
+        torso.add(bandolier);
+      }
+
+      if (cfg.patch) {
+        const patchMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.012, 8), new THREE.MeshBasicMaterial({ color: cfg.patch }));
+        patchMesh.rotation.z = Math.PI / 2;
+        patchMesh.position.set(-0.245 * bulk, 0.43, 0);
+        torso.add(patchMesh);
+      }
+    }
+
+    // 4. BOSH, ANATOMIK YUZ, KAPITAN ALI SKULL MASKASI VA BOSH KIYIMLARI
+    const head = new THREE.Group();
+    head.position.y = 0.64;
+    torso.add(head);
+
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.068, 0.11, 10), cfg.masked ? darkGearMat : skinMat);
+    neck.position.y = -0.08;
+    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.108, 16, 14), cfg.masked ? darkGearMat : skinMat);
+    cranium.scale.set(0.94, 1.08, 1.02);
+    cranium.position.y = 0.02;
+    cranium.castShadow = true;
+
+    const jaw = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.04, 5, 10), cfg.masked ? darkGearMat : skinMat);
+    jaw.scale.set(0.95, 0.9, 1.04);
+    jaw.position.set(0, -0.042, -0.014);
+    head.add(neck, cranium, jaw);
+
+    if (cfg.skullMask) {
+      // FAQAT KAPITAN ALI UCHUN: anatomik oq-suyak rangli Skull Maska!
+      const facePlate = new THREE.Mesh(
+        new THREE.SphereGeometry(0.109, 14, 12, Math.PI * 0.68, Math.PI * 0.64, Math.PI * 0.28, Math.PI * 0.56),
+        boneMat
+      );
+      facePlate.position.set(0, 0.008, -0.008);
+      const cheekL = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 8), boneMat);
+      cheekL.position.set(-0.048, -0.012, -0.082);
+      const cheekR = cheekL.clone();
+      cheekR.position.x = 0.048;
+      const jawBone = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.042, 0.058, 8), boneMat);
+      jawBone.position.set(0, -0.048, -0.066);
+
+      const socketMat = new THREE.MeshBasicMaterial({ color: 0x05070a });
+      const sockL = new THREE.Mesh(new THREE.SphereGeometry(0.023, 8, 8), socketMat);
+      sockL.scale.set(1.15, 0.85, 0.55);
+      sockL.position.set(-0.036, 0.024, -0.098);
+      const sockR = sockL.clone();
+      sockR.position.x = 0.036;
+      const nasal = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.032, 4), socketMat);
+      nasal.position.set(0, -0.002, -0.108);
+
+      // Maska tish chiziqlari
+      for (let t = -2; t <= 2; t++) {
+        const toothLine = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.026, 0.01), socketMat);
+        toothLine.position.set(t * 0.014, -0.046, -0.106);
+        head.add(toothLine);
+      }
+      head.add(facePlate, cheekL, cheekR, jawBone, sockL, sockR, nasal);
+    } else if (!cfg.masked) {
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.038, 6), skinMat);
+      nose.rotation.x = -Math.PI / 2 + 0.25;
+      nose.position.set(0, 0.005, -0.108);
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x18181b });
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), eyeMat);
+      eyeL.position.set(-0.034, 0.025, -0.098);
+      const eyeR = eyeL.clone(); eyeR.position.x = 0.034;
+
+      const hairMat = new THREE.MeshStandardMaterial({ color: cfg.mustache ? 0x2f2d2c : 0x1c1917, roughness: 0.9 });
+      const browL = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.006, 0.01), hairMat);
+      browL.position.set(-0.034, 0.040, -0.099);
+      const browR = browL.clone(); browR.position.x = 0.034;
+
+      const earL = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), skinMat);
+      earL.scale.set(0.45, 1.0, 0.7);
+      earL.position.set(-0.102, 0.008, 0);
+      const earR = earL.clone(); earR.position.x = 0.102;
+      head.add(nose, eyeL, eyeR, browL, browR, earL, earR);
+
+      if (cfg.mustache) {
+        const stache = new THREE.Mesh(new THREE.CapsuleGeometry(0.010, 0.038, 4, 8), hairMat);
+        stache.rotation.z = Math.PI / 2;
+        stache.position.set(0, -0.022, -0.102);
+        head.add(stache);
+      }
+    }
+
+    if (cfg.visor) {
+      const eyewear = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.109, 0.109, 0.044, 14, 1, false, Math.PI * 0.68, Math.PI * 0.64),
+        visorMat
+      );
+      eyewear.position.set(0, 0.028, -0.008);
+      head.add(eyewear);
+    }
+
+    // Bosh kiyimi variantlari
+    if (cfg.headgear === 'cap') {
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.108, 0.075, 16), helmMat);
+      crown.position.set(0, 0.115, 0.008);
+      crown.rotation.x = -0.08;
+      const bill = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.112, 0.014, 14, 1, false, Math.PI * 0.7, Math.PI * 0.6), darkGearMat);
+      bill.position.set(0, 0.078, -0.035);
+      bill.rotation.x = 0.22;
+      const badge = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), new THREE.MeshBasicMaterial({ color: 0xeab308 }));
+      badge.position.set(0, 0.115, -0.115);
+      head.add(crown, bill, badge);
+    } else if (cfg.headgear === 'beret_cmd') {
+      const beret = new THREE.Mesh(new THREE.SphereGeometry(0.120, 14, 10), helmMat);
+      beret.scale.set(1.08, 0.50, 1.08);
+      beret.position.set(0.020, 0.106, 0);
+      beret.rotation.z = -0.20;
+      head.add(beret);
+    } else if (cfg.headgear === 'boonie') {
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.195, 0.012, 16), helmMat);
+      brim.position.y = 0.078;
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.115, 0.068, 14), helmMat);
+      top.position.y = 0.112;
+      head.add(brim, top);
+    } else if (cfg.headgear === 'ghillie') {
+      const mossMat = new THREE.MeshStandardMaterial({ color: 0x4b5936, roughness: 0.95, flatShading: true });
+      const hood = new THREE.Mesh(new THREE.DodecahedronGeometry(0.138, 1), mossMat);
+      hood.scale.set(1.04, 1.08, 1.12);
+      hood.position.set(0, 0.048, 0.015);
+      head.add(hood);
+    } else if (cfg.headgear === 'nvg_scout') {
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.122, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), helmMat);
+      dome.position.y = 0.044;
+      const greenLens = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
+      for (const nx of [-0.028, 0.028]) {
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.065, 8), darkGearMat);
+        tube.rotation.x = Math.PI / 2;
+        tube.position.set(nx, 0.062, -0.135);
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.013, 8), greenLens);
+        lens.rotation.y = Math.PI;
+        lens.position.set(nx, 0.062, -0.169);
+        head.add(tube, lens);
+      }
+      head.add(dome);
+    } else if (cfg.headgear === 'altyn_visor') {
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.132, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.66), helmMat);
+      dome.position.y = 0.036;
+      const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.126, 0.126, 0.095, 14, 1, false, Math.PI * 0.66, Math.PI * 0.68), vestMat);
+      shield.position.set(0, 0.012, -0.01);
+      head.add(dome, shield);
+    } else if (cfg.headgear === 'wrap') {
+      const hood = new THREE.Mesh(new THREE.SphereGeometry(0.122, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.68), helmMat);
+      hood.position.y = 0.032;
+      head.add(hood);
+    } else if (cfg.headgear !== 'hair') {
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.124, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), helmMat);
+      dome.scale.set(1.02, 0.96, 1.12);
+      dome.position.y = 0.044;
+      if (cfg.headgear === 'helmet_angled') dome.rotation.x = -0.08;
+      const nvgMount = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.032, 0.020), darkGearMat);
+      nvgMount.position.set(0, 0.095, -0.125);
+      head.add(dome, nvgMount);
+
+      if (cfg.headgear === 'fast_comtac') {
+        for (const ex of [-0.112, 0.112]) {
+          const muff = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.024, 4, 8), darkGearMat);
+          muff.position.set(ex, 0.012, 0);
+          head.add(muff);
+        }
+      }
+    }
+
+    // 5. QO'LLAR (Yelka -> Tirsak -> Bilak -> Qo'lqop)
+    const buildArm = (side) => {
+      const shoulder = new THREE.Group();
+      shoulder.position.set(side * 0.235 * bulk, 0.46, 0);
+
+      const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.068 * bulk, 10, 8), cfg.heavyArmor ? vestMat : uniMat);
+      deltoid.scale.set(0.95, 1.15, 0.95);
+      deltoid.position.y = -0.02;
+
+      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.052 * bulk, 0.18, 5, 10), uniMat);
+      upper.position.y = -0.14;
+      upper.castShadow = true;
+
+      const elbow = new THREE.Group();
+      elbow.position.set(0, -0.26, 0);
+      elbow.rotation.x = 0.42;
+
+      const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.045 * bulk, 0.17, 5, 10), uniMat);
+      forearm.position.y = -0.12;
+      forearm.castShadow = true;
+
+      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.046, 8, 8), darkGearMat);
+      glove.scale.set(0.85, 1.15, 0.95);
+      glove.position.y = -0.24;
+
+      elbow.add(forearm, glove);
+      shoulder.add(deltoid, upper, elbow);
+      torso.add(shoulder);
+      shoulder.userData.elbow = elbow;
+      return shoulder;
+    };
+
+    const rArm = buildArm(1);
+    const lArm = buildArm(-1);
+    if (weaponId) {
+      rArm.rotation.set(1.02, -0.12, -0.06);
+      lArm.rotation.set(1.10, 0.34, -0.26);
+    } else {
+      rArm.rotation.set(0.08, 0, -0.08);
+      lArm.rotation.set(0.08, 0, 0.08);
+      rArm.userData.elbow.rotation.x = 0.18;
+      lArm.userData.elbow.rotation.x = 0.18;
+    }
+
+    // 6. QUROL VA OTISH CHAQNASHI
+    let weaponMesh = null;
+    const flash = new THREE.Mesh(
+      new THREE.SphereGeometry(0.10, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffb84d, transparent: true, opacity: 0.9 })
+    );
+    flash.position.set(0.15, 0.35, -0.92);
+    flash.visible = false;
+    torso.add(flash);
+
+    if (weaponId) {
+      weaponMesh = createWorldWeaponMesh(weaponId);
+      weaponMesh.scale.setScalar(0.96);
+      weaponMesh.position.set(0.14, 0.33, -0.20);
+      weaponMesh.rotation.set(-0.08, 0.08, 0);
+      torso.add(weaponMesh);
+    }
+
+    root.userData = {
+      _poolKey: poolKey,
+      body,
+      torso,
+      head,
+      jaw,
+      lLeg,
+      rLeg,
+      rArm,
+      lArm,
+      weapon: weaponMesh,
+      flash,
+      strideStyle: cfg.strideStyle || 1.0,
+    };
+
+    // Barcha yaratilgan geometriyalarni pbr.geoCache ga ro'yxatga olib himoyalaymiz
+    root.traverse((o) => {
+      if (o.isMesh && o.geometry && !o.geometry.userData?._pooled) {
+        o.geometry.userData = { ...(o.geometry.userData || {}), _pooled: true };
+        pbr.geoCache?.set(`riggeo_${++rigGeoSeq}`, o.geometry);
+      }
+      if (o.isMesh && o.material && !Array.isArray(o.material)) {
+        pbr.matCache?.set(`rigmat_auto_${rigGeoSeq}`, o.material);
+      }
+    });
+
+    return root;
+  };
+
+  return buildFn();
+}
+
+/**
+ * Silliq (blend/lerp) o'tishlarga ega Universal Personaj Animatsiya Kontrolleri:
+ * Idle, Walk, Run, Sprint, Crouch, Cover, Aim, Fire, Reload, Hit, Death, Grenade Throw, Climbing, Talking, Surrender.
+ */
+export function updateSoldierAnimation(rigOrUd, {
+  dt = 0.016,
+  speed = 0,
+  walkPhase = 0,
+  crouched = false,
+  inCover = false,
+  aiming = false,
+  reloading = false,
+  throwingT = 0,
+  climbing = false,
+  hitFlinch = 0,
+  shootKick = 0,
+  talking = false,
+  surrendered = false,
+  idleSeed = 0,
+} = {}) {
+  const ud = rigOrUd?.isObject3D ? rigOrUd.userData : rigOrUd;
+  if (!ud || !ud.torso || !ud.lLeg || !ud.rLeg || !ud.rArm || !ud.lArm || !ud.head) return;
+
+  const blend = Math.min(1, dt * 12);
+  const t = (typeof performance !== 'undefined' ? performance.now() : 0) * 0.001 + idleSeed;
+  const cadence = ud.strideStyle || 1.0;
+
+  if (surrendered) {
+    ud.torso.position.y = THREE.MathUtils.lerp(ud.torso.position.y, 0.56, blend);
+    ud.torso.rotation.x = THREE.MathUtils.lerp(ud.torso.rotation.x, 0.14, blend);
+    ud.lLeg.rotation.x = THREE.MathUtils.lerp(ud.lLeg.rotation.x, -1.25, blend);
+    ud.rLeg.rotation.x = THREE.MathUtils.lerp(ud.rLeg.rotation.x, -1.20, blend);
+    if (ud.lLeg.userData.knee) ud.lLeg.userData.knee.rotation.x = THREE.MathUtils.lerp(ud.lLeg.userData.knee.rotation.x, 1.85, blend);
+    if (ud.rLeg.userData.knee) ud.rLeg.userData.knee.rotation.x = THREE.MathUtils.lerp(ud.rLeg.userData.knee.rotation.x, 1.85, blend);
+    ud.rArm.rotation.set(THREE.MathUtils.lerp(ud.rArm.rotation.x, 2.75, blend), 0, -0.25);
+    ud.lArm.rotation.set(THREE.MathUtils.lerp(ud.lArm.rotation.x, 2.75, blend), 0, 0.25);
+    ud.head.rotation.x = THREE.MathUtils.lerp(ud.head.rotation.x, 0.25, blend);
+    if (ud.weapon) ud.weapon.visible = false;
+    return;
+  }
+
+  if (climbing) {
+    const cPhase = walkPhase * 1.4;
+    ud.torso.position.y = THREE.MathUtils.lerp(ud.torso.position.y, 0.88, blend);
+    ud.torso.rotation.x = THREE.MathUtils.lerp(ud.torso.rotation.x, 0.28, blend);
+    ud.lLeg.rotation.x = THREE.MathUtils.lerp(ud.lLeg.rotation.x, -0.65 + Math.sin(cPhase) * 0.55, blend);
+    ud.rLeg.rotation.x = THREE.MathUtils.lerp(ud.rLeg.rotation.x, -0.65 - Math.sin(cPhase) * 0.55, blend);
+    ud.rArm.rotation.x = THREE.MathUtils.lerp(ud.rArm.rotation.x, 2.1 + Math.cos(cPhase) * 0.55, blend);
+    ud.lArm.rotation.x = THREE.MathUtils.lerp(ud.lArm.rotation.x, 2.1 - Math.cos(cPhase) * 0.55, blend);
+    return;
+  }
+
+  const isLow = crouched || inCover;
+  const moveFactor = Math.min(1.35, (speed / 3.2) * cadence);
+  const stride = Math.sin(walkPhase) * moveFactor * 0.62;
+  const kneeL = Math.max(0, -Math.cos(walkPhase)) * moveFactor * 0.85 + (isLow ? 0.72 : 0.06);
+  const kneeR = Math.max(0, Math.cos(walkPhase)) * moveFactor * 0.85 + (isLow ? 0.62 : 0.06);
+  const breath = Math.sin(t * 2.1) * 0.012;
+
+  const targetTorsoY = (isLow ? 0.64 : 0.94) + breath + Math.abs(Math.cos(walkPhase)) * moveFactor * 0.032;
+  const targetTorsoX = (inCover ? 0.24 : speed > 4.4 ? 0.22 : speed > 1.5 ? 0.09 : 0) - hitFlinch * 0.34 - shootKick * 0.09;
+  const targetTorsoZ = (inCover ? 0.10 : 0) + Math.sin(hitFlinch * Math.PI) * 0.16;
+
+  ud.lLeg.rotation.x = THREE.MathUtils.lerp(ud.lLeg.rotation.x, stride + (isLow ? -0.52 : 0), blend);
+  ud.rLeg.rotation.x = THREE.MathUtils.lerp(ud.rLeg.rotation.x, -stride + (isLow ? -0.36 : 0), blend);
+  if (ud.lLeg.userData.knee) ud.lLeg.userData.knee.rotation.x = THREE.MathUtils.lerp(ud.lLeg.userData.knee.rotation.x, kneeL, blend);
+  if (ud.rLeg.userData.knee) ud.rLeg.userData.knee.rotation.x = THREE.MathUtils.lerp(ud.rLeg.userData.knee.rotation.x, kneeR, blend);
+
+  ud.torso.position.y = THREE.MathUtils.lerp(ud.torso.position.y, targetTorsoY, blend);
+  ud.torso.rotation.x = THREE.MathUtils.lerp(ud.torso.rotation.x, targetTorsoX, blend);
+  ud.torso.rotation.z = THREE.MathUtils.lerp(ud.torso.rotation.z, targetTorsoZ, blend);
+
+  if (throwingT > 0) {
+    // Granata uloqtirish harakati
+    const swing = Math.sin(throwingT * Math.PI);
+    ud.rArm.rotation.x = THREE.MathUtils.lerp(ud.rArm.rotation.x, 2.55 * swing + 0.8, blend);
+    ud.lArm.rotation.x = THREE.MathUtils.lerp(ud.lArm.rotation.x, 0.65, blend);
+    return;
+  }
+
+  if (reloading) {
+    // Magazin almashtirish va zatvor tortish animatsiyasi
+    const relCycle = Math.sin(t * 7.2);
+    ud.rArm.rotation.x = THREE.MathUtils.lerp(ud.rArm.rotation.x, 0.82, blend);
+    ud.lArm.rotation.x = THREE.MathUtils.lerp(ud.lArm.rotation.x, 0.72 + relCycle * 0.36, blend);
+    ud.lArm.rotation.y = THREE.MathUtils.lerp(ud.lArm.rotation.y, 0.52, blend);
+    ud.head.rotation.x = THREE.MathUtils.lerp(ud.head.rotation.x, -0.22, blend);
+    return;
+  }
+
+  const sprintSwing = speed > 4.6 && !aiming;
+  const aimLift = sprintSwing ? 0.68 : (aiming ? 1.24 : 0.94);
+  ud.rArm.rotation.x = THREE.MathUtils.lerp(ud.rArm.rotation.x, aimLift + shootKick * 0.15 - stride * (sprintSwing ? 0.35 : 0.14), blend);
+
+  if (talking && !aiming) {
+    ud.lArm.rotation.x = THREE.MathUtils.lerp(ud.lArm.rotation.x, 1.85 + Math.sin(t * 7.5) * 0.05, blend);
+    ud.lArm.rotation.y = THREE.MathUtils.lerp(ud.lArm.rotation.y, 0.55, blend);
+    ud.head.rotation.x = THREE.MathUtils.lerp(ud.head.rotation.x, Math.sin(t * 8.2) * 0.065, blend);
+    ud.head.rotation.y = THREE.MathUtils.lerp(ud.head.rotation.y, Math.cos(t * 3.4) * 0.14, blend);
+  } else {
+    ud.lArm.rotation.x = THREE.MathUtils.lerp(ud.lArm.rotation.x, aimLift + 0.08 + shootKick * 0.12 + stride * (sprintSwing ? 0.35 : 0.14), blend);
+    ud.lArm.rotation.y = THREE.MathUtils.lerp(ud.lArm.rotation.y, sprintSwing ? 0.52 : 0.34, blend);
+    ud.head.rotation.y = THREE.MathUtils.lerp(
+      ud.head.rotation.y,
+      aiming ? 0 : Math.sin(t * 0.85) * 0.24,
+      blend * 0.65
+    );
+    ud.head.rotation.x = THREE.MathUtils.lerp(ud.head.rotation.x, 0, blend * 0.65);
+  }
+}

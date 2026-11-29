@@ -1,0 +1,328 @@
+import * as THREE from 'three';
+import { getTerrainHeight, getCanyonCenterX, getCanyonHalfWidth, getActiveTerrainConfig, raycastWorld } from '../engine/physics.js';
+import { sound } from '../audio/sound.js';
+
+const _prev = new THREE.Vector3();
+const _stepDir = new THREE.Vector3();
+const _lookTarget = new THREE.Vector3();
+const _smokePos = new THREE.Vector3();
+const _smokeVel = new THREE.Vector3();
+
+/**
+ * WALERON — F-1 Qo'l Granatasi ('Q') va RPG-7 PG-7V Reaktiv Raketa Fizikasi:
+ *  - MUHIM TUZATISH: Three.js da `Object3D.lookAt(target)` mahalliy `+Z` o'qini targetga qaratadi!
+ *    Shuning uchun PG-7V jangovar kallagi `+Z` (oldinga), stabilizator qanotchalari va reaktiv alanga `-Z` (orqaga)
+ *    joylashtirildi — raketa hech qachon teskari uchmaydi!
+ *  - Ikki bosqichli reaktiv tezlanish (44 m/s start -> 90 m/s), tutun va cho'g' izi, stvol backblast tutuni.
+ *  - Zirhli texnika (BTR/Tank), dushman askarlari, binolar/qoyalar va relyef bilan aniq to'qnashuv.
+ *  - Har bir raketa uchun alohida PointLight yaratilmaydi (FPS tushmasligi uchun umumiy bitta chiroq ishlatiladi).
+ */
+export class GrenadeSystem {
+  constructor(scene, particles) {
+    this.scene = scene;
+    this.particles = particles;
+    this.active = [];
+    this.rockets = [];
+    this.count = 3;
+
+    this.bodyGeo = new THREE.DodecahedronGeometry(0.075, 0);
+    this.ledGeo = new THREE.SphereGeometry(0.020, 6, 6);
+    this.bodyMat = new THREE.MeshStandardMaterial({ color: 0x3b4d2b, roughness: 0.62, metalness: 0.32 });
+    this.ledMat = new THREE.MeshBasicMaterial({ color: 0xff3322 });
+
+    // PG-7V jangovar raketa umumiy geometriya va materiallari (Pooled / Shared — 0 GC!)
+    this.warheadMat = new THREE.MeshStandardMaterial({ color: 0x435b34, roughness: 0.48, metalness: 0.32 });
+    this.steelMat = new THREE.MeshStandardMaterial({ color: 0x262b32, roughness: 0.38, metalness: 0.78 });
+    this.flameOuterMat = new THREE.MeshBasicMaterial({
+      color: 0xff8a1f,
+      transparent: true,
+      opacity: 0.90,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.flameCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xfff3c4,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    // +Z oldinga qaragan PG-7V geometriyasi
+    this.noseTipGeo = new THREE.ConeGeometry(0.056, 0.22, 12);
+    this.noseTipGeo.rotateX(Math.PI / 2); // uchi +Z ga qaraydi!
+    this.noseBackGeo = new THREE.CylinderGeometry(0.056, 0.022, 0.16, 12);
+    this.noseBackGeo.rotateX(Math.PI / 2);
+    this.motorTubeGeo = new THREE.CylinderGeometry(0.020, 0.022, 0.34, 10);
+    this.motorTubeGeo.rotateX(Math.PI / 2);
+    this.finGeo = new THREE.BoxGeometry(0.15, 0.006, 0.10);
+    this.jetOuterGeo = new THREE.ConeGeometry(0.052, 0.34, 8);
+    this.jetOuterGeo.rotateX(-Math.PI / 2); // alanga dumi -Z (orqaga) cho'ziladi!
+    this.jetCoreGeo = new THREE.ConeGeometry(0.026, 0.18, 8);
+    this.jetCoreGeo.rotateX(-Math.PI / 2);
+
+    // Barcha raketalar uchun yagona dinamik yoritgich (ko'p chiroqdan FPS qotishini oldini oladi)
+    this.rocketLight = new THREE.PointLight(0xff8c2b, 0, 15);
+    this.scene.add(this.rocketLight);
+  }
+
+  reset(count = 3) {
+    for (const g of this.active) this.scene.remove(g.mesh);
+    for (const r of this.rockets) this.scene.remove(r.mesh);
+    this.active = [];
+    this.rockets = [];
+    this.count = count;
+    this.rocketLight.intensity = 0;
+  }
+
+  throwGrenade(origin, dir) {
+    if (this.count <= 0) return false;
+    this.count--;
+    sound.grenadePin();
+
+    const mesh = new THREE.Group();
+    mesh.add(new THREE.Mesh(this.bodyGeo, this.bodyMat));
+    const led = new THREE.Mesh(this.ledGeo, this.ledMat);
+    led.position.y = 0.08;
+    mesh.add(led);
+    mesh.position.copy(origin).addScaledVector(dir, 0.65);
+    this.scene.add(mesh);
+
+    const vel = dir.clone().normalize().multiplyScalar(19.0);
+    vel.y += 4.2;
+
+    this.active.push({ mesh, led, vel, fuse: 2.5 });
+    return true;
+  }
+
+  _buildPG7VRocketMesh() {
+    const g = new THREE.Group();
+
+    const noseTip = new THREE.Mesh(this.noseTipGeo, this.warheadMat);
+    noseTip.position.z = 0.28; // +Z = old (uchish yo'nalishi)
+    const noseBack = new THREE.Mesh(this.noseBackGeo, this.warheadMat);
+    noseBack.position.z = 0.09;
+    const motor = new THREE.Mesh(this.motorTubeGeo, this.steelMat);
+    motor.position.z = -0.16;
+
+    const fin1 = new THREE.Mesh(this.finGeo, this.steelMat);
+    fin1.position.z = -0.30;
+    const fin2 = new THREE.Mesh(this.finGeo, this.steelMat);
+    fin2.rotation.z = Math.PI / 2;
+    fin2.position.z = -0.30;
+
+    const jetOuter = new THREE.Mesh(this.jetOuterGeo, this.flameOuterMat);
+    jetOuter.position.z = -0.50;
+    const jetCore = new THREE.Mesh(this.jetCoreGeo, this.flameCoreMat);
+    jetCore.position.z = -0.42;
+
+    g.add(noseTip, noseBack, motor, fin1, fin2, jetOuter, jetCore);
+    g.userData = { jetOuter, jetCore };
+    return g;
+  }
+
+  /** RPG-7 PG-7V reaktiv granatasini stvoldan to'g'ri yo'nalishda uchirish */
+  launchRocket(origin, dir) {
+    const cleanDir = dir.clone().normalize();
+    const mesh = this._buildPG7VRocketMesh();
+
+    const startPos = origin.clone().addScaledVector(cleanDir, 0.55);
+    mesh.position.copy(startPos);
+    _lookTarget.copy(startPos).add(cleanDir);
+    mesh.lookAt(_lookTarget);
+    this.scene.add(mesh);
+
+    // Stvoldan chiqishda reaktiv tutun va uchqun (Muzzle Backblast)
+    if (this.particles) {
+      for (let i = 0; i < 7; i++) {
+        this.particles.spawnOne({
+          pos: startPos,
+          vel: new THREE.Vector3(
+            cleanDir.x * 4 + (Math.random() - 0.5) * 3.2,
+            (Math.random() - 0.5) * 2.4 + 0.6,
+            cleanDir.z * 4 + (Math.random() - 0.5) * 3.2
+          ),
+          life: 0.42 + Math.random() * 0.25,
+          size: 0.18,
+          grow: 2.6,
+          grav: -0.4,
+          color: i < 2 ? 0xffa94d : 0x7a828c,
+        });
+      }
+    }
+
+    this.rockets.push({
+      mesh,
+      dir: cleanDir.clone(),
+      vel: cleanDir.multiplyScalar(46), // Start tezligi 46 m/s -> 0.25s ichida 90 m/s gacha reaktiv tezlanadi!
+      age: 0,
+      life: 4.2,
+      smokeAcc: 0,
+    });
+  }
+
+  _detonateRocket(idx, pos, onDetonate) {
+    const r = this.rockets[idx];
+    this.scene.remove(r.mesh);
+    this.rockets.splice(idx, 1);
+    if (this.rockets.length === 0) this.rocketLight.intensity = 0;
+    this.particles.spawnExplosion(pos, 1.95, 'rpg');
+    sound.explosion(pos);
+    onDetonate?.(pos, 12.0, 260);
+  }
+
+  update(dt, onDetonate, colliders = null, enemies = null, vehicles = null) {
+    const terrainCfg = getActiveTerrainConfig();
+
+    // 1. Qo'l granatalari
+    for (let i = this.active.length - 1; i >= 0; i--) {
+      const g = this.active[i];
+      g.fuse -= dt;
+      g.led.visible = Math.floor(g.fuse * 10) % 2 === 0;
+
+      _prev.copy(g.mesh.position);
+      g.vel.y -= 20 * dt;
+      const stepDist = g.vel.length() * dt;
+      if (colliders && stepDist > 0.001) {
+        _stepDir.copy(g.vel).normalize();
+        const wHit = raycastWorld(_prev, _stepDir, stepDist + 0.12, colliders, false);
+        if (wHit && wHit.tag !== 'ground') {
+          g.vel.multiplyScalar(-0.38);
+          sound.grenadeBounce(wHit.point);
+        }
+      }
+
+      g.mesh.position.addScaledVector(g.vel, dt);
+      g.mesh.rotation.x += dt * 8;
+      g.mesh.rotation.z += dt * 6;
+
+      const p = g.mesh.position;
+      if (!terrainCfg.freeBounds) {
+        const cx = getCanyonCenterX(p.z);
+        const hw = getCanyonHalfWidth(p.z) - 0.2;
+        if (p.x < cx - hw || p.x > cx + hw) {
+          p.x = Math.max(cx - hw, Math.min(cx + hw, p.x));
+          g.vel.x *= -0.45;
+        }
+      }
+
+      const gy = getTerrainHeight(p.x, p.z) + 0.08;
+      if (p.y < gy) {
+        p.y = gy;
+        if (Math.abs(g.vel.y) > 2.2) sound.grenadeBounce(p);
+        g.vel.y = Math.abs(g.vel.y) * 0.36;
+        g.vel.x *= 0.62;
+        g.vel.z *= 0.62;
+      }
+
+      if (g.fuse <= 0) {
+        const pos = p.clone();
+        this.scene.remove(g.mesh);
+        this.active.splice(i, 1);
+        this.particles.spawnExplosion(pos, 1.15, 'grenade');
+        sound.explosion(pos);
+        onDetonate?.(pos, 9.8, 165);
+      }
+    }
+
+    // 2. RPG-7 PG-7V reaktiv raketalari
+    for (let i = this.rockets.length - 1; i >= 0; i--) {
+      const r = this.rockets[i];
+      r.age += dt;
+      r.life -= dt;
+
+      // Dastlabki 0.28s da haqiqiy reaktiv dvigatel tezlanishi (sustainer boost), keyin yengil gravitatsiya
+      if (r.age < 0.28) {
+        r.vel.addScaledVector(r.dir, 155 * dt);
+      }
+      r.vel.y -= 2.8 * dt;
+
+      _prev.copy(r.mesh.position);
+      const spd = r.vel.length();
+      const stepDist = spd * dt;
+      _stepDir.copy(r.vel).divideScalar(Math.max(0.001, spd));
+
+      let bestT = Infinity;
+      let hitPos = null;
+
+      // A) Dunyo to'siqlari (binolar, beton devorlar, qoyalar)
+      if (colliders) {
+        const wHit = raycastWorld(_prev, _stepDir, stepDist + 0.30, colliders, false);
+        if (wHit && wHit.t < bestT) {
+          bestT = wHit.t;
+          hitPos = wHit.point.clone();
+        }
+      }
+
+      // B) Zirhli texnika (BTR-80 / T-72) bilan to'g'ridan-to'g'ri to'qnashuv!
+      if (vehicles?.raycastEnemyVehicle) {
+        const vHit = vehicles.raycastEnemyVehicle(_prev, _stepDir, stepDist + 0.65);
+        if (vHit && vHit.t < bestT) {
+          bestT = vHit.t;
+          hitPos = vHit.point.clone();
+        }
+      }
+
+      // C) Dushman askarlari
+      if (enemies) {
+        for (let ei = 0; ei < enemies.length; ei++) {
+          const e = enemies[ei];
+          if (!e || !e.alive || e.disposed) continue;
+          const eHit = e.raycastHit(_prev, _stepDir, stepDist + 0.55);
+          if (eHit && eHit.t < bestT) {
+            bestT = eHit.t;
+            hitPos = _prev.clone().addScaledVector(_stepDir, eHit.t);
+          }
+        }
+      }
+
+      r.mesh.position.addScaledVector(r.vel, dt);
+      _lookTarget.copy(r.mesh.position).add(_stepDir);
+      r.mesh.lookAt(_lookTarget);
+      r.mesh.rotateZ(dt * 18); // Stabilizator parraklari aylanishi
+
+      // Reaktiv alanga pulsatsiyasi
+      const ud = r.mesh.userData;
+      if (ud?.jetOuter) {
+        const flicker = 0.85 + Math.random() * 0.35;
+        ud.jetOuter.scale.set(1, 1, flicker);
+        ud.jetCore.scale.set(1, 1, flicker);
+      }
+
+      const p = r.mesh.position;
+      const gy = getTerrainHeight(p.x, p.z) + 0.08;
+      if (!hitPos && p.y <= gy) {
+        hitPos = new THREE.Vector3(p.x, gy, p.z);
+      }
+
+      // Reaktiv tutun va cho'g' izi
+      r.smokeAcc += dt;
+      const interval = 0.014;
+      let steps = 0;
+      while (r.smokeAcc >= interval && steps < 4) {
+        r.smokeAcc -= interval;
+        steps++;
+        _smokePos.copy(p).addScaledVector(_stepDir, -0.45 - steps * 0.25);
+        _smokeVel.set((Math.random() - 0.5) * 1.3, 0.45 + Math.random() * 0.8, (Math.random() - 0.5) * 1.3);
+        this.particles.spawnOne({
+          pos: _smokePos,
+          vel: _smokeVel,
+          life: 0.62 + Math.random() * 0.38,
+          size: 0.17,
+          grow: 2.5,
+          grav: -0.45,
+          color: Math.random() < 0.26 ? 0xff922b : 0x646b75,
+        });
+      }
+
+      if (i === 0) {
+        this.rocketLight.position.copy(p).addScaledVector(_stepDir, -0.35);
+        this.rocketLight.intensity = 7.5;
+      }
+
+      if (hitPos || r.life <= 0) {
+        this._detonateRocket(i, hitPos || p.clone(), onDetonate);
+      }
+    }
+  }
+}

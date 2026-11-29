@@ -1,0 +1,356 @@
+import * as THREE from 'three';
+import { moveBody } from '../engine/physics.js';
+import { sound } from '../audio/sound.js';
+import { settings } from '../settings/settings.js';
+
+/**
+ * Birinchi shaxs O'yinchi Kontrolleri:
+ * WASD, Shift (Sprint yoki SVD optikasida Nafas ushlash), C/Ctrl Crouch, Space Jump,
+ * Q (F-1 Granata), G (Hujumga buyrug'i), F (Yoping buyrug'i), N (NVG), 1/2 Qurol almashtirish.
+ */
+export class Player {
+  constructor(input, weapons, grenades) {
+    this.input = input;
+    this.weapons = weapons;
+    this.grenades = grenades;
+
+    this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.08, 420);
+    this.camera.rotation.order = 'YXZ';
+
+    this.pos = new THREE.Vector3(0, 0, 16);
+    this.vel = new THREE.Vector3();
+    this.yaw = 0;
+    this.pitch = 0;
+
+    this.sensitivity = 1.0;
+    this.adsSensitivity = 0.65;
+    this.invertY = false;
+    this.baseFov = 75;
+    this.shakeScale = 1.0;
+    this.headBob = true;
+    this.difficulty = 'NORMAL';
+
+    this.hp = 100;
+    this.alive = true;
+    this.timeSinceHit = 10;
+
+    this.onGround = true;
+    this.wasOnGround = true;
+    this.landDip = 0;
+    this.lastVelX = 0;
+    this.lastVelY = 0;
+    this.crouched = false;
+    this.sprinting = false;
+    this.eyeHeight = 1.65;
+    this.currentFov = 75;
+    this.shake = 0;
+    this.recoilAccum = 0;
+    this.stepDist = 0;
+    this.nvg = false;
+
+    // SVD Snayper nafasni ushlab turish (Shift bosilganda 4 soniya)
+    this.breathLeft = 4.0;
+    this.breathCooldown = 0;
+    this.holdingBreath = false;
+
+    this.stats = { shots: 0, hits: 0, headshots: 0, kills: 0, stealthKills: 0 };
+  }
+
+  reset(startPos = new THREE.Vector3(0, 0, 16), startYaw = 0) {
+    this.pos.copy(startPos);
+    this.vel.set(0, 0, 0);
+    this.yaw = startYaw;
+    this.pitch = 0;
+    this.hp = 100;
+    this.alive = true;
+    this.timeSinceHit = 10;
+    this.crouched = false;
+    this.sprinting = false;
+    this.eyeHeight = 1.65;
+    this.currentFov = 75;
+    this.camera.rotation.set(0, startYaw, 0);
+    this.shake = 0;
+    this.recoilAccum = 0;
+    this.nvg = false;
+    this.breathLeft = 4.0;
+    this.breathCooldown = 0;
+    this.holdingBreath = false;
+    this.slideTimer = 0;
+    this.slideCooldown = 0;
+    this.slideDir = new THREE.Vector3();
+    this.slideRoll = 0;
+    this.stats = { shots: 0, hits: 0, headshots: 0, kills: 0, stealthKills: 0 };
+    this.weapons.reset();
+    this.grenades.reset(3);
+  }
+
+  resize(w, h) {
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.weapons.resize(w, h);
+  }
+
+  applyGameplaySettings(gp = {}) {
+    this.sensitivity = gp.mouseSensitivity ?? 1.0;
+    this.adsSensitivity = gp.adsSensitivity ?? 0.65;
+    this.invertY = !!gp.invertY;
+    this.baseFov = gp.fov ?? 75;
+    this.shakeScale = gp.cameraShake ?? 1.0;
+    this.headBob = gp.headBob !== false;
+    this.difficulty = gp.difficulty || 'NORMAL';
+    this.weapons.headBobEnabled = this.headBob;
+  }
+
+  addShake(amount) {
+    this.shake = Math.min(1.5, this.shake + amount * this.shakeScale);
+  }
+
+  takeDamage(amount) {
+    if (!this.alive) return;
+    const diffMul = { EASY: 0.65, NORMAL: 1.0, HARD: 1.32, VETERAN: 1.65 }[this.difficulty] || 1.0;
+    this.hp = Math.max(0, this.hp - amount * diffMul);
+    this.timeSinceHit = 0;
+    this.addShake(0.32);
+    sound.hurt();
+    if (this.hp <= 0) {
+      this.alive = false;
+    }
+  }
+
+  update(dt, colliders, callbacks = {}) {
+    const inp = this.input;
+
+    if (!this.alive) {
+      this.eyeHeight += (0.35 - this.eyeHeight) * Math.min(1, dt * 5);
+      this.camera.position.set(this.pos.x, this.pos.y + this.eyeHeight, this.pos.z);
+      this.camera.rotation.z += (0.42 - this.camera.rotation.z) * Math.min(1, dt * 4);
+      return;
+    }
+
+    // CoD sog'liq tiklanishi (4.5s zararsiz)
+    this.timeSinceHit += dt;
+    if (this.timeSinceHit >= 4.5 && this.hp < 100) {
+      this.hp = Math.min(100, this.hp + 24 * dt);
+    }
+    sound.tickHeartbeat(dt, this.hp);
+
+    const curWep = this.weapons.current;
+    const isScoped = this.weapons.isScopeOverlayActive;
+    const kb = settings.current.controls;
+
+    // Sichqoncha qarash (ADS sezgirligi, SVD optika va Invert-Y sozlamalari bilan)
+    const zoomSensMul = isScoped ? (0.35 * this.adsSensitivity) : (1 - this.weapons.adsT * (1 - this.adsSensitivity));
+    const sens = 0.0021 * this.sensitivity * zoomSensMul;
+    const lookDX = inp.dx;
+    const lookDY = inp.dy * (this.invertY ? -1 : 1);
+    const prevYaw = this.yaw;
+    const prevPitch = this.pitch;
+    this.yaw -= lookDX * sens;
+    this.pitch = Math.max(-1.46, Math.min(1.46, this.pitch - lookDY * sens));
+    this.lastVelX = (this.yaw - prevYaw) / Math.max(0.004, dt);
+    this.lastVelY = (this.pitch - prevPitch) / Math.max(0.004, dt);
+
+    // Snayper nafas tebranishi va Shift bilan nafasni ushlash (4 soniya)
+    if (this.breathCooldown > 0) this.breathCooldown -= dt;
+    const wantHoldBreath = isScoped && inp.isDown(kb.sprint) && this.breathCooldown <= 0 && this.breathLeft > 0.1;
+    if (wantHoldBreath !== this.holdingBreath) {
+      this.holdingBreath = wantHoldBreath;
+      if (isScoped) sound.breathHold(wantHoldBreath);
+    }
+    if (this.holdingBreath) {
+      this.breathLeft = Math.max(0, this.breathLeft - dt);
+      if (this.breathLeft <= 0) {
+        this.holdingBreath = false;
+        this.breathCooldown = 2.2;
+        sound.breathHold(false);
+      }
+    } else {
+      this.breathLeft = Math.min(4.0, this.breathLeft + dt * 0.85);
+    }
+
+    if (isScoped && !this.holdingBreath) {
+      const t = performance.now() * 0.0018;
+      this.pitch += Math.cos(t * 1.3) * 0.0045 * dt * 60 * 0.04;
+      this.yaw += Math.sin(t * 0.9) * 0.0038 * dt * 60 * 0.04;
+    }
+
+    // Harakat (Key Rebinding + MW2019 Taktik Sprint & Taktik Sirpanish [Slide])
+    const fwd = (inp.isDown(kb.moveForward) ? 1 : 0) - (inp.isDown(kb.moveBack) ? 1 : 0);
+    const str = (inp.isDown(kb.moveRight) ? 1 : 0) - (inp.isDown(kb.moveLeft) ? 1 : 0);
+    const crouchHeld = inp.isDown(kb.crouch) || inp.isDown('ControlLeft') || inp.isDown('ControlRight');
+    const crouchPressed = inp.wasPressed(kb.crouch) || inp.wasPressed('ControlLeft') || inp.wasPressed('ControlRight');
+
+    if (this.slideCooldown > 0) this.slideCooldown -= dt;
+    if (this.slideTimer > 0) this.slideTimer = Math.max(0, this.slideTimer - dt);
+
+    const adsWanted = inp.isMouseDown(2);
+    const wantSprint = inp.isDown(kb.sprint) && fwd > 0 && !crouchHeld && !adsWanted && !inp.isMouseDown(0) && this.slideTimer <= 0;
+
+    // Yugurish paytida [C] bosilsa — Call of Duty Taktik Sirpanish (Slide)!
+    if (crouchPressed && this.sprinting && this.onGround && this.slideCooldown <= 0) {
+      this.slideTimer = 0.56;
+      this.slideCooldown = 0.95;
+      this.slideDir.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).normalize();
+      sound.footstep(true);
+    }
+
+    this.sliding = this.slideTimer > 0;
+    this.crouched = crouchHeld || this.sliding;
+    this.sprinting = wantSprint;
+
+    let mx = -Math.sin(this.yaw) * fwd + Math.cos(this.yaw) * str;
+    let mz = -Math.cos(this.yaw) * fwd - Math.sin(this.yaw) * str;
+    const mLen = Math.hypot(mx, mz);
+    if (mLen > 0) { mx /= mLen; mz /= mLen; }
+
+    let topSpeed = 4.75;
+    if (this.sliding) {
+      const slideT = this.slideTimer / 0.56;
+      topSpeed = 3.2 + slideT * 7.6;
+      mx = this.slideDir.x;
+      mz = this.slideDir.z;
+    } else if (this.sprinting) {
+      topSpeed = 7.35;
+    } else if (this.crouched) {
+      topSpeed = 2.65;
+    }
+    if (this.weapons.adsT > 0.3 && !this.sliding) topSpeed *= 0.68;
+
+    const accel = this.sliding ? 18 : this.onGround ? 14 : 3.5;
+    this.vel.x += (mx * topSpeed - this.vel.x) * Math.min(1, accel * dt);
+    this.vel.z += (mz * topSpeed - this.vel.z) * Math.min(1, accel * dt);
+
+    if (this.onGround && inp.wasPressed(kb.jump) && !this.crouched) {
+      this.vel.y = 7.4;
+      this.onGround = false;
+      sound.footstep(true);
+    }
+
+    const fallSpeedBefore = this.vel.y;
+    this.wasOnGround = this.onGround;
+    const bodyH = this.crouched ? 1.15 : 1.75;
+    this.onGround = moveBody(this.pos, this.vel, dt, 0.38, bodyH, colliders);
+    if (!this.wasOnGround && this.onGround && fallSpeedBefore < -3.0) {
+      this.landDip = Math.min(0.18, Math.abs(fallSpeedBefore) * 0.018);
+      sound.footstep(true);
+    }
+    this.landDip *= Math.exp(-12 * dt);
+
+    const hSpeed = Math.hypot(this.vel.x, this.vel.z);
+    if (this.onGround && hSpeed > 1.2 && !this.crouched) {
+      this.stepDist += hSpeed * dt;
+      if (this.stepDist > (this.sprinting ? 2.35 : 1.95)) {
+        this.stepDist = 0;
+        sound.footstep(this.sprinting);
+      }
+    }
+
+    // Qurol va Taktik tugmalar (Rebindable)
+    if (inp.wasPressed(kb.weapon1)) this.weapons.switchTo(0);
+    if (inp.wasPressed(kb.weapon2)) this.weapons.switchTo(1);
+    if (inp.wasPressed(kb.weapon3)) this.weapons.switchTo(2);
+    if (inp.wasPressed(kb.weapon4)) this.weapons.switchTo(3);
+    if (inp.wasPressed(kb.reload)) this.weapons.startReload();
+    if (inp.wasPressed(kb.inspect || 'KeyI')) this.weapons.startInspect();
+    if (inp.wasPressed(kb.grenade)) {
+      const lookDir = this.getAimDirection();
+      this.grenades.throwGrenade(this.camera.position, lookDir);
+    }
+    if (inp.wasPressed(kb.cmdAttack)) callbacks.onCommandAttack?.();
+    if (inp.wasPressed(kb.cmdCover)) callbacks.onCommandCover?.();
+    if (inp.wasPressed(kb.nvg)) {
+      this.nvg = !this.nvg;
+      sound.nvgToggle(this.nvg);
+      callbacks.onToggleNVG?.(this.nvg);
+    }
+
+    // Otish (Left Click)
+    const triggerPulled = curWep.auto ? inp.isMouseDown(0) : inp.wasMousePressed(0);
+    if (triggerPulled) {
+      this.sprinting = false;
+      const lookDir = this.getAimDirection();
+      const fired = this.weapons.tryFire(this.camera.position, lookDir);
+      if (fired) {
+        this.stats.shots++;
+        const adsMul = 1 - this.weapons.adsT * 0.42;
+        const crouchMul = this.crouched ? 0.75 : 1.0;
+        const upKick = fired.recoilUp * adsMul * crouchMul * (0.85 + Math.random() * 0.3);
+        const sideKick = (Math.random() - 0.5) * 2 * fired.recoilSide * adsMul;
+        this.pitch = Math.min(1.46, this.pitch + upKick);
+        this.yaw += sideKick;
+        this.recoilAccum = Math.min(0.22, this.recoilAccum + upKick * 0.65);
+        const shakeAmt = fired.id === 'rpg' ? 0.34 : fired.id === 'svd' ? 0.14 : fired.id === 'pkm' ? 0.068 : 0.055;
+        this.addShake(shakeAmt);
+
+        const adsFraction = Math.min(1, this.weapons.adsT * 1.15);
+        const baseSpread = fired.hipSpread * (1 - adsFraction) + fired.adsSpread * adsFraction;
+        const scopedStillMul = (fired.scoped && adsFraction > 0.85)
+          ? (this.holdingBreath ? 0.05 : 0.25)
+          : (1 - adsFraction * 0.72);
+        const movePenalty = ((hSpeed / 5.0) * 0.015 + (this.onGround ? 0 : 0.032)) * scopedStillMul;
+        const totalSpread = (baseSpread + movePenalty) * crouchMul;
+
+        const pellets = fired.pellets || 1;
+        for (let p = 0; p < pellets; p++) {
+          const shotDir = this.getAimDirection();
+          shotDir.x += (Math.random() - 0.5) * 2 * totalSpread;
+          shotDir.y += (Math.random() - 0.5) * 2 * totalSpread;
+          shotDir.z += (Math.random() - 0.5) * 2 * totalSpread;
+          shotDir.normalize();
+          callbacks.onPlayerShot?.(this.camera.position.clone(), shotDir, fired, p > 0);
+        }
+      }
+    } else if (this.recoilAccum > 0) {
+      const rec = Math.min(this.recoilAccum, dt * 0.48);
+      this.pitch -= rec;
+      this.recoilAccum -= rec;
+    }
+
+    // Kamera pozitsiyasi, Head Bob, Landing Dip va sozlanuvchi FOV
+    const headBobOffset = this.headBob && this.onGround && hSpeed > 0.6
+      ? Math.sin(this.weapons.bobPhase * 0.5) * 0.022 * Math.min(1.2, hSpeed / 5.0) * (1 - this.weapons.adsT * 0.8)
+      : 0;
+    const targetEye = (this.sliding ? 0.84 : this.crouched ? 1.06 : 1.65) - this.landDip;
+    this.eyeHeight += (targetEye - this.eyeHeight) * (1 - Math.exp(-14 * dt));
+
+    const baseFov = this.baseFov || 75;
+    const adsFov = curWep.scoped ? curWep.adsFov : Math.min(baseFov - 15, curWep.adsFov || 50);
+    const moveFovBoost = this.sliding ? 9.5 : (this.sprinting ? 6.5 : 0);
+    const targetFov = baseFov - this.weapons.adsT * (baseFov - adsFov) + moveFovBoost;
+    this.currentFov += (targetFov - this.currentFov) * (1 - Math.exp(-14 * dt));
+    if (Math.abs(this.camera.fov - this.currentFov) > 0.02) {
+      this.camera.fov = this.currentFov;
+      this.camera.updateProjectionMatrix();
+    }
+
+    this.shake = Math.max(0, this.shake - dt * 2.8);
+    const sx = (Math.random() - 0.5) * this.shake * 0.045;
+    const sy = (Math.random() - 0.5) * this.shake * 0.045;
+    const targetRoll = (this.sliding ? -0.068 : -str * 0.016);
+    this.slideRoll = (this.slideRoll || 0) + (targetRoll - (this.slideRoll || 0)) * (1 - Math.exp(-12 * dt));
+
+    this.camera.position.set(this.pos.x, this.pos.y + this.eyeHeight + headBobOffset, this.pos.z);
+    this.camera.rotation.set(this.pitch + sy - this.landDip * 0.35, this.yaw + sx, this.slideRoll);
+
+    this.weapons.update(dt, {
+      adsWanted,
+      moveSpeed: hSpeed,
+      onGround: this.onGround,
+      sprinting: this.sprinting,
+      sliding: this.sliding,
+      lookDX,
+      lookDY,
+    });
+  }
+
+  getAimDirection(out = new THREE.Vector3()) {
+    const cp = Math.cos(this.pitch);
+    return out.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp).normalize();
+  }
+
+  getCrosshairSpread() {
+    const w = this.weapons.current;
+    const hSpeed = Math.hypot(this.vel.x, this.vel.z);
+    return w.hipSpread * 420 + hSpeed * 2.8 + this.weapons.kickZ * 240 + (this.onGround ? 0 : 14);
+  }
+}
