@@ -1207,6 +1207,8 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
   padding: 0 48px 28px;
 }
 
@@ -2420,5 +2422,12 @@ html, body {
   .gs-center-stage {
     min-height: 250px;
     order: -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waleron-menu-banner {
+    animation: none;
+    transition: none;
   }
 }

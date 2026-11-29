@@ -919,7 +919,8 @@ export class FirstPersonWeapons {
         targetGroup.add(glb);
         const curSpec = this.weapons?.find((w) => w.id === id);
         applyAttachments3D(targetGroup, id, null, { forceSuppressed: !!curSpec?.suppressed });
-      }
+      },
+      () => this._glbRequested.delete(id)
     );
   }
 

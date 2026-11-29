@@ -151,12 +151,12 @@ export function getMissionMeta(id) {
 export const DEV_UNLOCK_ALL_MISSIONS = true;
 
 export function isMissionUnlocked(id) {
-  if (DEV_UNLOCK_ALL_MISSIONS) return true;
   if (id === 0 || id === '0') return true;
   if (isOper707MissionId(id)) {
     const p707 = loadOper707Progress();
     return getOper707PartNum(id) <= p707.unlockedPart;
   }
+  if (DEV_UNLOCK_ALL_MISSIONS) return true;
   const p = loadCampaignProgress();
   return Number(id) <= p.unlockedUpTo;
 }

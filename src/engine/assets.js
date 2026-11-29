@@ -286,16 +286,17 @@ class AssetRegistry {
    * Model yuklanishini kutib, tayyor bo'lganda normallashtirilgan klonni callback orqali qaytaradi.
    * Keshda bor bo'lsa darhol sinxron ishlaydi.
    */
-  attachWhenReady(key, opts, onReady) {
+  attachWhenReady(key, opts, onReady, onUnavailable) {
     if (this.cache.has(key)) {
       const m = this.cloneNormalized(key, opts);
       if (m) onReady(m);
+      else onUnavailable?.();
       return;
     }
     this.loadModel(key).then((loaded) => {
-      if (!loaded) return;
-      const m = this.cloneNormalized(key, opts);
+      const m = loaded ? this.cloneNormalized(key, opts) : null;
       if (m) onReady(m);
+      else onUnavailable?.();
     });
   }
 

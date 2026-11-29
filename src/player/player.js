@@ -248,22 +248,31 @@ export class Player {
     if (this.weapons.adsT > 0.3 && !this.sliding) topSpeed *= 0.68;
     if (this.adrenalineTimer > 0) topSpeed *= 1.12;
 
-    const accel = this.sliding ? 18 : this.onGround ? 14 : 3.5;
-    this.vel.x += (mx * topSpeed - this.vel.x) * Math.min(1, accel * dt);
-    this.vel.z += (mz * topSpeed - this.vel.z) * Math.min(1, accel * dt);
-
     if (this.onGround && inp.wasPressed(kb.jump) && !this.crouched) {
       this.vel.y = 7.4;
       this.onGround = false;
       sound.footstep(true);
     }
 
-    const fallSpeedBefore = this.vel.y;
     this.wasOnGround = this.onGround;
     const bodyH = this.crouched ? 1.15 : 1.75;
-    this.onGround = moveBody(this.pos, this.vel, dt, 0.38, bodyH, colliders);
-    if (!this.wasOnGround && this.onGround && fallSpeedBefore < -3.0) {
-      this.landDip = Math.min(0.18, Math.abs(fallSpeedBefore) * 0.018);
+    const steps = Math.max(1, Math.ceil(dt * 60));
+    const stepTime = dt / steps;
+    let landingSpeed = 0;
+    for (let step = 0; step < steps; step++) {
+      const accel = this.sliding ? 18 : this.onGround ? (mLen > 0 ? 16 : 20) : 3.5;
+      const blend = 1 - Math.exp(-accel * stepTime);
+      this.vel.x += (mx * topSpeed - this.vel.x) * blend;
+      this.vel.z += (mz * topSpeed - this.vel.z) * blend;
+
+      const wasOnGround = this.onGround;
+      const verticalSpeed = this.vel.y;
+      this.onGround = moveBody(this.pos, this.vel, stepTime, 0.38, bodyH, colliders);
+      if (!wasOnGround && this.onGround) landingSpeed = Math.max(landingSpeed, -verticalSpeed);
+    }
+
+    if (landingSpeed > 3.0) {
+      this.landDip = Math.min(0.18, landingSpeed * 0.018);
       sound.footstep(true);
     }
     this.landDip *= Math.exp(-12 * dt);
