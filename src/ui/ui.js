@@ -34,56 +34,71 @@ function drawSirojMemorialCanvas(canvas) {
   const h = (canvas.height = 480);
 
   const bg = ctx.createRadialGradient(w / 2, h * 0.42, 20, w / 2, h * 0.48, 250);
-  bg.addColorStop(0, '#2a2220');
-  bg.addColorStop(0.55, '#121318');
+  bg.addColorStop(0, '#2e241b');
+  bg.addColorStop(0.55, '#131215');
   bg.addColorStop(1, '#050608');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  ctx.strokeStyle = 'rgba(217, 119, 6, 0.42)';
+  ctx.strokeStyle = 'rgba(217, 119, 6, 0.50)';
   ctx.lineWidth = 2;
   ctx.strokeRect(18, 18, w - 36, h - 36);
 
-  ctx.fillStyle = '#263829';
+  // Cho'l-qum rangli taktik forma (Siroj Po'latov rasmiga mos!)
+  ctx.fillStyle = '#a88a60';
   ctx.beginPath();
-  ctx.moveTo(85, h - 38);
-  ctx.lineTo(122, 295);
-  ctx.lineTo(298, 295);
-  ctx.lineTo(335, h - 38);
+  ctx.moveTo(78, h - 38);
+  ctx.lineTo(118, 290);
+  ctx.lineTo(302, 290);
+  ctx.lineTo(342, h - 38);
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = '#1b261e';
-  ctx.fillRect(142, 315, 136, 125);
-
-  ctx.fillStyle = '#c8966e';
-  ctx.fillRect(188, 252, 44, 52);
-
-  ctx.fillStyle = '#d4a37a';
+  // Coyote jilet va 4 ta magazin cho'ntagi + diagonal patron tasmasi
+  ctx.fillStyle = '#8c6f48';
+  ctx.fillRect(136, 306, 148, 134);
+  ctx.strokeStyle = '#dca83a';
+  ctx.lineWidth = 9;
   ctx.beginPath();
-  ctx.arc(w / 2, 198, 56, 0, Math.PI * 2);
+  ctx.moveTo(148, 292);
+  ctx.lineTo(272, 412);
+  ctx.stroke();
+
+  // Bo'yin atrofidagi cho'l sharfi (Shemagh)
+  ctx.fillStyle = '#bfa178';
+  ctx.beginPath();
+  ctx.ellipse(w / 2, 276, 68, 26, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = '#1f2937';
-  ctx.fillRect(172, 184, 22, 5);
-  ctx.fillRect(226, 184, 22, 5);
+  // Yuz
+  ctx.fillStyle = '#d4a37a';
+  ctx.beginPath();
+  ctx.arc(w / 2, 198, 54, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Qora taktik quyosh ko'zoynagi (Siroj visor)
+  ctx.fillStyle = '#111419';
+  ctx.fillRect(158, 174, 104, 26);
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(158, 174, 104, 26);
+
   ctx.strokeStyle = '#7c4a32';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(w / 2, 218, 16, 0.15, Math.PI - 0.15);
+  ctx.arc(w / 2, 224, 15, 0.15, Math.PI - 0.15);
   ctx.stroke();
 
-  ctx.fillStyle = '#1f3a2c';
+  // Quyi-qum rangli FAST shlem + old NVG kronshteyni
+  ctx.fillStyle = '#ba9c74';
   ctx.beginPath();
-  ctx.moveTo(148, 166);
-  ctx.quadraticCurveTo(212, 112, 276, 156);
-  ctx.lineTo(266, 174);
-  ctx.lineTo(152, 176);
+  ctx.moveTo(146, 174);
+  ctx.quadraticCurveTo(210, 106, 274, 174);
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = '#dc2626';
-  ctx.fillRect(206, 146, 10, 14);
+  ctx.fillStyle = '#181b20';
+  ctx.fillRect(198, 136, 24, 22);
 }
 
 function drawOper707PosterCanvas(canvas) {
@@ -256,12 +271,14 @@ export class UIManager {
     if (this.menuFocusIdx >= navItems.length) this.menuFocusIdx = 0;
 
     this.root.innerHTML = `
-      <div class="screen waleron-aaa-menu anim-enter">
+      <div class="screen waleron-aaa-menu anim-enter" id="waleron-main-screen">
+        <div class="waleron-menu-banner" id="waleron-menu-banner"></div>
         <div class="waleron-menu-gradient"></div>
         <div class="waleron-tac-corners" aria-hidden="true">
           <span class="tc-tl"></span><span class="tc-tr"></span>
           <span class="tc-bl"></span><span class="tc-br"></span>
         </div>
+        <div class="waleron-bottom-crimson-bar" aria-hidden="true"></div>
 
         <div class="waleron-top-telemetry">
           <div class="wtel-pill"><i class="wtel-dot"></i> TIZIM TAYYOR</div>
@@ -273,12 +290,11 @@ export class UIManager {
             <div class="waleron-overline">HARBIY TAKTIK FPS</div>
             <div class="waleron-title-lockup">
               <svg class="waleron-emblem" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <polygon points="32,3 59,15 54,45 32,61 10,45 5,15" stroke="#dc2626" stroke-width="2.5" fill="rgba(12,16,22,0.72)"/>
-                <polygon points="32,11 50,19 46,41 32,52 18,41 14,19" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" fill="none"/>
-                <path d="M19 23 L25 41 L32 29 L39 41 L45 23" stroke="#f8fafc" stroke-width="3.6" stroke-linecap="square" stroke-linejoin="miter"/>
-                <rect x="27" y="45" width="10" height="3" fill="#dc2626"/>
+                <path d="M32 4 L57 13 V33 C57 47 45 56 32 61 C19 56 7 47 7 33 V13 Z" stroke="#ef4444" stroke-width="3.2" fill="rgba(10,13,19,0.88)"/>
+                <path d="M32 10 L51 17 V32 C51 43 41 50 32 55 C23 50 13 43 13 32 V17 Z" stroke="rgba(255,255,255,0.25)" stroke-width="1.3" fill="none"/>
+                <path d="M19 22 L25.5 41 L32 27.5 L38.5 41 L45 22" stroke="#f8fafc" stroke-width="3.8" stroke-linecap="square" stroke-linejoin="miter"/>
               </svg>
-              <h1 class="waleron-monument-title">WALERON</h1>
+              <h1 class="waleron-monument-title">WALER<em class="w-red-o">O</em>N</h1>
             </div>
             <div class="waleron-crimson-rule"></div>
           </header>
@@ -299,12 +315,27 @@ export class UIManager {
 
           <footer class="waleron-menu-foot">
             <span>[↑↓] TANLASH</span>
-            <span>[ENTER] BOSHLASH</span>
+            <span><b class="foot-red">[ENTER]</b> BOSHLASH</span>
             <span>[F11] TO‘LIQ EKRAN</span>
           </footer>
         </div>
+
+        <div class="waleron-version-tag">v2.0.0</div>
       </div>
     `;
+
+    // Banner jonli parallax effekti (sichqoncha harakatiga silliq moslashuv)
+    const bannerEl = this.root.querySelector('#waleron-menu-banner');
+    if (bannerEl) {
+      const onMove = (ev) => {
+        const nx = (ev.clientX / Math.max(1, window.innerWidth)) - 0.5;
+        const ny = (ev.clientY / Math.max(1, window.innerHeight)) - 0.5;
+        bannerEl.style.setProperty('--bmx', `${(-nx * 14).toFixed(1)}px`);
+        bannerEl.style.setProperty('--bmy', `${(-ny * 9).toFixed(1)}px`);
+      };
+      window.addEventListener('pointermove', onMove, { passive: true });
+      this._dragCleanup = () => window.removeEventListener('pointermove', onMove);
+    }
 
     this._bindMenuKeyboard(navItems.length, 'MAIN');
   }
@@ -1410,18 +1441,13 @@ export class UIManager {
         </div>
 
         <div id="mem-poster" class="memorial-stage-poster hidden" style="text-align:center;">
-          <svg width="78" height="78" viewBox="0 0 64 64" fill="none" aria-hidden="true" style="margin:0 auto 12px;filter:drop-shadow(0 0 22px rgba(220,38,38,0.45));">
-            <polygon points="32,3 59,15 54,45 32,61 10,45 5,15" stroke="#dc2626" stroke-width="2.6" fill="rgba(10,12,18,0.88)"/>
-            <polygon points="32,11 50,19 46,41 32,52 18,41 14,19" stroke="rgba(255,255,255,0.24)" stroke-width="1.2" fill="none"/>
-            <path d="M19 23 L25 41 L32 29 L39 41 L45 23" stroke="#f8fafc" stroke-width="3.8" stroke-linecap="square" stroke-linejoin="miter"/>
-            <rect x="27" y="45" width="10" height="3" fill="#dc2626"/>
-          </svg>
+          <img src="/images/oper707_squad.jpg" alt="OPER 707" style="width:min(760px,90vw);max-height:42vh;object-fit:cover;border:1px solid rgba(220,38,38,0.55);border-radius:4px;box-shadow:0 20px 65px rgba(0,0,0,0.92), 0 0 38px rgba(220,38,38,0.22);margin-bottom:16px;" />
           <h1 class="memorial-headline" style="letter-spacing:0.32em;margin-left:0.32em;">WALERON</h1>
-          <div style="width:220px;height:2px;background:linear-gradient(90deg,transparent,#dc2626,transparent);margin:10px auto 18px;"></div>
+          <div style="width:220px;height:2px;background:linear-gradient(90deg,transparent,#dc2626,transparent);margin:8px auto 14px;"></div>
           <div class="memorial-motto-2" style="font-size:clamp(22px,3vw,32px);letter-spacing:0.12em;color:#f8fafc;">Qahramonlar unutilmaydi.</div>
-          <div class="memorial-motto-1" style="margin-top:10px;opacity:0.78;">OPER 707 · TARPEDA · SIROJ PO‘LATOV · KAPITAN ALI · MAYOR AKROM</div>
-          <div class="memorial-completed-tag" style="margin-top:14px;">KAMPANIYA YAKUNLANDI · ${formatTime(timeSec)} · ${kills} ZARARSIZLANTIRILDI</div>
-          <div class="memorial-actions" style="margin-top:22px;">
+          <div class="memorial-motto-1" style="margin-top:8px;opacity:0.82;">OPER 707 · TARPEDA · KAPITAN ALI · SIROJ PO‘LATOV · MAYOR AKROM</div>
+          <div class="memorial-completed-tag" style="margin-top:12px;">KAMPANIYA YAKUNLANDI · ${formatTime(timeSec)} · ${kills} ZARARSIZLANTIRILDI</div>
+          <div class="memorial-actions" style="margin-top:18px;">
             <button class="tac-btn primary" data-action="menu">ASOSIY MENYU</button>
           </div>
         </div>

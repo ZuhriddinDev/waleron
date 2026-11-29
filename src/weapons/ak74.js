@@ -776,9 +776,28 @@ export class FirstPersonWeapons {
     this.vmScene.add(this.holder);
 
     const fab = pbr.fabricTextures(3, 3);
-    const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x29382a, bumpMap: fab.bumpMap, bumpScale: 0.014, roughness: 0.85 });
-    const gloveMat = new THREE.MeshStandardMaterial({ color: 0x181b21, bumpMap: fab.bumpMap, bumpScale: 0.009, roughness: 0.50, metalness: 0.14 });
-    const guardMat = new THREE.MeshStandardMaterial({ color: 0x242932, roughness: 0.35, metalness: 0.72 });
+    // Tarpedaning rasmga mos Multicam yashil-xaki yengi va to'q zaytun taktik qo'lqopi!
+    const camoCanvas = document.createElement('canvas');
+    camoCanvas.width = 64;
+    camoCanvas.height = 64;
+    const cctx = camoCanvas.getContext('2d');
+    if (cctx) {
+      cctx.fillStyle = '#4a5c39';
+      cctx.fillRect(0, 0, 64, 64);
+      const cols = ['#8c7a54', '#2e3c24', '#634d35', '#a89872'];
+      for (let i = 0; i < 65; i++) {
+        cctx.fillStyle = cols[i % cols.length];
+        cctx.fillRect((i * 19) % 60, (i * 31) % 60, 10, 6);
+      }
+    }
+    const sleeveCamoTex = new THREE.CanvasTexture(camoCanvas);
+    sleeveCamoTex.wrapS = sleeveCamoTex.wrapT = THREE.RepeatWrapping;
+    sleeveCamoTex.repeat.set(2, 2);
+    sleeveCamoTex.colorSpace = THREE.SRGBColorSpace;
+
+    const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: sleeveCamoTex, bumpMap: fab.bumpMap, bumpScale: 0.014, roughness: 0.84 });
+    const gloveMat = new THREE.MeshStandardMaterial({ color: 0x2d332b, bumpMap: fab.bumpMap, bumpScale: 0.009, roughness: 0.54, metalness: 0.14 });
+    const guardMat = new THREE.MeshStandardMaterial({ color: 0x1e231e, roughness: 0.35, metalness: 0.72 });
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xcf9b74, roughness: 0.68 });
     const watchFaceMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
 

@@ -17,24 +17,29 @@ import { createWorldWeaponMesh } from '../weapons/ak74.js';
 
 const ROLE_PRESETS = {
   tarpeda: {
-    uniform: 0x263228, pants: 0x1e2720, vest: 0x171d18, helmet: 0x222c24,
-    headgear: 'fast_comtac', masked: true, skullMask: false, visor: true, pack: true,
-    bulk: 1.03, heightScale: 1.02, strideStyle: 1.0, patch: 0xdc2626,
+    uniform: 0x4b5d3a, pants: 0x455636, vest: 0x435137, helmet: 0x34422d, boots: 0x635840, gloves: 0x31372e,
+    camo: 'multicam', headgear: 'fast_comtac', masked: false, halfBalaclava: 0x4b5c3e, browGoggles: true,
+    skullMask: false, visor: false, pack: true, chestFlag: true, fourPouches: true, redStimPouch: true,
+    bulk: 1.04, heightScale: 1.02, strideStyle: 1.0,
   },
   siroj: {
-    uniform: 0x394f31, pants: 0x2d3e28, vest: 0x243020, helmet: 0x31452b,
-    headgear: 'helmet_angled', masked: false, skullMask: false, visor: false, pack: true,
-    ammoBelt: true, warmFace: true, bulk: 1.11, heightScale: 1.04, strideStyle: 0.96, patch: 0xf59e0b,
+    uniform: 0xbfa178, pants: 0xb69870, vest: 0xa6885e, helmet: 0xba9c74, boots: 0xa88b62, gloves: 0x25282e,
+    camo: 'desert_camo', headgear: 'fast_comtac', masked: false, skullMask: false, visor: true, pack: true,
+    shemagh: true, shemaghColor: 0xb5966d, ammoBelt: true, groinPlate: true, fourPouches: true, hipPouch: true,
+    warmFace: true, bulk: 1.08, heightScale: 1.03, strideStyle: 0.98,
   },
   ali: {
-    uniform: 0x111419, pants: 0x0c0e13, vest: 0x090b0f, helmet: 0x12161c,
-    headgear: 'fast_comtac', masked: true, skullMask: true, visor: false, pack: true,
-    bulk: 1.05, heightScale: 1.03, strideStyle: 1.05, patch: 0xef4444,
+    uniform: 0x1b2230, pants: 0x171d29, vest: 0x12151d, helmet: 0x11141b, boots: 0x11141a, gloves: 0x14171f,
+    camo: 'navy_digital', headgear: 'fast_comtac', masked: true, skullMask: false, stealthMask: true,
+    amberGoggles: true, visor: false, pack: true, shoulderPads: true, groinPlate: true, fourPouches: true,
+    chestAliPatch: true, right707Patch: true, leftFlagPatch: true,
+    bulk: 1.06, heightScale: 1.03, strideStyle: 1.05,
   },
   mayor: {
-    uniform: 0x1f3424, pants: 0x18281c, vest: 0x152319, helmet: 0x192e20,
-    headgear: 'cap', masked: false, skullMask: false, visor: false, pack: false,
-    epaulettes: true, mustache: true, bulk: 1.06, heightScale: 1.03, strideStyle: 0.88, patch: 0xeab308,
+    uniform: 0x394d2f, pants: 0x33452a, vest: 0x283524, helmet: 0x3b4f32, boots: 0x14171c,
+    camo: 'woodland', headgear: 'cap', camoCap: true, masked: false, skullMask: false, visor: false, pack: false,
+    greyBeard: true, mustache: true, chestFlag: true, fourPouches: true, bareHands: true, noKneePads: true,
+    bulk: 1.06, heightScale: 1.03, strideStyle: 0.90,
   },
   general: {
     uniform: 0x1b3022, pants: 0x142419, vest: 0x16291c, helmet: 0x183020,
@@ -131,9 +136,10 @@ const ROLE_PRESETS = {
   },
 };
 
-// Qayta ishlatiluvchi Askar Object Pool + Umumiy Material Kesh (Qotish va VRAM oqishini 100% yo'qotadi!)
+// Qayta ishlatiluvchi Askar Object Pool + Umumiy Material va Kamuflyaj Kesh
 const SOLDIER_POOL = new Map(); // poolKey -> Array<THREE.Group>
 const RIG_MAT_CACHE = new Map();
+const RIG_TEX_CACHE = new Map();
 let rigGeoSeq = 0;
 
 function getSharedRigMat(key, factory) {
@@ -142,6 +148,104 @@ function getSharedRigMat(key, factory) {
   RIG_MAT_CACHE.set(key, m);
   pbr.matCache?.set(`rigmat_${key}`, m);
   return m;
+}
+
+function getCamoTexture(kind) {
+  if (RIG_TEX_CACHE.has(`camo_${kind}`)) return RIG_TEX_CACHE.get(`camo_${kind}`);
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d');
+
+  const palettes = {
+    multicam: ['#4a5c39', '#8c7a54', '#2e3c24', '#634d35', '#a89872'],
+    navy_digital: ['#161c28', '#2a354d', '#0d1017', '#3c4b68', '#1f2838'],
+    desert_camo: ['#c2a37a', '#9c7d56', '#d8c2a0', '#6e543a', '#ae8f67'],
+    woodland: ['#384c2e', '#4f3a27', '#1c2618', '#5e7046', '#2b3a23'],
+  };
+  const pal = palettes[kind] || palettes.multicam;
+  g.fillStyle = pal[0];
+  g.fillRect(0, 0, 128, 128);
+
+  // Deterministik kamuflyaj naqshi (har safar bir xil aniq ko'rinish)
+  let seed = kind.length * 97 + 31;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed & 0xffff) / 65536;
+  };
+
+  if (kind === 'navy_digital') {
+    for (let i = 0; i < 220; i++) {
+      g.fillStyle = pal[1 + (i % (pal.length - 1))];
+      const px = Math.floor(rand() * 32) * 4;
+      const py = Math.floor(rand() * 32) * 4;
+      const pw = (1 + Math.floor(rand() * 4)) * 4;
+      const ph = (1 + Math.floor(rand() * 3)) * 4;
+      g.fillRect(px, py, pw, ph);
+    }
+  } else {
+    for (let i = 0; i < 150; i++) {
+      g.fillStyle = pal[1 + (i % (pal.length - 1))];
+      const cx = rand() * 128;
+      const cy = rand() * 128;
+      const rw = 6 + rand() * 18;
+      const rh = 4 + rand() * 11;
+      g.save();
+      g.translate(cx, cy);
+      g.rotate((rand() - 0.5) * 1.4);
+      g.fillRect(-rw * 0.5, -rh * 0.5, rw, rh);
+      g.restore();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  RIG_TEX_CACHE.set(`camo_${kind}`, tex);
+  pbr.texCache?.set(`rig_camo_${kind}`, tex);
+  return tex;
+}
+
+function getPatchTexture(kind) {
+  if (RIG_TEX_CACHE.has(`patch_${kind}`)) return RIG_TEX_CACHE.get(`patch_${kind}`);
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const g = c.getContext('2d');
+
+  if (kind === 'uzb_flag') {
+    g.fillStyle = '#0099b5';
+    g.fillRect(0, 0, 128, 20);
+    g.fillStyle = '#ce1126';
+    g.fillRect(0, 20, 128, 3);
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 23, 128, 18);
+    g.fillStyle = '#ce1126';
+    g.fillRect(0, 41, 128, 3);
+    g.fillStyle = '#1eb53a';
+    g.fillRect(0, 44, 128, 20);
+    g.fillStyle = '#ffffff';
+    g.fillRect(14, 5, 6, 10);
+    g.fillRect(26, 7, 14, 6);
+  } else {
+    g.fillStyle = '#0c0f14';
+    g.fillRect(0, 0, 128, 64);
+    g.strokeStyle = 'rgba(255,255,255,0.28)';
+    g.lineWidth = 4;
+    g.strokeRect(3, 3, 122, 58);
+    g.fillStyle = '#f8fafc';
+    g.font = 'bold 38px sans-serif';
+    if (g.textAlign !== undefined) g.textAlign = 'center';
+    if (g.textBaseline !== undefined) g.textBaseline = 'middle';
+    g.fillText(kind === 'ali' ? 'ALI' : '707', 64, 34);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  RIG_TEX_CACHE.set(`patch_${kind}`, tex);
+  pbr.texCache?.set(`rig_patch_${kind}`, tex);
+  return tex;
 }
 
 export function recycleSoldier(root) {
@@ -209,21 +313,46 @@ export function buildAnatomicalSoldier({
       : (variant === 1 ? 0x060400 : variant === 2 ? -0x040302 : 0);
 
     const uniHex = cfg.uniform + varTint;
-    const uniMat = getSharedRigMat(`uni_${uniHex}`, () => new THREE.MeshStandardMaterial({
-      color: uniHex, bumpMap: fab.bumpMap, bumpScale: 0.012, roughness: 0.80, metalness: 0.05,
+    const camoTex = cfg.camo ? getCamoTexture(cfg.camo) : null;
+    const uniMat = getSharedRigMat(`uni_${uniHex}_${cfg.camo || 'plain'}`, () => new THREE.MeshStandardMaterial({
+      color: camoTex ? 0xffffff : uniHex,
+      map: camoTex || null,
+      bumpMap: fab.bumpMap,
+      bumpScale: 0.012,
+      roughness: 0.80,
+      metalness: 0.05,
     }));
-    const pantsMat = getSharedRigMat(`pants_${cfg.pants}`, () => new THREE.MeshStandardMaterial({
-      color: cfg.pants, bumpMap: fab.bumpMap, bumpScale: 0.012, roughness: 0.84, metalness: 0.03,
+    const pantsMat = getSharedRigMat(`pants_${cfg.pants}_${cfg.camo || 'plain'}`, () => new THREE.MeshStandardMaterial({
+      color: camoTex ? 0xf3f4f6 : cfg.pants,
+      map: camoTex || null,
+      bumpMap: fab.bumpMap,
+      bumpScale: 0.012,
+      roughness: 0.84,
+      metalness: 0.03,
     }));
     const vestMat = getSharedRigMat(`vest_${cfg.vest}_${cfg.heavyArmor ? 1 : 0}`, () => new THREE.MeshStandardMaterial({
       color: cfg.vest, bumpMap: fab.bumpMap, bumpScale: 0.015, roughness: 0.64, metalness: cfg.heavyArmor ? 0.38 : 0.16,
     }));
-    const helmMat = getSharedRigMat(`helm_${cfg.helmet}`, () => new THREE.MeshStandardMaterial({
-      color: cfg.helmet, bumpMap: mTex.bumpMap, bumpScale: 0.006, roughness: 0.44, metalness: 0.30,
+    const helmMat = getSharedRigMat(`helm_${cfg.helmet}_${cfg.camoCap ? cfg.camo : 'solid'}`, () => new THREE.MeshStandardMaterial({
+      color: cfg.camoCap && camoTex ? 0xffffff : cfg.helmet,
+      map: cfg.camoCap ? camoTex : null,
+      bumpMap: mTex.bumpMap,
+      bumpScale: 0.006,
+      roughness: cfg.camoCap ? 0.78 : 0.44,
+      metalness: cfg.camoCap ? 0.05 : 0.30,
     }));
     const skinMat = getSharedRigMat('skin_std', () => new THREE.MeshStandardMaterial({ color: 0xd29e77, roughness: 0.64, metalness: 0.02 }));
     const darkGearMat = getSharedRigMat('dark_gear', () => new THREE.MeshStandardMaterial({ color: 0x14171c, roughness: 0.58, metalness: 0.28 }));
+    const bootMat = cfg.boots
+      ? getSharedRigMat(`boot_${cfg.boots}`, () => new THREE.MeshStandardMaterial({ color: cfg.boots, bumpMap: fab.bumpMap, bumpScale: 0.01, roughness: 0.76, metalness: 0.08 }))
+      : darkGearMat;
+    const gloveMat = cfg.bareHands
+      ? skinMat
+      : (cfg.gloves
+        ? getSharedRigMat(`glove_${cfg.gloves}`, () => new THREE.MeshStandardMaterial({ color: cfg.gloves, roughness: 0.62, metalness: 0.12 }))
+        : darkGearMat);
     const visorMat = getSharedRigMat('visor_std', () => new THREE.MeshStandardMaterial({ color: 0x0d1520, roughness: 0.10, metalness: 0.92 }));
+    const amberLensMat = getSharedRigMat('visor_amber_gold', () => new THREE.MeshStandardMaterial({ color: 0xd97706, emissive: 0x451a03, roughness: 0.14, metalness: 0.88 }));
     const boneMat = getSharedRigMat('bone_std', () => new THREE.MeshStandardMaterial({ color: 0xe5e2d9, roughness: 0.52, metalness: 0.08 }));
 
     const root = new THREE.Group();
@@ -273,7 +402,7 @@ export function buildAnatomicalSoldier({
 
       const kneePivot = new THREE.Group();
       kneePivot.position.set(0, -0.39, 0);
-      if (role !== 'prosecutor') {
+      if (role !== 'prosecutor' && role !== 'civilian' && !cfg.noKneePads) {
         const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.066, 10, 8), darkGearMat);
         kneePad.scale.set(1.05, 0.85, 0.70);
         kneePad.position.set(0, 0, -0.048);
@@ -284,9 +413,9 @@ export function buildAnatomicalSoldier({
       shin.position.y = -0.19;
       shin.castShadow = true;
 
-      const bootAnkle = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.068, 0.11, 10), darkGearMat);
+      const bootAnkle = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.068, 0.11, 10), bootMat);
       bootAnkle.position.set(0, -0.36, 0);
-      const bootFoot = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.11, 5, 10), darkGearMat);
+      const bootFoot = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.11, 5, 10), bootMat);
       bootFoot.rotation.x = Math.PI / 2;
       bootFoot.scale.set(1.08, 1.0, 0.72);
       bootFoot.position.set(0, -0.405, -0.042);
@@ -341,11 +470,39 @@ export function buildAnatomicalSoldier({
       frontPlate.castShadow = true;
       torso.add(frontPlate);
 
-      for (const px of [-0.105, 0, 0.105]) {
-        const pouch = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.072, 4, 8), vestMat);
-        pouch.scale.set(1.1, 1, 0.75);
-        pouch.position.set(px * bulk, 0.21, -0.155 * bulk);
+      const pouchOffsets = cfg.fourPouches ? [-0.125, -0.042, 0.042, 0.125] : [-0.105, 0, 0.105];
+      for (const px of pouchOffsets) {
+        const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.115, 0.052), vestMat);
+        pouch.position.set(px * bulk, 0.205, -0.162 * bulk);
         torso.add(pouch);
+      }
+
+      if (cfg.redStimPouch) {
+        const redCap = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.055, 8), new THREE.MeshBasicMaterial({ color: 0xdc2626 }));
+        redCap.position.set(-0.125 * bulk, 0.26, -0.192 * bulk);
+        torso.add(redCap);
+      }
+
+      if (cfg.hipPouch) {
+        const dump = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.13, 0.095), vestMat);
+        dump.position.set(-0.195 * bulk, 0.05, 0.02);
+        torso.add(dump);
+      }
+
+      if (cfg.chestAliPatch) {
+        const aliMat = getSharedRigMat('patch_mat_ali', () => new THREE.MeshBasicMaterial({ map: getPatchTexture('ali') }));
+        const badge = new THREE.Mesh(new THREE.PlaneGeometry(0.115, 0.056), aliMat);
+        badge.position.set(0, 0.385, -0.176 * bulk);
+        badge.rotation.y = Math.PI;
+        torso.add(badge);
+      }
+
+      if (cfg.chestFlag) {
+        const flagMat = getSharedRigMat('patch_mat_uzb', () => new THREE.MeshBasicMaterial({ map: getPatchTexture('uzb_flag') }));
+        const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.092, 0.048), flagMat);
+        flag.position.set(0, 0.395, -0.176 * bulk);
+        flag.rotation.y = Math.PI;
+        torso.add(flag);
       }
 
       const radioUnit = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.055, 4, 8), darkGearMat);
@@ -405,10 +562,11 @@ export function buildAnatomicalSoldier({
       }
 
       if (cfg.shemagh) {
-        const scarfMat = new THREE.MeshStandardMaterial({ color: 0x5c4f3d, bumpMap: fab.bumpMap, roughness: 0.92 });
-        const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.115 * bulk, 0.036, 7, 14), scarfMat);
+        const sHex = cfg.shemaghColor || 0x5c4f3d;
+        const scarfMat = getSharedRigMat(`scarf_${sHex}`, () => new THREE.MeshStandardMaterial({ color: sHex, bumpMap: fab.bumpMap, roughness: 0.90 }));
+        const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.122 * bulk, 0.044, 8, 16), scarfMat);
         scarf.rotation.x = Math.PI / 2 + 0.14;
-        scarf.position.set(0, 0.535, -0.01);
+        scarf.position.set(0, 0.535, -0.012);
         torso.add(scarf);
       }
 
@@ -422,6 +580,22 @@ export function buildAnatomicalSoldier({
         }
       }
 
+      if (cfg.right707Patch) {
+        const p707Mat = getSharedRigMat('patch_mat_707', () => new THREE.MeshBasicMaterial({ map: getPatchTexture('707') }));
+        const p707 = new THREE.Mesh(new THREE.PlaneGeometry(0.078, 0.042), p707Mat);
+        p707.position.set(0.312 * bulk, 0.45, -0.01);
+        p707.rotation.y = Math.PI / 2;
+        torso.add(p707);
+      }
+
+      if (cfg.leftFlagPatch) {
+        const flagMat = getSharedRigMat('patch_mat_uzb', () => new THREE.MeshBasicMaterial({ map: getPatchTexture('uzb_flag') }));
+        const lFlag = new THREE.Mesh(new THREE.PlaneGeometry(0.072, 0.038), flagMat);
+        lFlag.position.set(-0.312 * bulk, 0.45, -0.01);
+        lFlag.rotation.y = -Math.PI / 2;
+        torso.add(lFlag);
+      }
+
       if (cfg.enemyBand) {
         const bandMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55, metalness: 0.12 });
         const band = new THREE.Mesh(new THREE.CylinderGeometry(0.056 * bulk, 0.056 * bulk, 0.055, 10), bandMat);
@@ -430,12 +604,19 @@ export function buildAnatomicalSoldier({
       }
 
       if (cfg.ammoBelt) {
-        const brassMat = new THREE.MeshStandardMaterial({ color: 0xdca83a, metalness: 0.88, roughness: 0.26 });
-        const bandolier = new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.019, 6, 18), brassMat);
-        bandolier.scale.set(0.95, 1.25, 0.82);
+        const brassMat = getSharedRigMat('brass_belt_mat', () => new THREE.MeshStandardMaterial({ color: 0xdca83a, metalness: 0.88, roughness: 0.24 }));
+        const bandolier = new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.016, 6, 20), darkGearMat);
+        bandolier.scale.set(0.95, 1.25, 0.84);
         bandolier.rotation.set(0.25, 0.35, 0.62);
-        bandolier.position.set(0, 0.34, -0.02);
+        bandolier.position.set(0, 0.35, -0.02);
         torso.add(bandolier);
+        // Alohida mis patron donalari (Siroj Po'latov ko'kragidagi diagonal patron tasmasi!)
+        for (let b = -4; b <= 4; b++) {
+          const round = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.009, 0.052, 6), brassMat);
+          round.position.set(b * 0.024, 0.39 - b * 0.022, -0.174 * bulk);
+          round.rotation.z = 0.65;
+          torso.add(round);
+        }
       }
 
       if (cfg.patch) {
@@ -446,82 +627,120 @@ export function buildAnatomicalSoldier({
       }
     }
 
-    // 4. BOSH, ANATOMIK YUZ, KAPITAN ALI SKULL MASKASI VA BOSH KIYIMLARI
+    // 4. BOSH, ANATOMIK YUZ, TAKTIK NIQOBLAR, KO'ZOYNAKLAR VA BOSH KIYIMLARI
     const head = new THREE.Group();
     head.position.y = 0.64;
     torso.add(head);
 
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.068, 0.11, 10), cfg.masked ? darkGearMat : skinMat);
+    const balaclavaMat = cfg.halfBalaclava
+      ? getSharedRigMat(`bala_${cfg.halfBalaclava}`, () => new THREE.MeshStandardMaterial({ color: cfg.halfBalaclava, bumpMap: fab.bumpMap, roughness: 0.86 }))
+      : darkGearMat;
+
+    const neck = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.058, 0.068, 0.11, 10),
+      cfg.halfBalaclava ? balaclavaMat : (cfg.masked ? darkGearMat : skinMat)
+    );
     neck.position.y = -0.08;
     const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.108, 16, 14), cfg.masked ? darkGearMat : skinMat);
     cranium.scale.set(0.94, 1.08, 1.02);
     cranium.position.y = 0.02;
     cranium.castShadow = true;
 
-    const jaw = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.04, 5, 10), cfg.masked ? darkGearMat : skinMat);
+    const jaw = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.064, 0.04, 5, 10),
+      cfg.halfBalaclava ? balaclavaMat : (cfg.masked ? darkGearMat : skinMat)
+    );
     jaw.scale.set(0.95, 0.9, 1.04);
     jaw.position.set(0, -0.042, -0.014);
     head.add(neck, cranium, jaw);
 
-    if (cfg.skullMask) {
-      // FAQAT KAPITAN ALI UCHUN: anatomik oq-suyak rangli Skull Maska!
+    // TARPEDA UCHUN: Yashil yarim-balaklava niqob (burun uchi va og'iz-iyak yopiq, ko'z va qoshlar ochiq!)
+    if (cfg.halfBalaclava) {
+      const lowerMask = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.105, 0.092, 0.095, 14, 1, false, Math.PI * 0.58, Math.PI * 0.84),
+        balaclavaMat
+      );
+      lowerMask.position.set(0, -0.022, -0.008);
+      head.add(lowerMask);
+    }
+
+    // KAPITAN ALI UCHUN: Mat qora burchakli ballistik yarim-maska (Stealth Mandible Mask)
+    if (cfg.stealthMask) {
+      const maskGuard = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.111, 0.094, 0.102, 8, 1, false, Math.PI * 0.62, Math.PI * 0.76),
+        darkGearMat
+      );
+      maskGuard.position.set(0, -0.022, -0.010);
+      const noseBridge = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.055, 0.028), darkGearMat);
+      noseBridge.position.set(0, -0.008, -0.106);
+      noseBridge.rotation.x = -0.18;
+      head.add(maskGuard, noseBridge);
+    } else if (cfg.skullMask) {
       const facePlate = new THREE.Mesh(
         new THREE.SphereGeometry(0.109, 14, 12, Math.PI * 0.68, Math.PI * 0.64, Math.PI * 0.28, Math.PI * 0.56),
         boneMat
       );
       facePlate.position.set(0, 0.008, -0.008);
-      const cheekL = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 8), boneMat);
-      cheekL.position.set(-0.048, -0.012, -0.082);
-      const cheekR = cheekL.clone();
-      cheekR.position.x = 0.048;
-      const jawBone = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.042, 0.058, 8), boneMat);
-      jawBone.position.set(0, -0.048, -0.066);
-
-      const socketMat = new THREE.MeshBasicMaterial({ color: 0x05070a });
-      const sockL = new THREE.Mesh(new THREE.SphereGeometry(0.023, 8, 8), socketMat);
-      sockL.scale.set(1.15, 0.85, 0.55);
-      sockL.position.set(-0.036, 0.024, -0.098);
-      const sockR = sockL.clone();
-      sockR.position.x = 0.036;
-      const nasal = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.032, 4), socketMat);
-      nasal.position.set(0, -0.002, -0.108);
-
-      // Maska tish chiziqlari
-      for (let t = -2; t <= 2; t++) {
-        const toothLine = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.026, 0.01), socketMat);
-        toothLine.position.set(t * 0.014, -0.046, -0.106);
-        head.add(toothLine);
-      }
-      head.add(facePlate, cheekL, cheekR, jawBone, sockL, sockR, nasal);
+      head.add(facePlate);
     } else if (!cfg.masked) {
-      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.038, 6), skinMat);
-      nose.rotation.x = -Math.PI / 2 + 0.25;
-      nose.position.set(0, 0.005, -0.108);
+      if (!cfg.halfBalaclava) {
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.038, 6), skinMat);
+        nose.rotation.x = -Math.PI / 2 + 0.25;
+        nose.position.set(0, 0.005, -0.108);
+        const earL = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), skinMat);
+        earL.scale.set(0.45, 1.0, 0.7);
+        earL.position.set(-0.102, 0.008, 0);
+        const earR = earL.clone(); earR.position.x = 0.102;
+        head.add(nose, earL, earR);
+      }
+
       const eyeMat = new THREE.MeshBasicMaterial({ color: 0x18181b });
       const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), eyeMat);
       eyeL.position.set(-0.034, 0.025, -0.098);
       const eyeR = eyeL.clone(); eyeR.position.x = 0.034;
 
-      const hairMat = new THREE.MeshStandardMaterial({ color: cfg.mustache ? 0x2f2d2c : 0x1c1917, roughness: 0.9 });
+      const hairColor = cfg.greyBeard ? 0x9ca3af : (cfg.mustache ? 0x2f2d2c : 0x1c1917);
+      const hairMat = getSharedRigMat(`hair_${hairColor}`, () => new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.9 }));
       const browL = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.006, 0.01), hairMat);
       browL.position.set(-0.034, 0.040, -0.099);
       const browR = browL.clone(); browR.position.x = 0.034;
+      head.add(eyeL, eyeR, browL, browR);
 
-      const earL = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), skinMat);
-      earL.scale.set(0.45, 1.0, 0.7);
-      earL.position.set(-0.102, 0.008, 0);
-      const earR = earL.clone(); earR.position.x = 0.102;
-      head.add(nose, eyeL, eyeR, browL, browR, earL, earR);
-
-      if (cfg.mustache) {
-        const stache = new THREE.Mesh(new THREE.CapsuleGeometry(0.010, 0.038, 4, 8), hairMat);
+      if (cfg.mustache && !cfg.halfBalaclava) {
+        const stache = new THREE.Mesh(new THREE.CapsuleGeometry(0.010, 0.040, 4, 8), hairMat);
         stache.rotation.z = Math.PI / 2;
         stache.position.set(0, -0.022, -0.102);
         head.add(stache);
       }
+
+      // MAYOR AKROM UCHUN: Oq-kulrang soqol va chakka sochlari (rasmga 100% mos!)
+      if (cfg.greyBeard) {
+        const beard = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.098, 0.078, 0.068, 12, 1, false, Math.PI * 0.58, Math.PI * 0.84),
+          hairMat
+        );
+        beard.position.set(0, -0.042, -0.008);
+        const chinBeard = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 8), hairMat);
+        chinBeard.scale.set(1.12, 0.72, 0.95);
+        chinBeard.position.set(0, -0.060, -0.048);
+        head.add(beard, chinBeard);
+      }
     }
 
-    if (cfg.visor) {
+    // KAPITAN ALI UCHUN: Oltin-qahrabo yaltiroq ballistik ko'zoynak (Amber Ski Goggles)
+    if (cfg.amberGoggles) {
+      const frame = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.114, 0.114, 0.052, 14, 1, false, Math.PI * 0.66, Math.PI * 0.68),
+        darkGearMat
+      );
+      frame.position.set(0, 0.030, -0.008);
+      const lens = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.116, 0.116, 0.038, 14, 1, false, Math.PI * 0.69, Math.PI * 0.62),
+        amberLensMat
+      );
+      lens.position.set(0, 0.030, -0.008);
+      head.add(frame, lens);
+    } else if (cfg.visor) {
       const eyewear = new THREE.Mesh(
         new THREE.CylinderGeometry(0.109, 0.109, 0.044, 14, 1, false, Math.PI * 0.68, Math.PI * 0.64),
         visorMat
@@ -532,14 +751,14 @@ export function buildAnatomicalSoldier({
 
     // Bosh kiyimi variantlari
     if (cfg.headgear === 'cap') {
-      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.108, 0.075, 16), helmMat);
-      crown.position.set(0, 0.115, 0.008);
-      crown.rotation.x = -0.08;
-      const bill = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.112, 0.014, 14, 1, false, Math.PI * 0.7, Math.PI * 0.6), darkGearMat);
-      bill.position.set(0, 0.078, -0.035);
-      bill.rotation.x = 0.22;
-      const badge = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), new THREE.MeshBasicMaterial({ color: 0xeab308 }));
-      badge.position.set(0, 0.115, -0.115);
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.110, 0.076, 16), helmMat);
+      crown.position.set(0, 0.108, 0.004);
+      crown.rotation.x = -0.05;
+      const bill = new THREE.Mesh(new THREE.CylinderGeometry(0.114, 0.114, 0.014, 14, 1, false, Math.PI * 0.68, Math.PI * 0.64), cfg.camoCap ? helmMat : darkGearMat);
+      bill.position.set(0, 0.076, -0.038);
+      bill.rotation.x = 0.24;
+      const badge = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 8), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+      badge.position.set(0, 0.108, -0.112);
       head.add(crown, bill, badge);
     } else if (cfg.headgear === 'beret_cmd') {
       const beret = new THREE.Mesh(new THREE.SphereGeometry(0.120, 14, 10), helmMat);
@@ -588,9 +807,24 @@ export function buildAnatomicalSoldier({
       dome.scale.set(1.02, 0.96, 1.12);
       dome.position.y = 0.044;
       if (cfg.headgear === 'helmet_angled') dome.rotation.x = -0.08;
-      const nvgMount = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.032, 0.020), darkGearMat);
-      nvgMount.position.set(0, 0.095, -0.125);
+      const nvgMount = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.034, 0.022), darkGearMat);
+      nvgMount.position.set(0, 0.115, -0.118);
       head.add(dome, nvgMount);
+
+      // TARPEDA UCHUN: Shlem peshonasiga ko'tarib qo'yilgan taktik ko'zoynak (Brow Goggles)
+      if (cfg.browGoggles) {
+        const gFrame = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.129, 0.129, 0.038, 14, 1, false, Math.PI * 0.68, Math.PI * 0.64),
+          darkGearMat
+        );
+        gFrame.position.set(0, 0.082, -0.012);
+        const gLens = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.131, 0.131, 0.026, 14, 1, false, Math.PI * 0.70, Math.PI * 0.60),
+          visorMat
+        );
+        gLens.position.set(0, 0.082, -0.012);
+        head.add(gFrame, gLens);
+      }
 
       if (cfg.headgear === 'fast_comtac') {
         for (const ex of [-0.112, 0.112]) {
@@ -601,7 +835,7 @@ export function buildAnatomicalSoldier({
       }
     }
 
-    // 5. QO'LLAR (Yelka -> Tirsak -> Bilak -> Qo'lqop)
+    // 5. QO'LLAR (Yelka -> Tirsak -> Bilak -> Qo'lqop yoki Ochiq Qo'l + Soat)
     const buildArm = (side) => {
       const shoulder = new THREE.Group();
       shoulder.position.set(side * 0.235 * bulk, 0.46, 0);
@@ -622,11 +856,16 @@ export function buildAnatomicalSoldier({
       forearm.position.y = -0.12;
       forearm.castShadow = true;
 
-      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.046, 8, 8), darkGearMat);
+      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.046, 8, 8), gloveMat);
       glove.scale.set(0.85, 1.15, 0.95);
       glove.position.y = -0.24;
 
       elbow.add(forearm, glove);
+      if (cfg.bareHands && side === -1) {
+        const watch = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.018, 10), darkGearMat);
+        watch.position.y = -0.195;
+        elbow.add(watch);
+      }
       shoulder.add(deltoid, upper, elbow);
       torso.add(shoulder);
       shoulder.userData.elbow = elbow;
