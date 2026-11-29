@@ -1329,10 +1329,12 @@ export class FirstPersonWeapons {
 
     this.inspectT = 0; // Otish boshlanganda inspect darhol to'xtaydi
     w.mag--;
-    this.cooldown = 60 / w.rpm;
-    this.kickZ = Math.min(0.12, this.kickZ + (w.id === 'svd' || w.id === 'sniper' ? 0.072 : w.id === 'shotgun' ? 0.082 : w.id === 'rpg' ? 0.09 : 0.040));
-    this.kickPitch = Math.min(0.20, this.kickPitch + (w.id === 'svd' || w.id === 'sniper' || w.id === 'shotgun' ? 0.072 : 0.036));
-    this.kickRoll = (Math.random() - 0.5) * 0.048;
+    const shotInterval = 60 / w.rpm;
+    this.cooldown = shotInterval + Math.max(-shotInterval * 0.5, this.cooldown);
+    const visualKick = THREE.MathUtils.clamp(w.recoilUp * 1.25, 0.02, 0.09);
+    this.kickZ = Math.min(0.12, this.kickZ + visualKick);
+    this.kickPitch = Math.min(0.20, this.kickPitch + visualKick * 0.85);
+    this.kickRoll = (Math.random() - 0.5) * Math.min(0.085, w.recoilSide * 5);
 
     if (!w.suppressed) {
       this.flashTimer = 0.048;

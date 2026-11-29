@@ -13,6 +13,7 @@ const CinematicGradeShader = {
     tDiffuse: { value: null },
     uAO: { value: 1.0 },
     uTime: { value: 0.0 },
+    uGradeStrength: { value: 1.0 },
     uDoF: { value: 0.0 },
     uBlurVec: { value: new THREE.Vector2(0, 0) },
   },
@@ -27,6 +28,7 @@ const CinematicGradeShader = {
     uniform sampler2D tDiffuse;
     uniform float uAO;
     uniform float uTime;
+    uniform float uGradeStrength;
     uniform float uDoF;
     uniform vec2 uBlurVec;
     varying vec2 vUv;
@@ -78,7 +80,14 @@ const CinematicGradeShader = {
 
       // Did bilan juda kam Film Grain + Kinematografik Color Grading + Vinyetka
       float grain = (hash12(vUv * 920.0 + fract(uTime) * 47.0) - 0.5) * mix(0.003, 0.009, uDoF);
-      col.rgb = pow(max(vec3(0.0), col.rgb), vec3(1.03)) * 1.03 + grain;
+      vec3 lit = max(vec3(0.0), col.rgb);
+      float luminance = dot(lit, vec3(0.2126, 0.7152, 0.0722));
+      float shadowWeight = 1.0 - smoothstep(0.02, 0.28, luminance);
+      float highlightWeight = smoothstep(0.22, 0.95, luminance);
+      vec3 balance = vec3(1.0)
+        + shadowWeight * vec3(-0.035, 0.015, 0.055)
+        + highlightWeight * vec3(0.045, 0.012, -0.032);
+      col.rgb = mix(lit, lit * balance, uGradeStrength) + grain;
 
       vec2 d = vUv - 0.5;
       float vig = 1.0 - dot(d, d) * mix(0.18, 0.36, uDoF);
@@ -186,6 +195,7 @@ export class Renderer {
     // Post-processing passlari
     this.bloomPass.enabled = !!this.gfx.bloom;
     this.gradePass.uniforms.uAO.value = this.gfx.ambientOcclusion ? 1.0 : 0.0;
+    this.gradePass.uniforms.uGradeStrength.value = this.gfx.effectsQuality === 'HIGH' ? 0.85 : 0.55;
     this.fxaaPass.enabled = this.gfx.antiAliasing === 'FXAA';
     this.smaaPass.enabled = this.gfx.antiAliasing === 'SMAA';
 
@@ -231,7 +241,7 @@ export class Renderer {
       this.composer.setPixelRatio(pr);
       this.composer.setSize(w, h);
       // UnrealBloomPass halves its input size internally. Reduce its budget further on Medium.
-      const bloomScale = this.gfx.effectsQuality === 'MEDIUM' ? 0.65 : 1;
+      const bloomScale = { LOW: 0.5, MEDIUM: 0.65 }[this.gfx.effectsQuality] ?? 1;
       this.bloomPass.setSize(Math.max(2, Math.round(w * pr * bloomScale)), Math.max(2, Math.round(h * pr * bloomScale)));
       if (this.fxaaPass?.material?.uniforms?.resolution) {
         this.fxaaPass.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));

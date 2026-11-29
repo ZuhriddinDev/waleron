@@ -16,6 +16,8 @@ export class Player {
 
     this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.08, 420);
     this.camera.rotation.order = 'YXZ';
+    this.shotRight = new THREE.Vector3();
+    this.shotUp = new THREE.Vector3();
 
     this.pos = new THREE.Vector3(0, 0, 16);
     this.vel = new THREE.Vector3();
@@ -226,8 +228,14 @@ export class Player {
     }
 
     this.sliding = this.slideTimer > 0;
-    this.crouched = crouchHeld || this.sliding;
-    this.sprinting = wantSprint;
+    const blockedOverhead = this.crouched && colliders.some((box) =>
+      !box.noSolid && !box.broken &&
+      this.pos.x + 0.38 > box.minx && this.pos.x - 0.38 < box.maxx &&
+      this.pos.z + 0.38 > box.minz && this.pos.z - 0.38 < box.maxz &&
+      this.pos.y + 1.75 > box.miny && this.pos.y + 1.15 < box.maxy
+    );
+    this.crouched = crouchHeld || this.sliding || blockedOverhead;
+    this.sprinting = wantSprint && !this.crouched;
 
     let mx = -Math.sin(this.yaw) * fwd + Math.cos(this.yaw) * str;
     let mz = -Math.cos(this.yaw) * fwd - Math.sin(this.yaw) * str;
@@ -334,13 +342,17 @@ export class Player {
         const movePenalty = ((hSpeed / 5.0) * 0.015 + (this.onGround ? 0 : 0.032)) * scopedStillMul;
         const totalSpread = (baseSpread + movePenalty) * crouchMul;
 
+        // Resolve the current shot around the pre-recoil aim. Kick affects the next shot.
+        this.shotRight.set(-lookDir.z, 0, lookDir.x).normalize();
+        this.shotUp.crossVectors(this.shotRight, lookDir);
         const pellets = fired.pellets || 1;
         for (let p = 0; p < pellets; p++) {
-          const shotDir = this.getAimDirection();
-          shotDir.x += (Math.random() - 0.5) * 2 * totalSpread;
-          shotDir.y += (Math.random() - 0.5) * 2 * totalSpread;
-          shotDir.z += (Math.random() - 0.5) * 2 * totalSpread;
-          shotDir.normalize();
+          const spreadRadius = Math.sqrt(Math.random()) * totalSpread;
+          const angle = Math.random() * Math.PI * 2;
+          const shotDir = lookDir.clone()
+            .addScaledVector(this.shotRight, Math.cos(angle) * spreadRadius)
+            .addScaledVector(this.shotUp, Math.sin(angle) * spreadRadius)
+            .normalize();
           callbacks.onPlayerShot?.(this.camera.position.clone(), shotDir, fired, p > 0);
         }
       }
