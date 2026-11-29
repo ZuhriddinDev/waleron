@@ -745,14 +745,22 @@ ui.showMainMenu();
 
 const _aimCheckDir = new THREE.Vector3();
 let lastNow = performance.now();
+let nextFrameAt = lastNow;
+let lastFpsCap = 0;
 
 function gameLoop(now) {
   requestAnimationFrame(gameLoop);
 
   const fpsCap = settings.current.graphics.fpsLimit;
   const elapsedMs = now - lastNow;
-  if (fpsCap > 0 && elapsedMs < (1000 / fpsCap) - 0.5) {
-    return;
+  if (fpsCap !== lastFpsCap) {
+    nextFrameAt = now;
+    lastFpsCap = fpsCap;
+  }
+  if (fpsCap > 0) {
+    const frameInterval = 1000 / fpsCap;
+    if (now < nextFrameAt - 0.5) return;
+    nextFrameAt = Math.max(now - frameInterval, nextFrameAt) + frameInterval;
   }
 
   const dt = Math.min(elapsedMs / 1000, 0.05);
