@@ -693,6 +693,20 @@ export class SoundEngine {
     this._tone(out, 680, 1080, 0.09, 0.42, 'triangle', 0.16);
   }
 
+  /** [L] Taktik Avto-Injektor ("Ukol") ovozi: qopqoq ochilishi + pnevmatik "pssht" + tibbiy tiklanish impulsi */
+  stimInject() {
+    if (!this.ctx) return;
+    const out = this._spatialOut(null, 0.72);
+    // 1. Qopqoq chiqillashi
+    this._tone(out, 1450, 2200, 0.045, 0.42, 'triangle', 0.02);
+    // 2. Igna va pnevmatik bosim ("psssht")
+    this._burstNoise(out, 3200, 2.2, 0.24, 0.55, 'bandpass', 0.22);
+    this._tone(out, 320, 140, 0.14, 0.48, 'sine', 0.22);
+    // 3. Adrenalin / sog'liq tiklanish silliq bio-ohangi
+    this._tone(out, 520, 880, 0.28, 0.32, 'sine', 0.34);
+    this._tone(out, 780, 1175, 0.32, 0.26, 'sine', 0.44);
+  }
+
   ammoPickup() {
     this.ammoResupply();
   }

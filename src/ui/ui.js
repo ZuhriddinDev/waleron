@@ -12,6 +12,7 @@ import {
 import { settings, formatKeyCode } from '../settings/settings.js';
 import { sound } from '../audio/sound.js';
 import { getMissionPreviewDataUrl, campaign3D } from './missionPreview.js';
+import { gunsmith, GUNSMITH_WEAPONS, GUNSMITH_CATEGORIES, GUNSMITH_OPTIONS } from '../weapons/gunsmith.js';
 
 function formatTime(sec) {
   const m = Math.floor(sec / 60);
@@ -148,6 +149,7 @@ const KEYBIND_LABELS = [
   ['crouch', "Cho'kkalash (Pana)"],
   ['jump', 'Sakrash'],
   ['reload', "Qurolni o'qlash"],
+  ['stim', 'Taktik ukol (jon to‘ldirish) [L]'],
   ['inspect', "Qurolni ko'zdan kechirish"],
   ['grenade', 'F-1 Granata otish'],
   ['interact', 'Harakat / Qurol va texnika [E]'],
@@ -186,6 +188,9 @@ export class UIManager {
     this.carouselIndex = 0; // 0..11 (12 ta asosiy missiya)
     this.settingsTab = 'graphics';
     this.settingsReturnTo = 'MAIN';
+    this.gunsmithReturnTo = 'MAIN';
+    this.gunsmithWeaponId = gunsmith.state.primarySlot || 'ak74';
+    this.gunsmithCatId = 'optic';
     this.draftSettings = null;
     this.rebindingAction = null;
     this.getSavedCheckpointInfo = null;
@@ -244,7 +249,8 @@ export class UIManager {
     const navItems = [
       { action: 'campaign', code: '01', label: 'KAMPANIYA', sub: 'ASOSIY HIKOYA REJIMI' },
       { action: 'continue-direct', code: '02', label: 'DAVOM ETTIRISH', sub: 'OXIRGI NUQTADAN BOSHLASH' },
-      { action: 'open-settings', code: '03', label: 'SOZLAMALAR', sub: 'GRAFIKA · BOSHQARUV · AUDIO' },
+      { action: 'open-gunsmith', code: '03', label: 'QUROL USTAXONASI', sub: '3D QUROLLAR · OPTIKA · LAZER · GLUSHITEL' },
+      { action: 'open-settings', code: '04', label: 'SOZLAMALAR', sub: 'GRAFIKA · BOSHQARUV · AUDIO' },
     ];
 
     if (this.menuFocusIdx >= navItems.length) this.menuFocusIdx = 0;
@@ -335,6 +341,8 @@ export class UIManager {
         sound.uiClick();
         if (mode === 'PAUSE') {
           this.callbacks.onResume?.();
+        } else if (this.activeView === 'GUNSMITH') {
+          this._closeGunsmith();
         } else if (this.activeView === 'SETTINGS' && this.settingsReturnTo === 'PAUSE') {
           this.showPauseMenu();
         } else {
@@ -894,6 +902,290 @@ export class UIManager {
   }
 
   // =====================================================================
+  // 4B. UNIVERSAL 3D QUROL USTAXONASI (GUNSMITH STUDIO INTERFEYSI)
+  // =====================================================================
+  showGunsmithMenu(returnTo = 'MAIN') {
+    this.clearTimers();
+    this.activeView = 'GUNSMITH';
+    this.gunsmithReturnTo = returnTo;
+    if (!this.gunsmithWeaponId) {
+      this.gunsmithWeaponId = gunsmith.state.primarySlot || 'ak74';
+    }
+    const meta = gunsmith.getWeaponMeta(this.gunsmithWeaponId);
+    if (!meta.allowedCats.includes(this.gunsmithCatId)) {
+      this.gunsmithCatId = meta.allowedCats[0] || 'camo';
+    }
+
+    this.callbacks.onOpenGunsmith?.(this.gunsmithWeaponId, this.gunsmithCatId);
+
+    this.root.innerHTML = `
+      <div class="screen gunsmith-screen anim-enter">
+        <div class="gs-vignette"></div>
+
+        <!-- Yuqori Qurol Tanlash va Ekipirovka Paneli -->
+        <header class="gs-top-bar">
+          <div class="gs-brand-block">
+            <span class="gs-kicker">WALERON // QUROLSOZ STENDI</span>
+            <h2 class="gs-main-title">QUROL USTAXONASI</h2>
+          </div>
+
+          <div id="gs-loadout-summary" class="gs-loadout-summary"></div>
+
+          <button class="tac-btn ghost small" data-action="gs-close">‹ ORQAGA [ESC]</button>
+        </header>
+
+        <div id="gs-weapon-strip" class="gs-weapon-strip" role="tablist" aria-label="Qurollar ro'yxati"></div>
+
+        <!-- Asosiy 3-ustunli Ustaxona Maydoni: Chap modullar | Markaziy 360° 3D sahna | O'ng ballistika -->
+        <div class="gs-workspace">
+          <aside id="gs-left-panel" class="gs-left-panel"></aside>
+
+          <div id="gs-stage" class="gs-center-stage" title="Sichqoncha bilan ushlab 360° aylantiring · G'ildirak bilan yaqinlashtiring">
+            <div class="gs-stage-hint">
+              <span>🖱 TORTIB 360° AYLANTIRING</span>
+              <span>⚙ SCROLL — YAQINLASHTIRISH</span>
+              <span>[SPACE] — JONLI OTIB KO‘RISH</span>
+            </div>
+
+            <div class="gs-stage-toolbar">
+              <button class="gs-tool-btn fire" data-action="gs-fire">🔥 OTIB KO‘RISH [SPACE]</button>
+              <button class="gs-tool-btn" data-action="gs-spin">↻ 360° AVTO</button>
+              <button class="gs-tool-btn" data-action="gs-reset-cam">⌖ RAKURSNI TIKLASH</button>
+            </div>
+          </div>
+
+          <aside id="gs-right-panel" class="gs-right-panel"></aside>
+        </div>
+      </div>
+    `;
+
+    this._refreshGunsmithDOM();
+    this._bindGunsmithStageControls();
+    this._bindMenuKeyboard(0, 'SUBPAGE');
+
+    this._spaceHandler = (e) => {
+      if (this.activeView !== 'GUNSMITH') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        this.callbacks.onGunsmithTestFire?.();
+      }
+    };
+    window.addEventListener('keydown', this._spaceHandler);
+  }
+
+  _closeGunsmith() {
+    const ret = this.gunsmithReturnTo;
+    this.callbacks.onCloseGunsmith?.(ret);
+    if (ret === 'PAUSE') this.showPauseMenu();
+    else this.showMainMenu();
+  }
+
+  _bindGunsmithStageControls() {
+    const stage = this.root.querySelector('#gs-stage');
+    if (!stage) return;
+
+    let dragging = false;
+    let lastX = 0;
+    let lastY = 0;
+
+    const onDown = (e) => {
+      if (e.target.closest('button')) return;
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      stage.classList.add('dragging');
+    };
+    const onMove = (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      this.callbacks.onGunsmithRotate?.(dx, dy);
+    };
+    const onUp = () => {
+      dragging = false;
+      stage.classList.remove('dragging');
+    };
+    const onWheel = (e) => {
+      if (!e.target.closest('#gs-stage')) return;
+      e.preventDefault();
+      this.callbacks.onGunsmithZoom?.(e.deltaY);
+    };
+
+    stage.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('wheel', onWheel, { passive: false });
+
+    this._wheelHandler = onWheel;
+    this._dragCleanup = () => {
+      stage.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('wheel', onWheel);
+    };
+  }
+
+  _refreshGunsmithDOM() {
+    const wId = this.gunsmithWeaponId;
+    const meta = gunsmith.getWeaponMeta(wId);
+    const cfg = gunsmith.getConfig(wId);
+    const { base, final } = gunsmith.computeWeaponStats(wId);
+    const pSlot = gunsmith.state.primarySlot;
+    const sSlot = gunsmith.state.secondarySlot;
+    const pMeta = gunsmith.getWeaponMeta(pSlot);
+    const sMeta = gunsmith.getWeaponMeta(sSlot);
+
+    const sumEl = this.root.querySelector('#gs-loadout-summary');
+    if (sumEl) {
+      sumEl.innerHTML = `
+        <div class="gs-slot-pill"><span>[1] ASOSIY:</span> <b>${pMeta.name}</b></div>
+        <div class="gs-slot-pill"><span>[2] QO‘SHIMCHA:</span> <b>${sMeta.name}</b></div>
+      `;
+    }
+
+    const stripEl = this.root.querySelector('#gs-weapon-strip');
+    if (stripEl) {
+      stripEl.innerHTML = GUNSMITH_WEAPONS.map((w) => {
+        const isAct = w.id === wId;
+        const slotBadge = w.id === pSlot ? '1-SLOT' : (w.id === sSlot ? '2-SLOT' : '');
+        const modCount = Object.entries(gunsmith.getConfig(w.id)).filter(([k, v]) => {
+          const defVal = { optic: 'iron', muzzle: 'standard', underbarrel: 'none', mag: 'std_mag', camo: 'factory' }[k];
+          return v && v !== defVal;
+        }).length;
+        return `
+          <button class="gs-wep-tab ${isAct ? 'active' : ''}" data-gs-weapon="${w.id}">
+            <span class="gwt-top">
+              <span class="gwt-role">${w.caliber}</span>
+              ${slotBadge ? `<span class="gwt-slot">${slotBadge}</span>` : modCount > 0 ? `<span class="gwt-mods">+${modCount}</span>` : ''}
+            </span>
+            <span class="gwt-name">${w.name}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    const leftEl = this.root.querySelector('#gs-left-panel');
+    if (leftEl) {
+      const availCats = GUNSMITH_CATEGORIES.filter((c) => meta.allowedCats.includes(c.id));
+      const options = gunsmith.getOptionsForWeapon(wId, this.gunsmithCatId);
+      const selectedOptId = cfg[this.gunsmithCatId];
+
+      leftEl.innerHTML = `
+        <div class="gs-cat-tabs">
+          ${availCats.map((c) => `
+            <button class="gs-cat-btn ${c.id === this.gunsmithCatId ? 'active' : ''}" data-gs-cat="${c.id}">
+              <span class="gcb-title">${c.label}</span>
+              <span class="gcb-sub">${c.sub}</span>
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="gs-options-list">
+          ${options.map((opt) => {
+            const equipped = opt.id === selectedOptId;
+            const swatchHtml = opt.swatch
+              ? `<span class="gs-camo-swatch" style="background: linear-gradient(135deg, ${opt.swatch[0]} 50%, ${opt.swatch[1]} 50%)"></span>`
+              : '';
+            return `
+              <button class="gs-opt-card ${equipped ? 'equipped' : ''}" data-gs-opt="${opt.id}">
+                <div class="goc-head">
+                  <div class="goc-title-wrap">
+                    ${swatchHtml}
+                    <span class="goc-name">${opt.name}</span>
+                  </div>
+                  <span class="goc-badge ${equipped ? 'on' : ''}">${equipped ? '✓ O‘RNATILGAN' : opt.badge}</span>
+                </div>
+                <p class="goc-desc">${opt.desc}</p>
+                ${(opt.pros?.length || opt.cons?.length) ? `
+                  <div class="goc-tags">
+                    ${(opt.pros || []).map((p) => `<span class="goc-pro">▲ ${p}</span>`).join('')}
+                    ${(opt.cons || []).map((c) => `<span class="goc-con">▼ ${c}</span>`).join('')}
+                  </div>
+                ` : ''}
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    const rightEl = this.root.querySelector('#gs-right-panel');
+    if (rightEl) {
+      const statRows = [
+        { key: 'damage', label: 'ZARAR KUCHI' },
+        { key: 'accuracy', label: 'ANIQLIK VA MASOFA' },
+        { key: 'control', label: 'TEPKI NAZORATI' },
+        { key: 'mobility', label: 'CHAQQONLIK / ADS' },
+      ];
+      const findOptName = (cat) => {
+        if (!meta.allowedCats.includes(cat)) return '—';
+        const o = (GUNSMITH_OPTIONS[cat] || []).find((x) => x.id === cfg[cat]);
+        return o ? o.name : 'STANDART';
+      };
+      const isSlot1 = pSlot === wId;
+      const isSlot2 = sSlot === wId;
+      const magDiff = final.mag - base.mag;
+
+      rightEl.innerHTML = `
+        <div class="gs-spec-header">
+          <div class="gsh-role">${meta.role} · ${meta.caliber}</div>
+          <h3 class="gsh-title">${meta.fullName}</h3>
+          <p class="gsh-desc">${meta.desc}</p>
+        </div>
+
+        <div class="gs-stat-list">
+          ${statRows.map((sr) => {
+            const bVal = base[sr.key];
+            const fVal = final[sr.key];
+            const diff = fVal - bVal;
+            const diffCls = diff > 0 ? 'pos' : diff < 0 ? 'neg' : '';
+            const diffTxt = diff > 0 ? `+${diff}` : diff < 0 ? `${diff}` : '';
+            return `
+              <div class="gs-stat-row">
+                <div class="gsr-top">
+                  <span>${sr.label}</span>
+                  <b>${fVal} ${diffTxt ? `<em class="${diffCls}">(${diffTxt})</em>` : ''}</b>
+                </div>
+                <div class="gsr-bar">
+                  <div class="gsr-fill ${diffCls}" style="width:${fVal}%"></div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+
+          <div class="gs-stat-row mag-row">
+            <div class="gsr-top">
+              <span>MAGAZIN SIG‘IMI</span>
+              <b>${final.mag} TA O‘Q ${magDiff > 0 ? `<em class="pos">(+${magDiff})</em>` : (cfg.mag === 'ext_mag' && wId === 'rpg' ? '<em class="pos">(+3 ZAXIRA)</em>' : '')}</b>
+            </div>
+          </div>
+        </div>
+
+        <div class="gs-installed-box">
+          <div class="gib-title">O‘RNATILGAN MODULLAR</div>
+          <div class="gib-row"><span>Optika:</span><b>${findOptName('optic')}</b></div>
+          <div class="gib-row"><span>Stvol:</span><b>${findOptName('muzzle')}</b></div>
+          <div class="gib-row"><span>Ostki modul:</span><b>${findOptName('underbarrel')}</b></div>
+          <div class="gib-row"><span>O‘q / Magazin:</span><b>${findOptName('mag')}</b></div>
+          <div class="gib-row"><span>Qoplama:</span><b>${findOptName('camo')}</b></div>
+        </div>
+
+        <div class="gs-slot-actions">
+          <button class="tac-btn small ${isSlot1 ? 'primary' : ''}" data-action="gs-slot-1">
+            ${isSlot1 ? '✓ [1] ASOSIY QUROL TANLANGAN' : '[1] ASOSIY QUROL QILISH'}
+          </button>
+          <button class="tac-btn small ${isSlot2 ? 'primary' : ''}" data-action="gs-slot-2">
+            ${isSlot2 ? '✓ [2] QO‘SHIMCHA TANLANGAN' : '[2] QO‘SHIMCHA QUROL QILISH'}
+          </button>
+          <button class="tac-btn ghost small" data-action="gs-reset-weapon">↺ ZAVOD HOLATIGA QAYTARISH</button>
+        </div>
+      `;
+    }
+  }
+
+  // =====================================================================
   // 5. PAUZA, 3-SONIYALIK AVTO-RESPAWN, G'ALABA VA XOTIRA EKRANLARI
   // =====================================================================
   showPauseMenu() {
@@ -903,9 +1195,10 @@ export class UIManager {
 
     const pauseItems = [
       { action: 'resume', code: '01', label: 'DAVOM ETTIRISH', primary: true },
-      { action: 'pause-settings', code: '02', label: 'SOZLAMALAR', primary: false },
-      { action: 'retry', code: '03', label: 'MISSIYANI QAYTA BOSHLASH', primary: false },
-      { action: 'menu', code: '04', label: 'ASOSIY MENYUGA QAYTISH', ghost: true },
+      { action: 'pause-gunsmith', code: '02', label: 'QUROL USTAXONASI (3D)', primary: false },
+      { action: 'pause-settings', code: '03', label: 'SOZLAMALAR', primary: false },
+      { action: 'retry', code: '04', label: 'MISSIYANI QAYTA BOSHLASH', primary: false },
+      { action: 'menu', code: '05', label: 'ASOSIY MENYUGA QAYTISH', ghost: true },
     ];
 
     this.root.innerHTML = `
@@ -1104,6 +1397,44 @@ export class UIManager {
       return;
     }
 
+    const gsWepBtn = e.target.closest('[data-gs-weapon]');
+    if (gsWepBtn) {
+      sound.uiClick();
+      const nextWep = gsWepBtn.dataset.gsWeapon;
+      if (nextWep && nextWep !== this.gunsmithWeaponId) {
+        this.gunsmithWeaponId = nextWep;
+        const meta = gunsmith.getWeaponMeta(nextWep);
+        if (!meta.allowedCats.includes(this.gunsmithCatId)) {
+          this.gunsmithCatId = meta.allowedCats[0] || 'camo';
+        }
+        this.callbacks.onGunsmithSelectWeapon?.(nextWep);
+        this.callbacks.onGunsmithFocusCategory?.(this.gunsmithCatId);
+        this._refreshGunsmithDOM();
+      }
+      return;
+    }
+
+    const gsCatBtn = e.target.closest('[data-gs-cat]');
+    if (gsCatBtn) {
+      sound.uiClick();
+      const nextCat = gsCatBtn.dataset.gsCat;
+      if (nextCat && nextCat !== this.gunsmithCatId) {
+        this.gunsmithCatId = nextCat;
+        this.callbacks.onGunsmithFocusCategory?.(nextCat);
+        this._refreshGunsmithDOM();
+      }
+      return;
+    }
+
+    const gsOptBtn = e.target.closest('[data-gs-opt]');
+    if (gsOptBtn) {
+      const optId = gsOptBtn.dataset.gsOpt;
+      gunsmith.setAttachment(this.gunsmithWeaponId, this.gunsmithCatId, optId);
+      this.callbacks.onGunsmithUpdateAttachments?.();
+      this._refreshGunsmithDOM();
+      return;
+    }
+
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
     sound.uiClick();
@@ -1111,6 +1442,29 @@ export class UIManager {
 
     if (act === 'campaign') {
       this.callbacks.onOpenCampaign?.();
+    } else if (act === 'open-gunsmith') {
+      this.showGunsmithMenu('MAIN');
+    } else if (act === 'pause-gunsmith') {
+      this.showGunsmithMenu('PAUSE');
+    } else if (act === 'gs-close') {
+      this._closeGunsmith();
+    } else if (act === 'gs-fire') {
+      this.callbacks.onGunsmithTestFire?.();
+    } else if (act === 'gs-spin') {
+      const spinning = this.callbacks.onGunsmithToggleSpin?.();
+      btn.classList.toggle('active', !!spinning);
+    } else if (act === 'gs-reset-cam') {
+      this.callbacks.onGunsmithResetView?.();
+    } else if (act === 'gs-reset-weapon') {
+      gunsmith.resetWeapon(this.gunsmithWeaponId);
+      this.callbacks.onGunsmithUpdateAttachments?.();
+      this._refreshGunsmithDOM();
+    } else if (act === 'gs-slot-1') {
+      gunsmith.setLoadoutSlot(1, this.gunsmithWeaponId);
+      this._refreshGunsmithDOM();
+    } else if (act === 'gs-slot-2') {
+      gunsmith.setLoadoutSlot(2, this.gunsmithWeaponId);
+      this._refreshGunsmithDOM();
     } else if (act === 'continue-direct') {
       const sum = getOper707StatsSummary();
       const targetId = sum.continueId || 'oper707_01';
@@ -1157,7 +1511,7 @@ export class UIManager {
       this.callbacks.onRequestPointerLock?.();
       this.callbacks.onRetry?.();
     } else if (act === 'menu') {
-      this.callbacks.onReturnMenu?.();
+      (this.callbacks.onReturnMenu || this.callbacks.onMainMenu)?.();
     }
   }
 

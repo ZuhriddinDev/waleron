@@ -86,6 +86,7 @@ export const DEFAULT_KEYBINDS = {
   cmdCover: 'KeyF',
   nvg: 'KeyN',
   inspect: 'KeyI',
+  stim: 'KeyL',
   tacticalMap: 'Tab',
 };
 
@@ -158,7 +159,17 @@ class SettingsManager {
   applyPreset(presetName) {
     const p = GRAPHICS_PRESETS[presetName];
     if (!p) return;
-    this.current.graphics = { preset: presetName, ...p };
+    this.current.graphics = { preset: presetName, qualityPreset: presetName, ...p };
+  }
+
+  applyPresetToDraft(draft, presetName) {
+    const p = GRAPHICS_PRESETS[presetName];
+    if (!p || !draft) return;
+    draft.graphics = { ...draft.graphics, preset: presetName, qualityPreset: presetName, ...p };
+  }
+
+  replaceAll(nextSettings) {
+    return this.save(nextSettings);
   }
 
   resetToDefaults() {

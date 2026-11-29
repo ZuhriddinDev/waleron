@@ -53,6 +53,13 @@ export class Player {
     this.breathCooldown = 0;
     this.holdingBreath = false;
 
+    // [L] Taktik Tibbiy Ukol (3 ta shpris — jonni 100% ga to'ldiradi + adrenalin tezligi)
+    this.stims = 3;
+    this.maxStims = 3;
+    this.stimActiveTimer = 0;
+    this.stimHealRate = 0;
+    this.adrenalineTimer = 0;
+
     this.stats = { shots: 0, hits: 0, headshots: 0, kills: 0, stealthKills: 0 };
   }
 
@@ -75,6 +82,11 @@ export class Player {
     this.breathLeft = 4.0;
     this.breathCooldown = 0;
     this.holdingBreath = false;
+    this.stims = 3;
+    this.maxStims = 3;
+    this.stimActiveTimer = 0;
+    this.stimHealRate = 0;
+    this.adrenalineTimer = 0;
     this.slideTimer = 0;
     this.slideCooldown = 0;
     this.slideDir = new THREE.Vector3();
@@ -125,6 +137,18 @@ export class Player {
       this.camera.position.set(this.pos.x, this.pos.y + this.eyeHeight, this.pos.z);
       this.camera.rotation.z += (0.42 - this.camera.rotation.z) * Math.min(1, dt * 4);
       return;
+    }
+
+    // [L] Taktik Ukol orqali tez va silliq 100% sog'liq tiklanishi + Adrenalin effekti
+    if (this.adrenalineTimer > 0) {
+      this.adrenalineTimer = Math.max(0, this.adrenalineTimer - dt);
+    }
+    if (this.stimActiveTimer > 0) {
+      this.stimActiveTimer = Math.max(0, this.stimActiveTimer - dt);
+      this.hp = Math.min(100, this.hp + this.stimHealRate * dt);
+      if (this.stimActiveTimer <= 0 && this.timeSinceHit >= 0.6) {
+        this.hp = 100;
+      }
     }
 
     // CoD sog'liq tiklanishi (4.5s zararsiz)
@@ -215,6 +239,7 @@ export class Player {
       topSpeed = 2.65;
     }
     if (this.weapons.adsT > 0.3 && !this.sliding) topSpeed *= 0.68;
+    if (this.adrenalineTimer > 0) topSpeed *= 1.12;
 
     const accel = this.sliding ? 18 : this.onGround ? 14 : 3.5;
     this.vel.x += (mx * topSpeed - this.vel.x) * Math.min(1, accel * dt);
@@ -252,6 +277,9 @@ export class Player {
     if (inp.wasPressed(kb.weapon4)) this.weapons.switchTo(3);
     if (inp.wasPressed(kb.reload)) this.weapons.startReload();
     if (inp.wasPressed(kb.inspect || 'KeyI')) this.weapons.startInspect();
+    if (inp.wasPressed(kb.stim || 'KeyL')) {
+      this.tryUseStim(callbacks);
+    }
     if (inp.wasPressed(kb.grenade)) {
       const lookDir = this.getAimDirection();
       this.grenades.throwGrenade(this.camera.position, lookDir);
@@ -346,6 +374,37 @@ export class Player {
   getAimDirection(out = new THREE.Vector3()) {
     const cp = Math.cos(this.pitch);
     return out.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp).normalize();
+  }
+
+  /**
+   * [L] Taktik Tibbiy Ukol (3 ta shpris):
+   *  - Jon 100 bo'lsa shpris isrof bo'lmaydi.
+   *  - Jon kamaygan bo'lsa 1 ta shpris ishlatib jonni 100% ga to'ldiradi va 4.5s adrenalin beradi!
+   */
+  tryUseStim(callbacks = {}) {
+    if (!this.alive || this.stimActiveTimer > 0) return false;
+    if (this.hp >= 99.5) {
+      sound.uiClick?.();
+      callbacks.onStimFeedback?.('full', this.stims);
+      return false;
+    }
+    if (this.stims <= 0) {
+      sound.emptyClick?.();
+      callbacks.onStimFeedback?.('empty', 0);
+      return false;
+    }
+
+    this.stims--;
+    const missingAfterSurge = Math.max(0, 100 - Math.min(100, this.hp + 38));
+    this.hp = Math.min(100, this.hp + 38);
+    this.stimHealRate = Math.max(95, missingAfterSurge / 0.52);
+    this.stimActiveTimer = 0.78;
+    this.adrenalineTimer = 4.5;
+    this.timeSinceHit = 5.0;
+    this.shake = Math.min(this.shake, 0.08);
+    this.weapons.startStimAnim?.();
+    callbacks.onStimFeedback?.('used', this.stims);
+    return true;
   }
 
   getCrosshairSpread() {

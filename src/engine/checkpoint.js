@@ -41,6 +41,7 @@ export class CheckpointManager {
       squadPos: squad ? squad.getPositions() : null,
       weaponsSnap: player.weapons.snapshot(),
       grenades: player.grenades.count,
+      stims: typeof player.stims === 'number' ? player.stims : 3,
       stats: { ...player.stats },
       extra: JSON.parse(JSON.stringify(extra || {})),
       savedAt: Date.now(),
@@ -65,6 +66,7 @@ export class CheckpointManager {
     player.camera.rotation.z = 0;
     if (d.weaponsSnap) player.weapons.restoreSnapshot(d.weaponsSnap);
     player.grenades.reset(typeof d.grenades === 'number' ? d.grenades : 3);
+    player.stims = typeof d.stims === 'number' ? d.stims : 3;
     if (d.stats) player.stats = { ...player.stats, ...d.stats };
 
     if (squad && Array.isArray(d.squadPos)) {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { assets } from '../engine/assets.js';
 import { pbr } from '../engine/pbr.js';
 import { sound } from '../audio/sound.js';
+import { gunsmith, applyAttachments3D } from './gunsmith.js';
 
 /**
  * WALERON — AAA Darajadagi PBR 3D Qurollar Arsenali va Taktik 1-Shaxs Viewmodel Tizimi:
@@ -657,6 +658,68 @@ function buildTacticalHand(isLeft, gloveMat, guardMat, skinMat, watchFaceMat) {
   return hand;
 }
 
+/**
+ * [L] 1-Shaxs 3D Taktik Avto-Injektor ("Ukol" shprisi):
+ * Chap qo'lda ko'tarilib bosiladigan yashil zardobli harbiy tibbiy shpris.
+ */
+function buildStimInjectorMesh(sleeveMat, gloveMat, guardMat, skinMat, watchFaceMat) {
+  const root = new THREE.Group();
+  root.name = 'vm_stim_injector';
+
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0x333c48, metalness: 0.88, roughness: 0.26 });
+  const darkCapMat = new THREE.MeshStandardMaterial({ color: 0x181c22, metalness: 0.45, roughness: 0.55 });
+  const redCapMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.35, roughness: 0.42 });
+  const needleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.96, roughness: 0.12 });
+  const glassMat = new THREE.MeshBasicMaterial({ color: 0x86efac, transparent: true, opacity: 0.32 });
+  const serumMat = new THREE.MeshBasicMaterial({ color: 0x22ff77 });
+
+  const syringe = new THREE.Group();
+  // Asosiy alyuminiy silindr korpus
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.145, 14), metalMat);
+  const windowCut = new THREE.Mesh(new THREE.CylinderGeometry(0.0156, 0.0156, 0.068, 14), glassMat);
+  windowCut.position.y = 0.008;
+  const serumCore = new THREE.Mesh(new THREE.CylinderGeometry(0.0115, 0.0115, 0.062, 12), serumMat);
+  serumCore.position.y = 0.008;
+
+  // Tutqich halqalari
+  const collarTop = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.017, 0.018, 14), darkCapMat);
+  collarTop.position.y = 0.068;
+  const collarBot = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.013, 0.022, 14), redCapMat);
+  collarBot.position.y = -0.076;
+  const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.0018, 0.0008, 0.032, 8), needleMat);
+  needle.position.y = -0.098;
+
+  // Yuqori qizil porshen tugmasi (bosilganda pastga tushadi)
+  const plunger = new THREE.Group();
+  plunger.position.set(0, 0.092, 0);
+  const pStem = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.028, 10), needleMat);
+  const pButton = new THREE.Mesh(new THREE.CylinderGeometry(0.0155, 0.0155, 0.012, 12), redCapMat);
+  pButton.position.y = 0.016;
+  plunger.add(pStem, pButton);
+
+  syringe.add(body, windowCut, serumCore, collarTop, collarBot, needle, plunger);
+  syringe.rotation.set(0.24, -0.18, -0.28);
+  root.add(syringe);
+
+  // Shprisni ushlagan taktik qo'lqop va bilak
+  const hand = buildTacticalHand(true, gloveMat, guardMat, skinMat, watchFaceMat);
+  hand.position.set(-0.016, -0.008, 0.028);
+  hand.rotation.set(0.32, 0.48, -1.15);
+  const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.042, 0.36, 10), sleeveMat);
+  forearm.rotation.set(0.55, 0.32, -0.45);
+  forearm.position.set(-0.085, -0.135, 0.165);
+
+  const glowLight = new THREE.PointLight(0x22ff77, 0, 1.2);
+  glowLight.position.set(0.02, 0.02, 0.04);
+
+  root.add(hand, forearm, glowLight);
+  root.userData = { plunger, serumCore, glowLight };
+  root.traverse((n) => {
+    if (n.isMesh) n.frustumCulled = false;
+  });
+  return root;
+}
+
 export class FirstPersonWeapons {
   constructor(worldScene) {
     this.worldScene = worldScene;
@@ -691,6 +754,13 @@ export class FirstPersonWeapons {
     this.armsGroup.add(this.rArm, this.lArm, this.rHand, this.lHand);
     this.holder.add(this.armsGroup);
     this.headBobEnabled = true;
+
+    // [L] 1-shaxs 3D Taktik Ukol (shpris) modeli va taymeri
+    this.stimInjector = buildStimInjectorMesh(sleeveMat, gloveMat, guardMat, skinMat, watchFaceMat);
+    this.stimInjector.visible = false;
+    this.vmScene.add(this.stimInjector);
+    this.stimT = 0;
+    this.stimDuration = 0.84;
 
     const flashMat = new THREE.MeshBasicMaterial({
       color: 0xffd275, transparent: true, opacity: 0.94,
@@ -762,7 +832,7 @@ export class FirstPersonWeapons {
         const muzzle = targetGroup.userData?.muzzle;
         const suppressor = targetGroup.userData?.suppressor;
         for (const ch of targetGroup.children) {
-          if (ch === muzzle || ch === suppressor) continue;
+          if (ch === muzzle || ch === suppressor || ch.name === 'gunsmith_attachments_root') continue;
           ch.visible = false;
         }
         glb.name = `glb_${id}`;
@@ -778,15 +848,20 @@ export class FirstPersonWeapons {
           for (const wp of warheadParts) wp.visible = curMag > 0;
         }
         targetGroup.add(glb);
+        const curSpec = this.weapons?.find((w) => w.id === id);
+        applyAttachments3D(targetGroup, id, null, { forceSuppressed: !!curSpec?.suppressed });
       }
     );
   }
 
   _buildWeaponSpec(id, suppressed = false) {
+    const targetMesh = id === 'sniper' ? this.meshes.sniper : (this.meshes[id] || this.meshes.ak74);
+    applyAttachments3D(targetMesh, id, null, { forceSuppressed: suppressed });
     const alignY = (mesh, fallback) => -(mesh?.userData?.sightY || fallback);
+    let spec;
 
     if (id === 'akm') {
-      return {
+      spec = {
         id: 'akm', name: 'AKM 7.62', caliber: '7.62×39MM', suppressed: false, scoped: false,
         adsFov: 50, auto: true, rpm: 560, damage: 46, pellets: 1,
         mag: 30, magMax: 30, reserve: 120, reserveMax: 180, reloadTime: 2.35,
@@ -795,9 +870,8 @@ export class FirstPersonWeapons {
         adsPos: new THREE.Vector3(0, alignY(this.meshes.akm, 0.066), -0.27),
         mesh: this.meshes.akm,
       };
-    }
-    if (id === 'm4') {
-      return {
+    } else if (id === 'm4') {
+      spec = {
         id: 'm4', name: 'M4A1 KARBIN', caliber: '5.56×45MM', suppressed: false, scoped: false,
         adsFov: 48, auto: true, rpm: 740, damage: 36, pellets: 1,
         mag: 30, magMax: 30, reserve: 150, reserveMax: 210, reloadTime: 2.05,
@@ -806,9 +880,8 @@ export class FirstPersonWeapons {
         adsPos: new THREE.Vector3(0, alignY(this.meshes.m4, 0.076), -0.25),
         mesh: this.meshes.m4,
       };
-    }
-    if (id === 'shotgun') {
-      return {
+    } else if (id === 'shotgun') {
+      spec = {
         id: 'shotgun', name: 'M590 DROBOVIK', caliber: '12-KALIBR', suppressed: false, scoped: false,
         adsFov: 54, auto: false, rpm: 92, damage: 24, pellets: 8,
         mag: 8, magMax: 8, reserve: 32, reserveMax: 48, reloadTime: 2.55,
@@ -817,11 +890,10 @@ export class FirstPersonWeapons {
         adsPos: new THREE.Vector3(0, alignY(this.meshes.shotgun, 0.052), -0.26),
         mesh: this.meshes.shotgun,
       };
-    }
-    if (id === 'svd' || id === 'sniper') {
+    } else if (id === 'svd' || id === 'sniper') {
       const isSV98 = id === 'sniper';
       const mesh = isSV98 ? this.meshes.sniper : this.meshes.svd;
-      return {
+      spec = {
         id, name: isSV98 ? 'SV-98 MERGAN' : 'SVD DRAGUNOV', caliber: '7.62×54R',
         suppressed: false, scoped: true,
         // Haqiqiy mergan miltig'i ritmi, yuqori aniqlik va ishonchli zarba kuchi
@@ -833,9 +905,8 @@ export class FirstPersonWeapons {
         adsPos: new THREE.Vector3(0, alignY(mesh, 0.078), -0.22),
         mesh,
       };
-    }
-    if (id === 'pkm') {
-      return {
+    } else if (id === 'pkm') {
+      spec = {
         id: 'pkm', name: 'PKM PULEMYOT', caliber: '7.62×54R', suppressed: false, scoped: false,
         adsFov: 52, auto: true, rpm: 650, damage: 44, pellets: 1,
         mag: 100, magMax: 100, reserve: 200, reserveMax: 300, reloadTime: 3.45,
@@ -844,9 +915,8 @@ export class FirstPersonWeapons {
         adsPos: new THREE.Vector3(0, alignY(this.meshes.pkm, 0.074), -0.28),
         mesh: this.meshes.pkm,
       };
-    }
-    if (id === 'rpg') {
-      return {
+    } else if (id === 'rpg') {
+      spec = {
         id: 'rpg', name: 'RPG-7', caliber: '40MM PG-7V', suppressed: false, scoped: false, projectile: 'rpg',
         adsFov: 54, auto: false, rpm: 40, damage: 220, pellets: 1,
         mag: 1, magMax: 1, reserve: 5, reserveMax: 6, reloadTime: 3.05,
@@ -855,9 +925,8 @@ export class FirstPersonWeapons {
         adsPos: new THREE.Vector3(0, alignY(this.meshes.rpg, 0.078), -0.26),
         mesh: this.meshes.rpg,
       };
-    }
-    if (id === 'pm') {
-      return {
+    } else if (id === 'pm') {
+      spec = {
         id: 'pm', name: suppressed ? 'PM (GLUSHITEL)' : 'PM MAKAROV', caliber: '9×18MM',
         suppressed, scoped: false, adsFov: 55, auto: false, rpm: 340, damage: 34, pellets: 1,
         mag: 8, magMax: 8, reserve: 40, reserveMax: 64, reloadTime: 1.55,
@@ -866,48 +935,48 @@ export class FirstPersonWeapons {
         adsPos: new THREE.Vector3(0, alignY(this.meshes.pm, 0.047), -0.25),
         mesh: this.meshes.pm,
       };
+    } else {
+      spec = {
+        id: 'ak74', name: suppressed ? 'AK-74 (GLUSHITEL)' : 'AK-74', caliber: '5.45×39MM',
+        suppressed, scoped: false, adsFov: 50, auto: true, rpm: 600, damage: 39, pellets: 1,
+        mag: 30, magMax: 30, reserve: 150, reserveMax: 210, reloadTime: 2.25,
+        hipSpread: 0.020, adsSpread: 0.0018, recoilUp: 0.019, recoilSide: 0.007,
+        hipPos: new THREE.Vector3(0.205, -0.195, -0.37),
+        adsPos: new THREE.Vector3(0, alignY(this.meshes.ak74, 0.066), -0.27),
+        mesh: this.meshes.ak74,
+      };
     }
-    return {
-      id: 'ak74', name: suppressed ? 'AK-74 (GLUSHITEL)' : 'AK-74', caliber: '5.45×39MM',
-      suppressed, scoped: false, adsFov: 50, auto: true, rpm: 600, damage: 39, pellets: 1,
-      mag: 30, magMax: 30, reserve: 150, reserveMax: 210, reloadTime: 2.25,
-      hipSpread: 0.020, adsSpread: 0.0018, recoilUp: 0.019, recoilSide: 0.007,
-      hipPos: new THREE.Vector3(0.205, -0.195, -0.37),
-      adsPos: new THREE.Vector3(0, alignY(this.meshes.ak74, 0.066), -0.27),
-      mesh: this.meshes.ak74,
-    };
+
+    return gunsmith.applyToWeaponSpec(spec, suppressed);
   }
 
   configureLoadout(type = 'standard') {
     this.loadoutType = type;
     const suppressed = type === 'stealth';
-
-    if (this.meshes.ak74.userData.suppressor) {
-      this.meshes.ak74.userData.suppressor.visible = suppressed;
-      this.meshes.ak74.userData.muzzle.position.z = suppressed ? -0.89 : -0.73;
-    }
-    if (this.meshes.pm.userData.suppressor) {
-      this.meshes.pm.userData.suppressor.visible = suppressed;
-      this.meshes.pm.userData.muzzle.position.z = suppressed ? -0.275 : -0.155;
-    }
+    const pSlot = gunsmith.state.primarySlot || 'ak74';
+    const sSlot = gunsmith.state.secondarySlot || 'svd';
 
     if (type === 'oper707') {
-      this.weapons = [
-        this._buildWeaponSpec('ak74', false),
-        this._buildWeaponSpec('svd', false),
-        this._buildWeaponSpec('pkm', false),
-        this._buildWeaponSpec('rpg', false),
-      ];
+      // O'yinchining Ustaxonada tanlagan 1- va 2-qurollari + og'ir madad (PKM va RPG-7 takrorlanmasdan!)
+      const order = [];
+      for (const wid of [pSlot, sSlot, 'pkm', 'rpg', 'ak74', 'svd']) {
+        if (!order.includes(wid) && order.length < 4) order.push(wid);
+      }
+      this.weapons = order.map((wid) => this._buildWeaponSpec(wid, false));
     } else if (type === 'sniper') {
-      this.weapons = [this._buildWeaponSpec('svd', false), this._buildWeaponSpec('ak74', false)];
+      const backup = pSlot === 'svd' ? 'ak74' : pSlot;
+      this.weapons = [this._buildWeaponSpec('svd', false), this._buildWeaponSpec(backup, false)];
     } else {
-      this.weapons = [this._buildWeaponSpec('ak74', suppressed), this._buildWeaponSpec('pm', suppressed)];
+      const sec = sSlot === pSlot ? 'pm' : sSlot;
+      this.weapons = [this._buildWeaponSpec(pSlot, suppressed), this._buildWeaponSpec(sec, suppressed)];
     }
 
     this.activeIdx = 0;
     this.adsT = 0;
     this.sprintT = 0;
     this.inspectT = 0;
+    this.stimT = 0;
+    if (this.stimInjector) this.stimInjector.visible = false;
     this.wasScoped = false;
     this.cooldown = 0;
     this.reloadLeft = 0;
@@ -920,6 +989,24 @@ export class FirstPersonWeapons {
     this.swayY = 0;
     this.bobPhase = 0;
     this.flashTimer = 0;
+    this._syncActiveMesh();
+  }
+
+  /**
+   * Missiya davomida Pauza -> Ustaxonaga kirib qurol modifikatsiya qilinganda,
+   * o'yinchining qo'lidagi qurollarni o'q nisbatini saqlagan holda jonli yangilaydi!
+   */
+  refreshGunsmith() {
+    if (!this.weapons || this.weapons.length === 0) return;
+    const forceStealth = this.loadoutType === 'stealth';
+    this.weapons = this.weapons.map((oldW) => {
+      const magRatio = oldW.magMax > 0 ? oldW.mag / oldW.magMax : 1;
+      const resRatio = oldW.reserveMax > 0 ? oldW.reserve / oldW.reserveMax : 1;
+      const fresh = this._buildWeaponSpec(oldW.id, forceStealth);
+      fresh.mag = Math.max(oldW.mag > 0 ? 1 : 0, Math.min(fresh.magMax, Math.round(fresh.magMax * magRatio)));
+      fresh.reserve = Math.min(fresh.reserveMax, Math.round(fresh.reserveMax * resRatio));
+      return fresh;
+    });
     this._syncActiveMesh();
   }
 
@@ -967,9 +1054,17 @@ export class FirstPersonWeapons {
 
   /** [I] tugmasi bosilganda qurolni qo'lda silliq aylantirib ko'rish animatsiyasi */
   startInspect() {
-    if (this.reloadLeft > 0 || this.adsT > 0.2 || this.inspectT > 0.1) return;
+    if (this.reloadLeft > 0 || this.adsT > 0.2 || this.inspectT > 0.1 || this.stimT > 0) return;
     this.inspectT = 2.6;
     sound.weaponInspect();
+  }
+
+  /** [L] Taktik Tibbiy Ukol (1-shaxs shpris animatsiyasi + ovozi) */
+  startStimAnim() {
+    this.inspectT = 0;
+    this.stimT = this.stimDuration;
+    if (this.stimInjector) this.stimInjector.visible = true;
+    sound.stimInject?.();
   }
 
   reset() {
@@ -1122,7 +1217,7 @@ export class FirstPersonWeapons {
 
   tryFire(worldCamPos, worldCamDir) {
     const w = this.current;
-    if (this.cooldown > 0 || this.reloadLeft > 0 || this.switchT > 0.25) return null;
+    if (this.cooldown > 0 || this.reloadLeft > 0 || this.switchT > 0.25 || this.stimT > 0.28) return null;
     if (w.mag <= 0) {
       this.cooldown = 0.25;
       sound.emptyClick();
@@ -1149,22 +1244,28 @@ export class FirstPersonWeapons {
       this.worldFlashLight.intensity = 16;
     }
 
-    if (w.id === 'svd' || w.id === 'sniper') sound.svdShot(null, false);
-    else if (w.id === 'pkm') sound.pkmShot(null, false);
-    else if (w.id === 'akm') sound.akmShot(null, false);
-    else if (w.id === 'm4') sound.m4Shot(null, false);
-    else if (w.id === 'shotgun') sound.shotgunShot(null, false);
-    else if (w.id === 'rpg') {
+    if (w.id === 'rpg') {
       sound.rpgFire();
       w.mesh.userData.mag.visible = false;
       if (w.mesh.userData.glbWarheadParts) {
         for (const wp of w.mesh.userData.glbWarheadParts) wp.visible = false;
       }
-    } else if (w.id === 'ak74') {
-      if (w.suppressed) sound.suppressedShot(null, false);
-      else sound.ak74Shot(null, false);
-    } else {
+    } else if (w.id === 'pm') {
       sound.pistolShot(w.suppressed);
+    } else if (w.suppressed) {
+      sound.suppressedShot(null, false);
+    } else if (w.id === 'svd' || w.id === 'sniper') {
+      sound.svdShot(null, false);
+    } else if (w.id === 'pkm') {
+      sound.pkmShot(null, false);
+    } else if (w.id === 'akm') {
+      sound.akmShot(null, false);
+    } else if (w.id === 'm4') {
+      sound.m4Shot(null, false);
+    } else if (w.id === 'shotgun') {
+      sound.shotgunShot(null, false);
+    } else {
+      sound.ak74Shot(null, false);
     }
 
     if (w.id !== 'rpg') sound.shellCasingDrop(null);
@@ -1212,8 +1313,22 @@ export class FirstPersonWeapons {
       }
     }
 
-    const canADS = adsWanted && this.reloadLeft <= 0 && !sprinting && this.switchT <= 0.1;
-    this.adsT += ((canADS ? 1 : 0) - this.adsT) * (1 - Math.exp(-15 * dt));
+    const canADS = adsWanted && this.reloadLeft <= 0 && !sprinting && this.switchT <= 0.1 && this.stimT <= 0.05;
+    const adsSpeed = 15 * (w.adsSpeedMul || 1.0);
+    this.adsT += ((canADS ? 1 : 0) - this.adsT) * (1 - Math.exp(-adsSpeed * dt));
+
+    // [L] Taktik Ukol shpris taymeri
+    let stimEnv = 0;
+    let stimProgress = 0;
+    if (this.stimT > 0) {
+      this.stimT = Math.max(0, this.stimT - dt);
+      stimProgress = 1 - this.stimT / this.stimDuration;
+      stimEnv = Math.sin(stimProgress * Math.PI);
+      if (this.stimT <= 0 && this.stimInjector) {
+        this.stimInjector.visible = false;
+        if (this.stimInjector.userData?.glowLight) this.stimInjector.userData.glowLight.intensity = 0;
+      }
+    }
 
     const wantSprintPose = sprinting && this.adsT < 0.2 && reloadProgress < 0;
     this.sprintT += ((wantSprintPose ? 1 : 0) - this.sprintT) * (1 - Math.exp(-11 * dt));
@@ -1264,6 +1379,43 @@ export class FirstPersonWeapons {
       ry += Math.sin(p * Math.PI * 2) * 0.46 * env;
       rz += (p < 0.5 ? 0.52 : -0.36) * env;
       rx += 0.16 * env;
+    }
+
+    // [L] Taktik Ukol paytida qurol o'ng qo'lda chetga og'adi, chap qo'lda esa 3D shpris sanchiladi!
+    if (this.stimT > 0 && stimEnv > 0.0001 && this.stimInjector) {
+      this.holder.position.x += stimEnv * 0.088;
+      this.holder.position.y -= stimEnv * 0.052;
+      this.holder.position.z += stimEnv * 0.025;
+      rx += stimEnv * 0.18;
+      ry -= stimEnv * 0.16;
+      rz -= stimEnv * 0.44;
+
+      const plunge = stimProgress > 0.30 && stimProgress < 0.72
+        ? Math.sin(((stimProgress - 0.30) / 0.42) * Math.PI)
+        : 0;
+      this.stimInjector.visible = true;
+      this.stimInjector.position.set(
+        -0.145 + stimEnv * 0.038,
+        -0.29 + stimEnv * 0.175 - plunge * 0.046,
+        -0.33 - plunge * 0.018
+      );
+      this.stimInjector.rotation.set(
+        0.15 + plunge * 0.24,
+        0.22 - stimEnv * 0.12,
+        -0.18 + plunge * 0.12
+      );
+      const sud = this.stimInjector.userData;
+      if (sud?.plunger) {
+        const pressed = Math.min(1, Math.max(0, (stimProgress - 0.32) / 0.26));
+        sud.plunger.position.y = 0.092 - pressed * 0.022;
+      }
+      if (sud?.serumCore) {
+        const leftRatio = Math.max(0.12, 1 - Math.max(0, (stimProgress - 0.34) / 0.35));
+        sud.serumCore.scale.y = leftRatio;
+      }
+      if (sud?.glowLight) {
+        sud.glowLight.intensity = plunge * 2.8;
+      }
     }
 
     const ud = w.mesh.userData;

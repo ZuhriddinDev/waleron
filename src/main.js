@@ -11,6 +11,7 @@ import { GrenadeSystem } from './weapons/grenade.js';
 import { WeaponPickupManager } from './weapons/weaponPickup.js';
 import { SquadSystem } from './ai/squad.js';
 import { buildCinematicMenuScene } from './level/menuScene.js';
+import { buildGunsmithStudioScene } from './level/gunsmithScene.js';
 import {
   completeMissionAndUnlockNext,
   markMissionPlayed,
@@ -101,6 +102,34 @@ const player = new Player(input, weapons, grenades);
 const squad = new SquadSystem(scene, hud, particles);
 
 const menuCamera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 380);
+const gunsmithCamera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.05, 50);
+let gunsmithScene = null;
+let gunsmithParticles = null;
+let gunsmithStudio = null;
+
+function openGunsmithStudio(weaponId, catId) {
+  if (!gunsmithScene) {
+    gunsmithScene = new THREE.Scene();
+    if (renderer.envMap) gunsmithScene.environment = renderer.envMap;
+    gunsmithParticles = new ParticleSystem(gunsmithScene);
+  }
+  if (gunsmithStudio) {
+    gunsmithStudio.dispose();
+  }
+  gunsmithStudio = buildGunsmithStudioScene(gunsmithScene);
+  if (weaponId) gunsmithStudio.setWeapon(weaponId);
+  if (catId) gunsmithStudio.setCategoryFocus(catId);
+}
+
+function closeGunsmithStudio() {
+  if (gunsmithStudio) {
+    gunsmithStudio.dispose();
+    gunsmithStudio = null;
+  }
+  if (gunsmithParticles) {
+    gunsmithParticles.clear();
+  }
+}
 
 let activeMission = null;
 let currentMissionId = 'oper707_01';
@@ -122,6 +151,8 @@ renderer.onResize = (w, h) => {
   player.resize(w, h);
   menuCamera.aspect = w / h;
   menuCamera.updateProjectionMatrix();
+  gunsmithCamera.aspect = w / h;
+  gunsmithCamera.updateProjectionMatrix();
 };
 
 function clearActiveMission() {
@@ -203,6 +234,7 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
   if (!loader) return;
 
   const myToken = ++launchToken;
+  closeGunsmithStudio();
   sound.init();
   sound.stopMenuMusic();
   sound.stopMemorialElegy();
@@ -348,6 +380,7 @@ ui.callbacks = {
   onLaunchMission: (id, opts = {}) => launchMission(id, { fromSavedCheckpoint: false, withColdOpen: opts.withColdOpen !== false }),
   onResumeSavedCheckpoint: (id) => launchMission(id, { fromSavedCheckpoint: true, withColdOpen: false }),
   onOpenCampaign: () => {
+    closeGunsmithStudio();
     input.enabled = false;
     input.unlock();
     sound.stopNightWind();
@@ -357,7 +390,41 @@ ui.callbacks = {
     state = 'MENU';
     ui.showCampaignMenu();
   },
+  onOpenGunsmith: (weaponId, catId) => {
+    input.enabled = false;
+    input.unlock();
+    openGunsmithStudio(weaponId, catId);
+  },
+  onCloseGunsmith: (returnTo) => {
+    closeGunsmithStudio();
+    if (returnTo === 'PAUSE') {
+      weapons.refreshGunsmith();
+    }
+  },
+  onGunsmithSelectWeapon: (weaponId) => {
+    gunsmithStudio?.setWeapon(weaponId);
+  },
+  onGunsmithFocusCategory: (catId) => {
+    gunsmithStudio?.setCategoryFocus(catId);
+  },
+  onGunsmithUpdateAttachments: () => {
+    gunsmithStudio?.refreshAttachments();
+  },
+  onGunsmithRotate: (dx, dy) => {
+    gunsmithStudio?.rotateBy(dx, dy);
+  },
+  onGunsmithZoom: (deltaY) => {
+    gunsmithStudio?.zoomBy(deltaY);
+  },
+  onGunsmithResetView: () => {
+    gunsmithStudio?.resetView();
+  },
+  onGunsmithToggleSpin: () => gunsmithStudio?.toggleAutoSpin() ?? false,
+  onGunsmithTestFire: () => {
+    gunsmithStudio?.testFire(gunsmithParticles);
+  },
   onResume: () => {
+    closeGunsmithStudio();
     ui.hideAll();
     state = 'PLAYING';
     hud.show(true);
@@ -366,6 +433,7 @@ ui.callbacks = {
   onContinueCheckpoint: () => continueFromCheckpoint(),
   onRetry: () => launchMission(currentMissionId, { fromSavedCheckpoint: false, withColdOpen: false }),
   onMainMenu: () => {
+    closeGunsmithStudio();
     input.enabled = false;
     input.unlock();
     sound.stopNightWind();
@@ -428,8 +496,11 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
   }
 
   const maxRange = (weapon.id === 'svd' || weapon.id === 'sniper') ? 320 : weapon.id === 'shotgun' ? 48 : 185;
+  const ballisticPower = weapon.apRounds
+    ? Math.max(3, getWeaponBallisticPower(weapon.id) + 1)
+    : getWeaponBallisticPower(weapon.id);
   const ballistic = traceBallisticRay(origin, dir, maxRange, activeMission.colliders, {
-    weaponPower: getWeaponBallisticPower(weapon.id),
+    weaponPower: ballisticPower,
     checkCliffWalls: false,
     particles,
   });
@@ -482,8 +553,8 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     particles.spawnImpact(vehHit.point, 'metal');
     if (!isExtraPellet) sound.bulletImpact(vehHit.point, 'metal');
     particles.spawnTracer(_muzzleWorld, vehHit.point, tracerColor, tracerSpeed, tracerWidth);
-    if (weapon.id === 'pkm' || weapon.id === 'svd' || weapon.id === 'sniper') {
-      const destroyed = vehHit.vehicle.takeDamage(weapon.damage * 0.28, false);
+    if (weapon.id === 'pkm' || weapon.id === 'svd' || weapon.id === 'sniper' || weapon.apRounds) {
+      const destroyed = vehHit.vehicle.takeDamage(weapon.damage * (weapon.apRounds ? 0.34 : 0.28), false);
       hud.triggerHitmarker(false, destroyed);
       if (destroyed) activeMission._onVehicleDestroyed?.(vehHit.vehicle);
     }
@@ -645,6 +716,16 @@ function gameLoop(now) {
 
   particles.update(dt);
 
+  // 3D Qurol Ustaxonasi ochiq bo'lganda asosiy yoki pauza sahnasini buzmasdan alohida 3D studiyani chizamiz!
+  if (gunsmithStudio && gunsmithScene) {
+    renderer.setMotionBlurVector(0, 0);
+    gunsmithParticles?.update(dt);
+    gunsmithStudio.update(dt, worldTime, gunsmithParticles, gunsmithCamera);
+    renderer.render(gunsmithScene, gunsmithCamera);
+    input.endFrame();
+    return;
+  }
+
   if (state === 'MENU' || state === 'INTRO') {
     renderer.setMotionBlurVector(0, 0);
     if (menuBackdrop) menuBackdrop.update(dt, worldTime, particles, menuCamera);
@@ -670,6 +751,15 @@ function gameLoop(now) {
         onPlayerShot: handlePlayerShot,
         onCommandAttack: () => squad.commandAttack(),
         onCommandCover: () => squad.commandCover(),
+        onStimFeedback: (status, leftCount) => {
+          if (status === 'used') {
+            hud.showToast(`✚ SOG‘LIQ TIKLANDI (100%) · UKOL QOLDI: ${leftCount}/3`);
+          } else if (status === 'full') {
+            hud.showToast('SOG‘LIQ TO‘LIQ (100%) — UKOL ISROF QILINMADI');
+          } else if (status === 'empty') {
+            hud.showToast('UKOL QOLMAGAN (0/3) — O‘Q QUTISIDAN TO‘LDIRING');
+          }
+        },
         onToggleNVG: (on) => {
           renderer.setNVG(on);
           weapons.setNVG(on);

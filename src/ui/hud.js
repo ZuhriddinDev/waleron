@@ -32,6 +32,7 @@ export class HUD {
     this.root.innerHTML = `
       <div id="nvg-overlay" class="nvg-overlay hidden"></div>
       <div id="blood-vignette" class="blood-vignette"></div>
+      <div id="stim-vignette" class="stim-vignette"></div>
 
       <!-- SVD PSO-1 Snayper Optik Pritseli -->
       <div id="pso-scope" class="pso-scope hidden">
@@ -64,7 +65,7 @@ export class HUD {
           <div id="hud-objective" class="obj-text">VAZIFA: Kuzatuv postini tozalang</div>
           <div id="hud-wave-badge" class="nvg-badge on hidden"></div>
           <div id="hud-nvg-badge" class="nvg-badge">[N] TUNGI KO'RISH: O'CHIQ</div>
-          <div class="squad-cmd-hint">[G] HUJUMGA! · [F] YOPING! · [I] QUROL</div>
+          <div class="squad-cmd-hint">[G] HUJUMGA! · [F] YOPING! · [L] UKOL · [I] QUROL</div>
         </div>
 
         <!-- Yashirin razvedka (Stealth) va Zarba Yo'nalishi (Damage Arc) yoylari -->
@@ -105,6 +106,12 @@ export class HUD {
             </div>
             <span id="hud-hp-num">100</span>
           </div>
+          <div id="hud-stim-row" class="stim-row">
+            <span class="stim-cross">✚</span>
+            <span id="hud-stim-label" class="stim-label">[L] UKOL:</span>
+            <span id="hud-stim-pips" class="stim-pips"><i class="on"></i><i class="on"></i><i class="on"></i></span>
+            <span id="hud-stim-count" class="stim-count">3/3</span>
+          </div>
           <div class="gear-row">
             <span id="hud-stance">TIK</span>
             <span>[C] PANA · [SHIFT] SPRINT</span>
@@ -141,6 +148,7 @@ export class HUD {
       mainGroup: q('#hud-main-group'),
       nvg: q('#nvg-overlay'),
       blood: q('#blood-vignette'),
+      stimVignette: q('#stim-vignette'),
       psoScope: q('#pso-scope'),
       psoBreath: q('#pso-breath'),
       allyMarkers: q('#ally-markers'),
@@ -165,6 +173,10 @@ export class HUD {
       hpTrail: q('#hud-hp-trail'),
       hpFill: q('#hud-hp-fill'),
       hpNum: q('#hud-hp-num'),
+      stimRow: q('#hud-stim-row'),
+      stimLabel: q('#hud-stim-label'),
+      stimPips: q('#hud-stim-pips'),
+      stimCount: q('#hud-stim-count'),
       stance: q('#hud-stance'),
       grenades: q('#hud-grenades'),
       wepCal: q('#hud-wep-cal'),
@@ -337,11 +349,16 @@ export class HUD {
       if (this.dmgArcTimer <= 0) this.el.damageArc.classList.add('hidden');
     }
 
-    // Qon vinyetkasi
+    // Qon vinyetkasi va [L] Taktik Ukol yashil tibbiy vinyetkasi
     const missingHp = (100 - player.hp) / 100;
     const hitFlash = player.timeSinceHit < 0.45 ? (1 - player.timeSinceHit / 0.45) * 0.45 : 0;
     const pulse = player.hp < 45 ? (Math.sin(performance.now() * 0.009) * 0.12 + 0.12) : 0;
     this.el.blood.style.opacity = Math.min(0.95, missingHp * 0.78 + hitFlash + pulse).toFixed(2);
+    if (this.el.stimVignette) {
+      const sBurst = player.stimActiveTimer > 0 ? Math.sin((player.stimActiveTimer / 0.78) * Math.PI) * 0.55 : 0;
+      const sAdr = player.adrenalineTimer > 0 ? Math.min(0.22, player.adrenalineTimer * 0.06) : 0;
+      this.el.stimVignette.style.opacity = Math.min(0.7, sBurst + sAdr).toFixed(2);
+    }
 
     const kb = settings.current.controls;
     const gp = settings.current.gameplay;
@@ -350,9 +367,32 @@ export class HUD {
     this.el.hpNum.textContent = hpInt;
     this.el.hpFill.style.width = `${hpInt}%`;
     if (this.el.hpTrail) this.el.hpTrail.style.width = `${Math.max(hpInt, Math.ceil(this.hpTrail))}%`;
-    this.el.hpFill.style.background = hpInt < 35 ? '#ef4444' : '#4ade80';
+    this.el.hpFill.style.background = player.adrenalineTimer > 0
+      ? 'linear-gradient(90deg, #10b981, #34d399)'
+      : (hpInt < 35 ? '#ef4444' : '#4ade80');
     this.el.stance.textContent = player.crouched ? "CHO'KKALAGAN" : (player.sprinting ? 'SPRINT' : 'TIK');
     this.el.grenades.textContent = `GRANATA: ${player.grenades.count} [${formatKeyCode(kb.grenade)}]`;
+
+    // [L] Taktik Ukol (3 ta shpris) holati
+    if (this.el.stimRow) {
+      const stims = player.stims ?? 3;
+      const maxStims = player.maxStims ?? 3;
+      const stimKey = formatKeyCode(kb.stim || 'KeyL');
+      const urgent = hpInt < 60 && stims > 0 && player.stimActiveTimer <= 0;
+      this.el.stimLabel.textContent = urgent ? `[${stimKey}] UKOL BOSING!` : `[${stimKey}] UKOL:`;
+      this.el.stimCount.textContent = `${stims}/${maxStims}`;
+      this.el.stimRow.classList.toggle('urgent', urgent);
+      this.el.stimRow.classList.toggle('empty', stims <= 0);
+      this.el.stimRow.classList.toggle('active', (player.adrenalineTimer || 0) > 0);
+      if (this.el.stimPips && this._lastRenderedStims !== stims) {
+        this._lastRenderedStims = stims;
+        let pipHtml = '';
+        for (let i = 0; i < maxStims; i++) {
+          pipHtml += `<i class="${i < stims ? 'on' : ''}"></i>`;
+        }
+        this.el.stimPips.innerHTML = pipHtml;
+      }
+    }
 
     // Qurol, Kalibr, O'q-dori va PSO-1 Optika
     const w = player.weapons.current;
@@ -385,6 +425,7 @@ export class HUD {
     if (holoEl) {
       const showHolo = !scoped && ads > 0.35;
       holoEl.style.opacity = showHolo ? Math.min(1, (ads - 0.35) * 2.2).toFixed(2) : '0';
+      holoEl.classList.toggle('reddot-only', w.opticType === 'reddot' || (w.opticType === 'iron' && w.id !== 'm4'));
     }
     const chStyle = gp.crosshairStyle || 'DYNAMIC';
     if (chStyle === 'OFF' || ads > 0.35) {

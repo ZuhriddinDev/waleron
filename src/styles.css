@@ -1776,3 +1776,587 @@ html, body {
   color: rgba(148, 163, 184, 0.75);
   text-align: center;
 }
+
+
+/* =====================================================================
+   [L] TAKTIK TIBBIY UKOL (3 TA SHPRIS) HUD INDIKATORI VA VINYETKASI
+   ===================================================================== */
+.stim-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 2;
+  background: radial-gradient(circle at center, transparent 58%, rgba(16, 185, 129, 0.42) 100%);
+  transition: opacity 0.12s ease;
+}
+
+.holo-sight.reddot-only .holo-ring {
+  display: none !important;
+}
+
+.stim-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 5px 11px;
+  background: linear-gradient(90deg, rgba(8, 22, 18, 0.86) 0%, rgba(12, 20, 28, 0.68) 100%);
+  border: 1px solid rgba(52, 211, 153, 0.34);
+  border-left: 3px solid #10b981;
+  font-family: var(--font-mono, monospace);
+  font-size: 11.5px;
+  letter-spacing: 0.12em;
+  color: #d1fae5;
+  backdrop-filter: blur(4px);
+}
+.stim-cross {
+  color: #34d399;
+  font-size: 13px;
+  font-weight: 700;
+  text-shadow: 0 0 8px rgba(52, 211, 153, 0.65);
+}
+.stim-label {
+  color: #a7f3d0;
+  font-weight: 600;
+}
+.stim-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.stim-pips i {
+  display: block;
+  width: 14px;
+  height: 7px;
+  background: rgba(148, 163, 184, 0.22);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  transform: skewX(-16deg);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+.stim-pips i.on {
+  background: linear-gradient(180deg, #6ee7b7 0%, #10b981 100%);
+  border-color: #34d399;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);
+}
+.stim-count {
+  color: #ffffff;
+  font-weight: 700;
+}
+@keyframes stimUrgentPulse {
+  0%, 100% { border-color: rgba(52, 211, 153, 0.55); box-shadow: 0 0 10px rgba(16, 185, 129, 0.28); }
+  50% { border-color: #facc15; box-shadow: 0 0 18px rgba(250, 204, 21, 0.55); }
+}
+.stim-row.urgent {
+  animation: stimUrgentPulse 0.9s infinite;
+}
+.stim-row.urgent .stim-label {
+  color: #fde047;
+}
+.stim-row.active {
+  border-left-color: #34d399;
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.5);
+}
+.stim-row.empty {
+  border-color: rgba(148, 163, 184, 0.22);
+  border-left-color: #64748b;
+  opacity: 0.68;
+}
+.stim-row.empty .stim-cross,
+.stim-row.empty .stim-label {
+  color: #94a3b8;
+  text-shadow: none;
+}
+
+/* =====================================================================
+   UNIVERSAL 3D QUROL USTAXONASI (GUNSMITH STUDIO 2.0)
+   ===================================================================== */
+.gunsmith-screen {
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  padding: 16px 24px 18px;
+  background: transparent;
+  overflow: hidden;
+}
+.gs-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 52%, transparent 26%, rgba(4, 7, 12, 0.52) 78%, rgba(3, 5, 9, 0.88) 100%),
+    linear-gradient(180deg, rgba(4, 7, 12, 0.88) 0%, transparent 18%, transparent 84%, rgba(4, 7, 12, 0.86) 100%);
+}
+
+.gs-top-bar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+}
+.gs-kicker {
+  display: block;
+  font-family: var(--font-mono, monospace);
+  font-size: 10.5px;
+  letter-spacing: 0.24em;
+  color: #f87171;
+}
+.gs-main-title {
+  margin: 2px 0 0;
+  font-family: 'Teko', var(--font-display), sans-serif;
+  font-size: clamp(28px, 3.2vw, 38px);
+  line-height: 0.92;
+  letter-spacing: 0.12em;
+  color: #ffffff;
+}
+
+.gs-loadout-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.gs-slot-pill {
+  padding: 6px 12px;
+  background: rgba(12, 17, 26, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-left: 3px solid #dc2626;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: #94a3b8;
+}
+.gs-slot-pill b {
+  color: #f8fafc;
+  margin-left: 4px;
+}
+
+.gs-weapon-strip {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(98px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.gs-wep-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 8px 11px;
+  background: rgba(11, 15, 23, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-top: 2px solid rgba(148, 163, 184, 0.3);
+  color: #cbd5e1;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+.gs-wep-tab:hover {
+  background: rgba(24, 32, 46, 0.9);
+  border-color: rgba(248, 113, 113, 0.45);
+}
+.gs-wep-tab.active {
+  background: linear-gradient(180deg, rgba(185, 28, 28, 0.36) 0%, rgba(14, 19, 28, 0.92) 100%);
+  border-color: rgba(248, 113, 113, 0.65);
+  border-top: 2px solid #ef4444;
+  color: #ffffff;
+}
+.gwt-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.gwt-role {
+  font-family: var(--font-mono, monospace);
+  font-size: 9.5px;
+  color: #94a3b8;
+  letter-spacing: 0.08em;
+}
+.gwt-slot {
+  padding: 1px 5px;
+  background: rgba(220, 38, 38, 0.28);
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  font-family: var(--font-mono, monospace);
+  font-size: 8.5px;
+  color: #fecaca;
+}
+.gwt-mods {
+  padding: 1px 5px;
+  background: rgba(16, 185, 129, 0.22);
+  border: 1px solid rgba(52, 211, 153, 0.5);
+  font-family: var(--font-mono, monospace);
+  font-size: 8.5px;
+  color: #6ee7b7;
+}
+.gwt-name {
+  font-family: var(--font-display, sans-serif);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.gs-workspace {
+  position: relative;
+  z-index: 3;
+  flex: 1;
+  min-height: 0;
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: minmax(290px, 355px) 1fr minmax(275px, 330px);
+  gap: 16px;
+}
+
+/* Chap Modifikatsiyalar Ustuni */
+.gs-left-panel,
+.gs-right-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: rgba(9, 13, 20, 0.84);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  backdrop-filter: blur(10px);
+  padding: 12px;
+}
+
+.gs-cat-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.gs-cat-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 7px 10px;
+  background: rgba(16, 22, 32, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-left: 3px solid transparent;
+  color: #cbd5e1;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.16s ease;
+}
+.gs-cat-btn:hover {
+  background: rgba(28, 37, 52, 0.9);
+}
+.gs-cat-btn.active {
+  background: rgba(185, 28, 28, 0.28);
+  border-color: rgba(248, 113, 113, 0.55);
+  border-left-color: #ef4444;
+  color: #ffffff;
+}
+.gcb-title {
+  font-family: var(--font-display, sans-serif);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.gcb-sub {
+  font-family: var(--font-mono, monospace);
+  font-size: 8.5px;
+  color: #94a3b8;
+  letter-spacing: 0.06em;
+}
+
+.gs-options-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 4px;
+}
+.gs-opt-card {
+  width: 100%;
+  padding: 10px 12px;
+  background: rgba(15, 20, 30, 0.86);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-left: 3px solid rgba(148, 163, 184, 0.35);
+  color: #e2e8f0;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.gs-opt-card:hover {
+  background: rgba(24, 32, 46, 0.95);
+  border-color: rgba(248, 113, 113, 0.45);
+}
+.gs-opt-card.equipped {
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.18) 0%, rgba(15, 22, 32, 0.92) 100%);
+  border-color: rgba(52, 211, 153, 0.58);
+  border-left-color: #10b981;
+}
+.goc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.goc-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.gs-camo-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  flex-shrink: 0;
+}
+.goc-name {
+  font-family: var(--font-display, sans-serif);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+}
+.goc-badge {
+  padding: 2px 6px;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  font-family: var(--font-mono, monospace);
+  font-size: 9px;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+.goc-badge.on {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: #34d399;
+  color: #6ee7b7;
+}
+.goc-desc {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  line-height: 1.38;
+  color: #94a3b8;
+}
+.goc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+.goc-pro, .goc-con {
+  font-family: var(--font-mono, monospace);
+  font-size: 9.5px;
+  padding: 2px 6px;
+  border-radius: 2px;
+}
+.goc-pro {
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, 0.3);
+}
+.goc-con {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+/* Markaziy 360° Interaktiv 3D Stend Oynasi */
+.gs-center-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  cursor: grab;
+  border: 1px dashed rgba(148, 163, 184, 0.14);
+  border-radius: 2px;
+  padding: 12px;
+}
+.gs-center-stage.dragging {
+  cursor: grabbing;
+  border-color: rgba(239, 68, 68, 0.38);
+}
+.gs-stage-hint {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  padding: 6px 14px;
+  background: rgba(8, 12, 18, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: rgba(203, 213, 225, 0.82);
+  pointer-events: none;
+}
+.gs-stage-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.gs-tool-btn {
+  padding: 9px 15px;
+  background: rgba(12, 17, 26, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  color: #e2e8f0;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.gs-tool-btn:hover,
+.gs-tool-btn.active {
+  background: rgba(30, 41, 59, 0.96);
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+.gs-tool-btn.fire {
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.88) 0%, rgba(153, 27, 27, 0.92) 100%);
+  border-color: #f87171;
+  color: #ffffff;
+  font-weight: 700;
+}
+.gs-tool-btn.fire:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(220, 38, 38, 0.45);
+}
+
+/* O'ng Ballistika va Ko'rsatkichlar Ustuni */
+.gs-right-panel {
+  justify-content: space-between;
+  gap: 10px;
+  overflow-y: auto;
+}
+.gsh-role {
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: #f87171;
+}
+.gsh-title {
+  margin: 3px 0 6px;
+  font-family: 'Teko', var(--font-display), sans-serif;
+  font-size: 28px;
+  line-height: 0.95;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+}
+.gsh-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: #94a3b8;
+}
+
+.gs-stat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(148, 163, 184, 0.15);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+}
+.gsr-top {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono, monospace);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: #cbd5e1;
+  margin-bottom: 4px;
+}
+.gsr-top b {
+  color: #ffffff;
+}
+.gsr-top em {
+  font-style: normal;
+  margin-left: 4px;
+}
+.gsr-top em.pos { color: #4ade80; }
+.gsr-top em.neg { color: #f87171; }
+.gsr-bar {
+  height: 6px;
+  background: rgba(30, 41, 59, 0.85);
+  overflow: hidden;
+}
+.gsr-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #64748b 0%, #e2e8f0 100%);
+  transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.gsr-fill.pos {
+  background: linear-gradient(90deg, #10b981 0%, #6ee7b7 100%);
+}
+.gsr-fill.neg {
+  background: linear-gradient(90deg, #dc2626 0%, #f87171 100%);
+}
+
+.gs-installed-box {
+  padding: 9px 11px;
+  background: rgba(15, 20, 30, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gib-title {
+  font-family: var(--font-mono, monospace);
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  color: #64748b;
+  margin-bottom: 2px;
+}
+.gib-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+}
+.gib-row span { color: #94a3b8; }
+.gib-row b {
+  color: #f1f5f9;
+  font-family: var(--font-mono, monospace);
+  font-size: 10.5px;
+  text-align: right;
+}
+
+.gs-slot-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.gs-slot-actions .tac-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+@media (max-width: 1120px) {
+  .gs-workspace {
+    grid-template-columns: 280px 1fr 255px;
+    gap: 10px;
+  }
+  .gs-weapon-strip {
+    grid-template-columns: repeat(4, minmax(110px, 1fr));
+  }
+}
+@media (max-width: 860px) {
+  .gs-workspace {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+  .gs-center-stage {
+    min-height: 250px;
+    order: -1;
+  }
+}

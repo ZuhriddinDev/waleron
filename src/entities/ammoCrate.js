@@ -64,13 +64,16 @@ export class AmmoCrateManager {
 
     if (nearCrate) {
       const iKey = formatKeyCode(settings.current.controls.interact);
-      hud.setInteractPrompt(`[${iKey}] — O'Q-DORI VA GRANATANI TO'LDIRISH`);
+      hud.setInteractPrompt(`[${iKey}] — O‘Q-DORI, GRANATA VA UKOLNI TO‘LDIRISH`);
       if (input.wasPressed(settings.current.controls.interact)) {
         player.weapons.refillAllReserve();
         player.grenades.count = Math.max(player.grenades.count, 3);
+        if (typeof player.stims === 'number') {
+          player.stims = Math.max(player.stims, player.maxStims || 3);
+        }
         nearCrate.cooldown = 18; // 18s dan keyin yana ishlatish mumkin
         sound.ammoResupply();
-        hud.showToast("O'Q-DORI TO'LDIRILDI · GRANATA: 3");
+        hud.showToast("O‘Q-DORI TO‘LDIRILDI · GRANATA: 3 · UKOL: 3/3");
       }
       return true;
     }
