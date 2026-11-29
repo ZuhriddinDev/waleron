@@ -96,6 +96,13 @@ export class Player {
     this.grenades.reset(3);
   }
 
+  refillAllAmmo() {
+    this.weapons.reset();
+    this.grenades.reset(3);
+    this.stims = this.maxStims;
+    if (this.alive) this.hp = 100;
+  }
+
   resize(w, h) {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();

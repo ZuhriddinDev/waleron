@@ -6,14 +6,14 @@ import { buildAnatomicalSoldier, updateSoldierAnimation } from '../entities/char
 /** Maxsus kuchlar ("OPER 707" va "Burgut") safdoshi anatomik 3D modeli */
 function buildAllyModel(memberId = 'temur', role = 'leader', suppressed = false) {
   if (memberId === 'ali') {
-    return buildAnatomicalSoldier({ role: 'ali', weaponId: 'sr3m', cacheKey: 'waleron_v3_ally_ali' });
+    return buildAnatomicalSoldier({ role: 'ali', weaponId: 'sr3m', cacheKey: 'waleron_v4_ally_ali' });
   }
   if (memberId === 'siroj') {
-    return buildAnatomicalSoldier({ role: 'siroj', weaponId: 'pkp', cacheKey: 'waleron_v3_ally_siroj' });
+    return buildAnatomicalSoldier({ role: 'siroj', weaponId: 'svd', cacheKey: 'waleron_v4_ally_siroj_svd' });
   }
   const rigRole = role === 'heavy' ? 'ally_heavy' : role === 'leader' ? 'ally_leader' : 'ally_assault';
-  const wep = role === 'heavy' ? 'pkp' : suppressed ? 'sr3m' : 'ak74';
-  return buildAnatomicalSoldier({ role: rigRole, weaponId: wep, cacheKey: `waleron_v3_${rigRole}_${wep}` });
+  const wep = role === 'heavy' ? 'pkp' : role === 'sniper' ? 'svd' : suppressed ? 'sr3m' : 'ak74';
+  return buildAnatomicalSoldier({ role: rigRole, weaponId: wep, cacheKey: `waleron_v4_${rigRole}_${wep}` });
 }
 
 const _aEye = new THREE.Vector3();
@@ -51,9 +51,9 @@ export class SquadSystem {
     if (rosterType === 'oper707') {
       roster = [];
       if (includeAli) {
-        roster.push({ id: 'ali', name: 'Kapitan Ali', role: 'leader', offset: new THREE.Vector3(-2.5, 0, -2.4) });
+        roster.push({ id: 'ali', name: 'Kapitan Ali', role: 'leader', offset: new THREE.Vector3(-2.8, 0, -3.2) });
       }
-      roster.push({ id: 'siroj', name: "Siroj Po'latov", role: 'heavy', offset: new THREE.Vector3(2.5, 0, -2.2) });
+      roster.push({ id: 'siroj', name: "Siroj Po'latov", role: 'sniper', offset: new THREE.Vector3(3.8, 0, -1.4) });
     } else {
       roster = [
         { id: 'temur', name: 'Kapitan Temur', role: 'leader', offset: new THREE.Vector3(-2.4, 0, -2.6) },
@@ -86,6 +86,9 @@ export class SquadSystem {
         roundsFired: 0,
         walkPhase: Math.random() * 6,
         flashTimer: 0,
+        overwatchPos: null,
+        overwatchTimer: 0,
+        flankPhase: Math.random() * Math.PI * 2,
         mesh,
       });
     }
@@ -245,15 +248,15 @@ export class SquadSystem {
     // Yaqin tirik dushmanlarni topish
     const activeEnemies = enemies.filter((e) => e.alive && !e.disposed);
 
-    // Siroj va Tarpeda do'stligi gameplay mexanikasi: Tarpeda og'ir yaralanganda Siroj himoyaga chiqib qutqaradi!
-    if (this.rosterType === 'oper707' && player.alive && player.hp < 34 && activeEnemies.length > 0 && (this.sirojSaveCooldown || 0) <= 0) {
+    // Siroj va Tarpeda do'stligi gameplay mexanikasi: Tarpeda og'ir yaralanganda Siroj merganlik zarbasi bilan qutqaradi!
+    if (this.rosterType === 'oper707' && player.alive && player.hp < 35 && activeEnemies.length > 0 && (this.sirojSaveCooldown || 0) <= 0) {
       const siroj = this.members.find((m) => m.id === 'siroj' && !m.wounded);
       if (siroj) {
-        this.sirojSaveCooldown = 32;
-        siroj.burstLeft = 9;
-        siroj.fireCd = 0.05;
+        this.sirojSaveCooldown = 30;
+        siroj.burstLeft = 2;
+        siroj.fireCd = 0.04;
         player.hp = Math.min(100, player.hp + 18);
-        this.hud.showRadio("Siroj Po'latov", '"Tarpeda, boshni eg! PKM bilan ularni bosib turaman — men borman, yiqilmaysan!"', 4.6);
+        this.hud.showRadio("Siroj Po'latov", '"Tarpeda, boshni eg! SVD bilan ularni to‘sib turaman — men borman, yiqilmaysan!"', 4.6);
       }
     }
 
@@ -263,19 +266,31 @@ export class SquadSystem {
 
       if (m.recoverTimer > 0) m.recoverTimer -= dt;
       if (m.reloadCd > 0) m.reloadCd -= dt;
+      if (m.overwatchTimer > 0) m.overwatchTimer -= dt;
+      m.flankPhase = (m.flankPhase || 0) + dt * 0.45;
 
-      // Ko'rinadigan eng yaqin dushman
+      // Ko'rinadigan dushmanni tanlash: Siroj (snayper) 165m gacha ko'radi va avval dushman SNAYPER / RPG hisobini oladi!
       let targetEnemy = null;
-      let bestDist = 85;
+      const maxScan = m.role === 'sniper' ? 165 : 92;
+      let bestScore = Infinity;
       _aEye.set(m.pos.x, m.pos.y + 1.45, m.pos.z);
 
       for (const e of activeEnemies) {
         const d = m.pos.distanceTo(e.pos);
-        if (d < bestDist) {
+        if (d < maxScan) {
           e.eyePos(_eEye);
           if (hasLineOfSight(_aEye, _eEye, colliders)) {
-            bestDist = d;
-            targetEnemy = e;
+            let score = d;
+            if (m.role === 'sniper') {
+              const eRole = String(e.role || e.weaponId || '').toLowerCase();
+              if (eRole.includes('sniper') || eRole.includes('orsis') || eRole.includes('svd')) score -= 95;
+              else if (eRole.includes('rpg')) score -= 75;
+              else if (e.pos.y > player.pos.y + 1.8) score -= 35;
+            }
+            if (score < bestScore) {
+              bestScore = score;
+              targetEnemy = e;
+            }
           }
         }
       }
@@ -284,7 +299,14 @@ export class SquadSystem {
         this.hadEnemiesVisible = true;
         this.chatterCooldown = 12;
         if (this.rosterType === 'oper707') {
-          this.hud.showRadio("Siroj Po'latov", '"Tarpeda, oldinda qurolli guruh! Panaga o\'t!"', 3.6);
+          const eRole = String(targetEnemy.role || targetEnemy.weaponId || '').toLowerCase();
+          if (eRole.includes('sniper') || eRole.includes('orsis')) {
+            this.hud.showRadio("Siroj Po'latov", '"Tarpeda, tepada dushman mergani! Optikamda ushladim!"', 3.8);
+          } else if (eRole.includes('rpg')) {
+            this.hud.showRadio("Siroj Po'latov", '"Diqqat, RPG hisobi! Uni men olaman, panaga o‘t!"', 3.8);
+          } else {
+            this.hud.showRadio("Siroj Po'latov", '"Tarpeda, oldinda qurolli guruh! Masofani ushlanglar!"', 3.6);
+          }
         } else {
           this.hud.showRadio('Sardor', '"Oldinda harakat bor, dushman!"', 3.6);
         }
@@ -292,14 +314,35 @@ export class SquadSystem {
         this.hadEnemiesVisible = false;
       }
 
-      // Mo'ljal harakat nuqtasi (Formation / Attack / Custom Valley Route / Wounded Hold)
+      // Mo'ljal harakat nuqtasi: Siroj mustaqil merganlik (overwatch) nuqtasini tanlaydi, Kapitan Ali qanotdan taktik olg'a siljiydi!
       let goal = new THREE.Vector3();
       if (m.wounded && m.woundedPos) {
         goal.copy(m.woundedPos);
       } else if (this.customTargets && this.customTargets[idx]) {
         goal.copy(this.customTargets[idx]);
+      } else if (m.role === 'sniper' && targetEnemy && this.order !== 'ATTACK') {
+        // Siroj o'yinchining ketidan ko'r-ko'rona chopib yurmaydi — u balandroq qanot nuqtada tizzalab snayperlik qiladi!
+        if (!m.overwatchPos || m.overwatchTimer <= 0 || m.overwatchPos.distanceTo(player.pos) > 22) {
+          const rightX = Math.cos(player.yaw);
+          const rightZ = -Math.sin(player.yaw);
+          const fwdX = -Math.sin(player.yaw);
+          const fwdZ = -Math.cos(player.yaw);
+          let bestOw = null;
+          let bestH = -999;
+          for (const side of [4.8, -4.8, 6.4, -6.4]) {
+            const cx = player.pos.x + rightX * side + fwdX * (-2.2);
+            const cz = player.pos.z + rightZ * side + fwdZ * (-2.2);
+            const cy = getTerrainHeight(cx, cz);
+            if (cy > bestH) {
+              bestH = cy;
+              bestOw = new THREE.Vector3(cx, cy, cz);
+            }
+          }
+          m.overwatchPos = bestOw || m.pos.clone();
+          m.overwatchTimer = 5.5;
+        }
+        goal.copy(m.overwatchPos);
       } else {
-        // O'yinchi atrofida taktik shaxmat tartibi (kamerani hech qachon to'smaydi!)
         const rightX = Math.cos(player.yaw);
         const rightZ = -Math.sin(player.yaw);
         const fwdX = -Math.sin(player.yaw);
@@ -307,11 +350,15 @@ export class SquadSystem {
 
         let lat = m.offset.x;
         let fwd = m.offset.z;
-        if (this.order === 'ATTACK' && targetEnemy) {
-          fwd = 6.5 + (m.role === 'assault' ? 2.5 : 0);
+        if (m.id === 'ali' && targetEnemy) {
+          // Kapitan Ali jang paytida mustaqil taktik qanot almashib oldinda boshqaradi
+          lat = m.offset.x + Math.sin(m.flankPhase) * 2.2;
+          fwd = this.order === 'COVER' ? -1.8 : 5.2;
+        } else if (this.order === 'ATTACK' && targetEnemy) {
+          fwd = m.role === 'sniper' ? 1.5 : 6.8 + (m.role === 'assault' ? 2.2 : 0);
         } else if (this.order === 'COVER') {
-          fwd = -2.2;
-          lat *= 0.8;
+          fwd = -2.4;
+          lat *= 0.85;
         }
         goal.set(
           player.pos.x + rightX * lat + fwdX * fwd,
@@ -333,10 +380,14 @@ export class SquadSystem {
       } else if (gDist > 1.35) {
         moveX = gx / gDist;
         moveZ = gz / gDist;
-        topSpd = gDist > 9 ? 6.8 : 4.8;
+        topSpd = gDist > 10 ? 6.9 : 4.9;
         m.crouched = this.stealthHoldFire && player.crouched;
       } else {
-        m.crouched = this.stealthHoldFire ? true : (!!targetEnemy && Math.random() < 0.02 ? true : m.crouched && !!targetEnemy);
+        if (m.role === 'sniper' && targetEnemy) {
+          m.crouched = true; // Siroj snayper miltig'ida nishonga olganda tizzalab aniq otadi
+        } else {
+          m.crouched = this.stealthHoldFire ? true : (!!targetEnemy && Math.random() < 0.02 ? true : m.crouched && !!targetEnemy);
+        }
       }
 
       // O'yinchi ko'zi oldini va o't ochish chizig'ini to'sib qolmaslik uchun aqlli chetlanish
@@ -372,27 +423,40 @@ export class SquadSystem {
         m.yaw = player.yaw;
       }
 
-      // Dushmanga o't ochish (3-5 o'qli burst, yashil-sariq do'stona trasserlar!)
+      // Dushmanga o't ochish (Siroj aniq SVD merganlik zarbasi, Ali taktik SR-3M burst!)
       m.fireCd -= dt;
       if (targetEnemy && !this.stealthHoldFire && m.recoverTimer <= 0 && m.reloadCd <= 0 && m.fireCd <= 0) {
-        if (m.burstLeft <= 0) m.burstLeft = m.role === 'heavy' ? 5 : 3;
+        if (m.burstLeft <= 0) {
+          m.burstLeft = m.role === 'sniper' ? 1 : m.role === 'heavy' ? 5 : 3;
+        }
         this._allyShoot(m, targetEnemy, onAllyKilledEnemy);
         m.burstLeft--;
         m.roundsFired++;
-        if (m.roundsFired >= 26) {
+        const magCap = m.role === 'sniper' ? 10 : 26;
+        if (m.roundsFired >= magCap) {
           m.roundsFired = 0;
-          m.reloadCd = 2.1;
+          m.reloadCd = 2.0;
           if (this.chatterCooldown <= 0) {
             this.chatterCooldown = 13;
-            const spk = this.rosterType === 'oper707' ? 'Kapitan Ali' : 'Sardor';
-            this.hud.showRadio(spk, '"O\'q almashtiryapman, yopib tur!"', 3.4);
+            if (m.id === 'siroj') {
+              this.hud.showRadio("Siroj Po'latov", '"SVD magazin almashtiryapman — Tarpeda, soniya yopib tur!"', 3.4);
+            } else {
+              const spk = this.rosterType === 'oper707' ? 'Kapitan Ali' : 'Sardor';
+              this.hud.showRadio(spk, '"O‘q almashtiryapman, yopib tur!"', 3.4);
+            }
           }
-        } else if (m.role === 'heavy' && !m.wounded && this.chatterCooldown <= 0 && Math.random() < 0.08) {
+        } else if (m.role === 'sniper' && !m.wounded && this.chatterCooldown <= 0 && Math.random() < 0.14) {
           this.chatterCooldown = 14;
-          const spk = this.rosterType === 'oper707' ? "Siroj Po'latov" : 'Jasur';
-          this.hud.showRadio(spk, '"Bosib turyapman, qanotdan o\'tinglar!"', 3.6);
+          this.hud.showRadio("Siroj Po'latov", '"Yuqori nuqtani tozalayapman, Tarpeda, oldinga siljiyver!"', 3.6);
+        } else if (m.id === 'ali' && !m.wounded && this.chatterCooldown <= 0 && Math.random() < 0.09) {
+          this.chatterCooldown = 14;
+          this.hud.showRadio('Kapitan Ali', '"OPER 707, qanotlardan siqib boringlar — to‘xtamang!"', 3.6);
         }
-        m.fireCd = m.burstLeft > 0 ? 0.11 : (m.wounded ? 1.6 : 0.75 + Math.random() * 0.85);
+        if (m.role === 'sniper') {
+          m.fireCd = m.burstLeft > 0 ? 0.38 : (1.45 + Math.random() * 0.65);
+        } else {
+          m.fireCd = m.burstLeft > 0 ? 0.11 : (m.wounded ? 1.6 : 0.75 + Math.random() * 0.85);
+        }
       }
 
       const hSpd = Math.hypot(m.vel.x, m.vel.z);
@@ -430,27 +494,39 @@ export class SquadSystem {
     m.mesh.userData.flash.visible = true;
     m.flashTimer = 0.045;
     if (this.stealthHoldFire) sound.suppressedShot(m.pos, true);
+    else if (m.role === 'sniper') sound.svdShot(m.pos, true);
     else if (m.role === 'heavy') sound.pkmShot(m.pos, true);
-    else if (m.id === 'ali') sound.m4Shot(m.pos, true);
+    else if (m.id === 'ali') (sound.sr3mShot ? sound.sr3mShot(m.pos, true) : sound.m4Shot(m.pos, true));
     else sound.ak74Shot(m.pos, true);
 
     const muzzle = new THREE.Vector3(0.16, m.crouched ? 1.05 : 1.32, -0.85)
       .applyAxisAngle(new THREE.Vector3(0, 1, 0), m.yaw)
       .add(m.pos);
 
+    const spread = m.role === 'sniper' ? 0.16 : 0.52;
     const hitPos = new THREE.Vector3(
-      enemy.pos.x + (Math.random() - 0.5) * 0.55,
-      enemy.pos.y + 1.15 + (Math.random() - 0.5) * 0.45,
-      enemy.pos.z + (Math.random() - 0.5) * 0.55
+      enemy.pos.x + (Math.random() - 0.5) * spread,
+      enemy.pos.y + (m.role === 'sniper' ? 1.38 : 1.15) + (Math.random() - 0.5) * (spread * 0.8),
+      enemy.pos.z + (Math.random() - 0.5) * spread
     );
 
-    this.particles.spawnTracer(muzzle, hitPos, 0x9eff66, 215, 0.030);
+    const trColor = m.role === 'sniper' ? 0xffe599 : 0x9eff66;
+    const trSpeed = m.role === 'sniper' ? 320 : 215;
+    this.particles.spawnTracer(muzzle, hitPos, trColor, trSpeed, m.role === 'sniper' ? 0.036 : 0.030);
 
-    // Muvozanatlangan yordamchi zarar (o'yinchi asosiy qahramon bo'lib qoladi, lekin otryad haqiqatan yordam beradi!)
-    if (Math.random() < 0.36) {
-      const killed = enemy.takeDamage(16);
-      this.particles.spawnBlood(hitPos, false);
-      if (killed) onAllyKilledEnemy?.(enemy);
+    // Siroj snayper miltig'ida kamroq lekin og'ir va aniq zarba beradi; boshqa safdoshlar muvozanatli ko'mak beradi
+    const hitChance = m.role === 'sniper' ? 0.62 : 0.36;
+    const dmg = m.role === 'sniper' ? 48 : 16;
+    if (Math.random() < hitChance) {
+      const killed = enemy.takeDamage(dmg);
+      this.particles.spawnBlood(hitPos, m.role === 'sniper');
+      if (killed) {
+        if (m.id === 'siroj' && this.chatterCooldown <= 0 && Math.random() < 0.35) {
+          this.chatterCooldown = 11;
+          this.hud.showRadio("Siroj Po'latov", '"Nishon olindi. Yana kim bor?"', 2.8);
+        }
+        onAllyKilledEnemy?.(enemy);
+      }
     }
   }
 

@@ -1,283 +1,285 @@
 import * as THREE from 'three';
-import { setActiveTerrain, makeBoxCollider } from '../../engine/physics.js';
+import { setActiveTerrain, getTerrainHeight, makeBoxCollider } from '../../engine/physics.js';
 import { createMapHelpers } from '../../level/mapBuilder.js';
-import {
-  buildUrbanBoulevard,
-  addUrbanVehicle,
-  addCityBlockBuilding,
-} from './shared/worldKit.js';
 import { Oper707MissionBase } from './shared/oper707Shared.js';
+import { buildSecretBunkerComplex } from './shared/worldKit.js';
 import { sound } from '../../audio/sound.js';
 
 /**
- * OPER 707 — 4-QISM: "SO'NGGI GAROV" (ID: 104)
- * Tungi shahar kvartallari, tom snayperlari, kutilmagan C4 bomba tuzog'i (45s taymer!) va tog' frontiga chaqiruv.
+ * WALERON — 4-BOB: "ARGIDON" (ID: oper707_04)
+ *  - Chimyon xatidagi kod (45.12.89.175...) tahlili: ARGIDON — harbiy va davlat tizimlarini falaj qiluvchi xavfli kiberqurol!
+ *  - Qalin o‘rmon orqali maxfiy harbiy majmuaga yashirin yaqinlashish (askarlar, BTR va zirhli texnika qo‘riqlovidagi baza)
+ *  - Yer osti bunkeri va ilmiy-tadqiqot laboratoriyasiga kirib, maxfiy bo‘linmani yengish
+ *  - ARGIDON kiberqurol konteynerini qo‘lga kiritish [E] va yer ustiga jang bilan yorib chiqish!
  */
 export class Oper707Mission4 extends Oper707MissionBase {
   constructor(ctx) {
     super(ctx, {
-      id: 104,
+      id: 'oper707_04',
       partNum: 4,
-      title: "So'nggi Garov",
+      title: 'ARGIDON',
+      loadoutType: 'stealth',
       includeAliInSquad: true,
-      deployCaption: '◈ TUNGI SHAHAR KVARTALI · 21:40 — ANTITERROR TOZALASH...',
+      deployCaption: '◈ 4-BOB: MAXFIY O‘RMON MAJMUASI · TUNGI REYD...',
       briefingLines: [
-        'OPER 707 — 4-QISM: "SO\'NGGI GAROV"',
-        'Hudud: Qo\'shni ma\'muriy kvartal va Markaziy maydon · Vaqt: 21:40',
-        'Xavf: Tom ustidagi snayperlar, CQB pistirmasi va minalashtirilgan ma\'muriy hovli',
-        'Vazifa: Kvartalni tozalang, C4 tuzog\'ini zararsizlantiring va pistirmani yanchib tashlang!',
+        '4-BOB: ARGIDON',
+        'Hudud: Qalin o‘rmon ichidagi maxfiy harbiy baza va yer osti laboratoriyasi',
+        'Ma’lumot: ARGIDON — harbiy aloqa va mudofaa tizimlarini ishdan chiqaruvchi xavfli kiberqurol',
+        'Vazifa: O‘rmon orqali bazaga suqilib kiring, yer osti bunkeridan ARGIDONni oling va qochib chiqing.',
       ],
       briefingDialogues: [
-        { speaker: 'MAYOR AKROM (SHTAB)', text: 'OPER 707, Prokuror aytganidek, dushman qoldiqlari qo\'shni kvartalda berkingan. Tomlarda snayperlar bor!', dur: 5.0 },
-        { speaker: 'KAPITAN ALI', text: 'Tungi ko\'rish moslamasini [N] tayyor tuting. Har bir deraza va balkonni tekshirib ilgarilaymiz.', dur: 4.8 },
-        { speaker: "SIROJ PO'LATOV", text: 'Tarpeda, SVD snaypering bugun juda asqotadi, tomdagilarni bitta-bitta terib tashla!', dur: 4.6 },
+        {
+          speaker: 'MAYOR AKROM (SHTAB)',
+          text: '"Mutaxassislar Chimyondagi xat kodini ochdi: ARGIDON — muhim harbiy tizimlarni falaj qiladigan xavfli kiberqurol."',
+          dur: 5.4,
+        },
+        {
+          speaker: 'MAYOR AKROM (SHTAB)',
+          text: '"Koordinatalar qalin o‘rmon ichidagi maxfiy harbiy inshoot va yer osti bunkerini ko‘rsatmoqda. ARGIDONni qo‘lga kiriting!"',
+          dur: 5.4,
+        },
+        {
+          speaker: 'KAPITAN ALI',
+          text: '"Tushunarli! O‘rmon qorong‘uligida glushitellar bilan yaqinlashamiz. [N] tugmasida tungi ko‘rish moslamasi (NVG) tayyor!"',
+          dur: 4.8,
+        },
       ],
     });
 
     setActiveTerrain({
-      minZ: -245,
-      maxZ: 28,
-      freeBounds: { minX: -36, maxX: 36, minZ: -235, maxZ: 25 },
-      centerX: () => 0,
-      halfWidth: () => 36,
-      height: () => 0,
+      minZ: -320,
+      maxZ: 68,
+      freeBounds: { minX: -32, maxX: 32, minZ: -315, maxZ: 64 },
+      centerX() {
+        return 0;
+      },
+      halfWidth(z) {
+        return z > -65 ? 28 : 13.0;
+      },
+      height(x, z) {
+        if (z <= -65) return 0; // Yer osti bunkeri tekis beton pol
+        return Math.sin(x * 0.16 + z * 0.12) * 0.28;
+      },
     });
 
+    this.argidonSecured = false;
     this._buildEnvironment();
-    this.bombTimer = -1;
-    this.bombBeepAcc = 0;
-    this.bombDefused = false;
   }
 
   _buildEnvironment() {
-    // 4-QISM: Markaziy Shifoxona — iliq peshin/oltin soat yorug'ligi (ko'rinish 100% aniq)
-    this.scene.background = new THREE.Color(0xc2a082);
-    this.scene.fog = new THREE.FogExp2(0xcfa989, 0.0052);
+    // Tungi qalin o'rmon va yer osti bunkeri atmosferasi
+    this.scene.background = new THREE.Color(0x091322);
+    this.scene.fog = new THREE.FogExp2(0x0f1c2e, 0.0085);
 
-    const hemi = new THREE.HemisphereLight(0xffebd4, 0x3b3530, 1.32);
-    const sun = new THREE.DirectionalLight(0xffc98a, 2.45);
-    sun.position.set(-44, 72, 30);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    const sc = sun.shadow.camera;
-    sc.left = -80; sc.right = 80; sc.top = 80; sc.bottom = -80; sc.near = 4; sc.far = 250;
-    this.root.add(hemi, sun);
+    const hemi = new THREE.HemisphereLight(0x5278a8, 0x1a261e, 1.05);
+    const moon = new THREE.DirectionalLight(0x9cc4f8, 1.75);
+    moon.position.set(36, 74, 42);
+    moon.castShadow = true;
+    moon.shadow.mapSize.set(2048, 2048);
+    const sc = moon.shadow.camera;
+    sc.left = -90; sc.right = 90; sc.top = 90; sc.bottom = -90; sc.near = 5; sc.far = 240;
+    this.root.add(hemi, moon);
 
-    this.map = createMapHelpers(this.root, this.colliders);
+    this.map = createMapHelpers(this.root, this.colliders, {
+      rockColor: 0x3b4450,
+      cliffColor: 0x29313b,
+      leafColor: 0x163222,
+    });
     this.barrels = this.map.barrels;
 
-    const basePlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(110, 290),
-      new THREE.MeshStandardMaterial({ color: 0x262c36, roughness: 0.92 })
+    // Tashqi o'rmon yer qatlami (z = +65 .. -66)
+    this.map.buildTerrainMesh({
+      width: 110,
+      length: 145,
+      zCenter: 0,
+      segX: 76,
+      segZ: 120,
+      groundColor: 0x263528,
+      cliffRise: 2.2,
+    });
+
+    // Qalin o'rmon archalari va toshlar (yashirin yaqinlashuv uchun)
+    for (let z = 54; z >= -52; z -= 11) {
+      for (const tx of [-18, -11, -5.5, 5.8, 11.5, 18.5]) {
+        if (Math.abs(tx) < 7 && z < -22) continue; // Baza old hovlisi ochiq
+        this.map.addTree(tx + Math.sin(z) * 1.4, z, 1.15);
+      }
+      this.map.addBoulder((z % 22 === 0 ? -4.2 : 4.2), z - 3, 1.7, 1.3, 1.6);
+    }
+
+    // Maxfiy o'rmon bazasi tashqi istehkomi (z = -28 .. -65)
+    this.map.addWatchtower(-14.5, -36, 5.8);
+    this.map.addWatchtower(14.5, -36, 5.8);
+    this.map.addSandbagWall(-5.2, -32, 4.4, 0.12);
+    this.map.addSandbagWall(5.2, -32, 4.4, -0.12);
+    this.map.addBarrel(-7.5, -46);
+    this.map.addBarrel(7.5, -46);
+    this.ammoCrates.addCrate(-3.5, -30);
+    this.ammoCrates.addCrate(0, -142);
+    this.ammoCrates.addCrate(0, -205);
+
+    // Yer osti bunkeri va Ilmiy-tadqiqot laboratoriyasi (z = -66 .. -312)
+    this.bunker = buildSecretBunkerComplex(this.root, this.colliders, this.map);
+    // 4-bobda mahbus figurasi kerak emas (Kapitan Ali biz bilan otryadda!)
+    if (this.bunker.aliPrisoner) this.bunker.aliPrisoner.visible = false;
+
+    // Ilmiy-tadqiqot markazida (z = -222) ko'k-qizil nur taratuvchi ARGIDON Kiberqurol Konteyneri!
+    const pedMat = this.map.mats.steel;
+    const ped = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.05, 1.1), pedMat);
+    ped.position.set(0, 0.52, -222);
+    this.root.add(ped);
+    this.colliders.push(makeBoxCollider(0, 0.52, -222, 1.4, 1.05, 1.1, 'metal'));
+
+    this.argidonCase = new THREE.Group();
+    this.argidonCase.position.set(0, 1.18, -222);
+    const caseBox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.24, 0.52),
+      new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.88, roughness: 0.22 })
     );
-    basePlane.rotation.x = -Math.PI / 2;
-    basePlane.position.set(0, 0, -108);
-    basePlane.receiveShadow = true;
-    this.root.add(basePlane);
-
-    buildUrbanBoulevard(this.root, this.colliders, { zStart: 28, zEnd: -230, roadWidth: 15 });
-
-    // Shahar binolari + pastroq snayper terrasali bloklar (h = 6.5m)
-    for (let z = 0; z >= -210; z -= 30) {
-      addCityBlockBuilding(this.root, this.colliders, -24, z, 16, 16, 20, 0x3b4452);
-      addCityBlockBuilding(this.root, this.colliders, 24, z, 16, 17, 20, 0x444c59);
-    }
-
-    // Snayper ayvonlari (z = -92 va z = -122, balandligi 4.5m)
-    this.sniperLedges = [
-      { x: -12.5, z: -92, h: 4.4 },
-      { x: 12.5,  z: -106, h: 4.4 },
-      { x: -12.5, z: -124, h: 4.4 },
-      { x: 12.5,  z: -132, h: 4.4 },
-    ];
-    for (const l of this.sniperLedges) {
-      addCityBlockBuilding(this.root, this.colliders, l.x, l.z, 7.5, l.h, 7.5, 0x525b69);
-    }
-
-    // Ko'cha mashinalari va pana joylar
-    addUrbanVehicle(this.root, this.colliders, -4.2, -18, 0.28, 'police');
-    addUrbanVehicle(this.root, this.colliders, 4.5, -42, -0.35, 'sedan');
-    addUrbanVehicle(this.root, this.colliders, -3.8, -76, 0.18, 'ambulance');
-    addUrbanVehicle(this.root, this.colliders, 4.8, -112, -0.22, 'van');
-    addUrbanVehicle(this.root, this.colliders, -4.6, -148, 0.40, 'white');
-
-    for (const [sx, sz] of [[-3.5, -56], [3.5, -96], [-4.0, -162], [4.0, -162]]) {
-      this.map.addSandbagWall(sx, sz, 4.0, 0);
-    }
-    this.ammoCrates.addCrate(-5.2, -54);
-    this.ammoCrates.addCrate(5.2, -142);
-    this.ammoCrates.addCrate(0, -184);
-
-    // Ma'muriy hovli paviloni va C4 Tuzoq konteyneri (z = -188)
-    this.map.addBunker(-14, -188);
-    this.map.addBunker(14, -188);
-    this.map.addBarrel(-6.5, -176);
-    this.map.addBarrel(6.5, -176);
-
-    const bombCrate = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.15, 1.2), this.map.mats.steel);
-    bombCrate.position.set(0, 0.58, -192);
-    this.bombLed = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
-    this.bombLed.position.set(0, 1.24, -192);
-    this.root.add(bombCrate, this.bombLed);
-    this.colliders.push(makeBoxCollider(0, 0.58, -192, 1.6, 1.15, 1.2, 'metal'));
-    this.bombPos = new THREE.Vector3(0, 0, -192);
+    const coreGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(0.52, 0.06, 0.28),
+      new THREE.MeshBasicMaterial({ color: 0xef4444 })
+    );
+    coreGlow.position.y = 0.13;
+    const caseLight = new THREE.PointLight(0xef4444, 6.5, 9);
+    caseLight.position.y = 0.4;
+    this.argidonCase.add(caseBox, coreGlow, caseLight);
+    this.root.add(this.argidonCase);
+    this.argidonPos = new THREE.Vector3(0, 1.1, -222);
   }
 
   _onEnterSector(sector) {
     this.interactables = [];
-    this.vehicles.clear();
-    this.bombTimer = -1;
-    this.hud.setStopwatch(null);
+    this.vehicles.dispose();
 
     if (sector === 1) {
-      this.player.reset(new THREE.Vector3(0, 0, 20), 0);
-      this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
-      this.spawner.spawnWave([
-        { x: -4.5, z: -20, role: 'cqb' },    { x: 4.5, z: -25, role: 'rifle' },
-        { x: -6.0, z: -38, role: 'rusher' }, { x: 5.5, z: -46, role: 'heavy' },
-        { x: -3.5, z: -58, role: 'rifle' },  { x: 4.8, z: -64, role: 'cqb' },
-        { x: -6.2, z: -72, role: 'rpg' },    { x: 6.0, z: -75, role: 'rifle' },
-      ]);
-      this.hud.setObjective('1-BOSQICH: TUNGI KVARTAL KIRISH KO\'CHALARINI TOZALANG');
-      this.hud.setWaveCounter(`DUSHMAN: ${this.spawner.remaining()}`);
-      this.radio.play([
-        { speaker: 'KAPITAN ALI', text: 'Qorong\'ida dushman mashinalar ortiga yashiringan. Ehtiyotkorlik bilan olg\'a!', dur: 4.5 },
-      ]);
-    } else if (sector === 2) {
-      if (this.player.pos.z > -65) {
-        this.player.pos.set(0, 0, -72);
-        this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
-      }
-      const defs = [
-        ...this.sniperLedges.map((l) => ({ x: l.x, y: l.h + 0.1, z: l.z, role: 'sniper', fixedPos: true })),
-        { x: -4.5, z: -98, role: 'rifle' },  { x: 4.5, z: -104, role: 'rusher' },
-        { x: -5.2, z: -118, role: 'heavy' }, { x: 5.0, z: -126, role: 'cqb' },
-        { x: -3.8, z: -136, role: 'rifle' }, { x: 4.2, z: -140, role: 'rpg' },
-      ];
-      this.spawner.spawnWave(defs);
-      this.hud.setObjective('2-BOSQICH: AYVON VA TOMLARDAGI SNAYPERLARNI HAMDA KO\'CHA GURUHINI YO\'Q QILING');
-      this.hud.setWaveCounter(`SNAYPER SEKTORI: ${this.spawner.remaining()}`);
-      this.radio.play([
-        { speaker: "SIROJ PO'LATOV", text: 'Lazer nurlarini ko\'ryapsizmi?! Baland ayvonlarda 4 ta snayper o\'tiribdi! Tarpeda, ularni ol!', dur: 4.8 },
-      ]);
-    } else if (sector === 3) {
-      if (this.player.pos.z > -135) {
-        this.player.pos.set(0, 0, -142);
-        this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
-      }
-      // Kutilmagan burilish: 55 soniyalik C4 bomba taymeri ishga tushadi!
-      this.bombDefused = false;
-      this.bombTimer = 55.0;
-      this.spawner.spawnWave([
-        { x: -7, z: -168, role: 'cqb' },    { x: 7, z: -168, role: 'rusher' },
-        { x: -9, z: -180, role: 'heavy' },  { x: 9, z: -180, role: 'cqb' },
-        { x: -4, z: -188, role: 'rusher' }, { x: 4, z: -188, role: 'rifle' },
-      ]);
-      this.hud.setObjective('3-BOSQICH: KUTILMAGAN TUZOQ! HOVLIDAGI C4 BOMBASINI VAQT TUGAMASDAN ZARARSIZLANTIRING [E]!');
-      this.addInteractable({
-        pos: this.bombPos,
-        radius: 3.6,
-        label: 'C4 PORTLOVCHI MOSLAMASINI KESIB O\'CHIRISH',
-        onUse: () => {
-          this.bombDefused = true;
-          this.bombTimer = -1;
-          this.bombLed.material.color.setHex(0x22c55e);
-          this.hud.setStopwatch(null);
-          sound.objectiveComplete();
-          this.hud.showToast('C4 BOMBA ZARARSIZLANTIRILDI!');
-          this._checkSectorClear();
-        },
-      });
-      this.radio.play([
-        { speaker: 'KAPITAN ALI', text: 'TUZOQ! Jangarilar ma\'muriy hovliga taymerli C4 o\'rnatibdi — 55 soniya qoldi! Tezroq yorib kiring!', dur: 5.0 },
-        { speaker: 'TARPEDA', text: 'Meni o\'t bilan yoping, simlarni o\'zim kesaman!', dur: 4.0 },
-      ]);
-    } else if (sector === 4) {
-      // Qarama-qarshi pistirma va BTR
-      this.vehicles.addBTR({
-        x: 0, z: -224, ry: 0, faction: 'enemy',
-        waypoints: [new THREE.Vector3(-4, 0, -212), new THREE.Vector3(4, 0, -212)],
-      });
-      this.spawner.spawnWave([
-        { x: -10, z: -206, role: 'rusher' }, { x: 10, z: -206, role: 'rusher' },
-        { x: -6, z: -214, role: 'rpg' },     { x: 6, z: -214, role: 'heavy' },
-        { x: -11, z: -222, role: 'rifle' },  { x: 11, z: -222, role: 'sniper' },
-        { x: -4, z: -228, role: 'cqb' },     { x: 4, z: -228, role: 'rifle' },
-      ]);
-      this.hud.setObjective('4-BOSQICH: SO\'NGGI QARSHI PISTIRMA VA BTR-80 NI TOR-MOR QILING!');
-      this.hud.setWaveCounter(`QARSHI HUJUM: ${this.spawner.remaining() + 1}`);
-      this.radio.play([
-        { speaker: "SIROJ PO'LATOV", text: 'Bomba o\'chdi-yu, lekin ko\'cha oxiridan ularning BTR mashinasi chiqib keldi! RPG tayyorla, do\'stim!', dur: 4.9 },
-      ]);
-    }
-  }
+      // 1-BOSQICH: Qalin o'rmon va tashqi zirhli qo'riqlovdan bunker darvozasigacha kirish
+      this.argidonSecured = false;
+      this.argidonCase.visible = true;
+      this.player.reset(new THREE.Vector3(0, getTerrainHeight(0, 52), 52), 0);
+      this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true, onlyTwoStealth: true });
 
-  _onUpdateMission(dt, _worldTime, enemyCallbacks) {
-    if (this.sector === 2) {
-      for (const e of this.enemies) {
-        if (!e.alive) continue;
-        const ledge = this.sniperLedges.find((l) => Math.hypot(l.x - e.pos.x, l.z - e.pos.z) < 2.2);
-        if (ledge && e.pos.y < ledge.h) {
-          e.pos.y = ledge.h + 0.1;
-          if (e.mesh) e.mesh.position.y = e.pos.y;
-        }
-      }
+      // Bazani qo'riqlayotgan dushman BTR-80 va Zirhli texnika + RPG o'q-dorisi
+      this.vehicles.addBTR({ x: -7.5, z: -48, ry: Math.PI * 0.9, faction: 'enemy', holdPosition: true });
+      this.vehicles.addTunguska({ x: 8.5, z: -54, ry: Math.PI * 1.1, holdPosition: true });
+      this.pickups.spawnDroppedWeapon({ weaponId: 'rpg', pos: new THREE.Vector3(-4.2, getTerrainHeight(-4.2, -28), -28), yaw: 0 });
+
+      this.spawner.spawnWave([
+        { x: -6.5, z: 12, role: 'assault' },
+        { x: 6.8, z: 4, role: 'sniper' },
+        { x: -14.5, z: -36, role: 'sniper' },
+        { x: 14.5, z: -36, role: 'sniper' },
+        { x: -4.2, z: -38, role: 'assault' },
+        { x: 4.5, z: -42, role: 'rpg' },
+        { x: 0, z: -58, role: 'heavy' },
+      ]);
+
+      this.hud.showToast('O‘RMON REYDI · MAXFIY BAZA TASHQI QO‘RIQLOVI');
+      this.hud.setObjective('BAZA QO‘RIQCHILARINI YENGIB YER OSTI BUNKERIGA KIRING', this.bunker.gatePos);
+
+      this.radio.play([
+        { delay: 400, speaker: 'SIROJ PO‘LATOV', text: '"Tarpeda, o‘rmon ichida soqchilar bor. Minoralardagi ikkita snayperni ovozsiz yechib olamiz."', dur: 4.6 },
+        { delay: 5400, speaker: 'KAPITAN ALI', text: '"Bunker kirishida BTR va zenit zirhli texnikasi turibdi — RPG bilan portlatamiz yoki bunkerga yorib kiramiz!"', dur: 5.0 },
+      ]);
+      return;
     }
 
-    if (this.sector === 3 && !this.bombDefused && this.bombTimer > 0) {
-      this.bombTimer -= dt;
-      this.hud.setStopwatch(`BOMBA: ${this.bombTimer.toFixed(1)}s`);
-      this.bombBeepAcc += dt;
-      const interval = this.bombTimer < 12 ? 0.32 : 0.85;
-      if (this.bombBeepAcc >= interval) {
-        this.bombBeepAcc = 0;
-        sound.c4Beep(this.bombTimer < 12);
-        this.bombLed.visible = !this.bombLed.visible;
+    if (sector === 2) {
+      // 2-BOSQICH: Yer osti bunkeri va Tadqiqot Laboratoriyasida maxfiy bo'linmaga qarshi jang -> ARGIDONni olish [E]
+      this.argidonSecured = false;
+      this.argidonCase.visible = true;
+      if (this.player.pos.z > -66) {
+        this.player.reset(new THREE.Vector3(0, 0, -72), 0);
       }
-      if (this.bombTimer <= 0) {
-        this.bombTimer = -1;
-        this.hud.setStopwatch(null);
-        sound.explosion(this.bombPos);
-        this.particles.spawnExplosion(this.bombPos, 3.2);
-        enemyCallbacks?.onHitPlayer?.(999, this.bombPos);
+      if (this.squad.members.length === 0) {
+        this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
       }
+      this.squad.setStealthHoldFire(false);
+      sound.startGeneratorHum(this.argidonPos);
+
+      this.spawner.spawnWave([
+        { x: -4.5, z: -116, role: 'assault' },
+        { x: 4.8, z: -124, role: 'heavy' },
+        { x: -5.2, z: -162, role: 'assault' },
+        { x: 5.5, z: -172, role: 'sniper' },
+        { x: -6.0, z: -210, role: 'heavy' },
+        { x: 6.0, z: -214, role: 'leader' },
+        { x: -3.2, z: -228, role: 'assault' },
+        { x: 3.5, z: -230, role: 'assault' },
+      ]);
+
+      this.hud.showToast('YER OSTI TADQIQOT BUNKERI · MAXFIY BO‘LINMA');
+      this.hud.setObjective('TADQIQOT LABORATORIYASINI TOZALAB "ARGIDON"NI QO‘LGA KIRITING', this.argidonPos);
+
+      this.radio.play([
+        { delay: 300, speaker: 'KAPITAN ALI', text: '"Yer osti majmuasidamiz! Markaziy server laboratoriyasida maxfiy elita qo‘riqchilari bor — oldinga!"', dur: 4.8 },
+      ]);
+      return;
+    }
+
+    if (sector === 3) {
+      // 3-BOSQICH: ARGIDON qo'lda — bunker chiqishiga qochib chiqish!
+      this.argidonSecured = true;
+      this.argidonCase.visible = false;
+      sound.startBaseSiren();
+
+      // Chiqish yo'lini to'smoqchi bo'lgan dushman pistirmasi (z = -160 .. -80)
+      this.spawner.spawnWave([
+        { x: -4.2, z: -172, role: 'assault' },
+        { x: 4.5, z: -166, role: 'assault' },
+        { x: -5.0, z: -128, role: 'heavy' },
+        { x: 5.0, z: -122, role: 'rpg' },
+        { x: -3.5, z: -86, role: 'assault' },
+        { x: 3.8, z: -82, role: 'leader' },
+      ]);
+
+      this.hud.showToast('TREVOGA! ARGIDON BILAN TASHQARIDAGI BTR TOMON QOCHING!');
+      this.hud.setObjective('BUNKER DARVOZASIDAN YER USTIGA YORIB CHIQING!', this.bunker.gatePos);
+
+      this.radio.play([
+        { delay: 200, speaker: 'MAYOR AKROM (ALOQA)', text: '"OPER 707, butun o‘rmon garnizoni oyoqqa turdi! Tashqaridagi zirhli mashinaga yetib oling — tezroq chiqing!"', dur: 5.2 },
+        { delay: 5600, speaker: 'SIROJ PO‘LATOV', text: '"Tarpeda, ARGIDONni mahkam ushla! Orqani men yopib boraman — chiqish darvozasiga yugur!"', dur: 4.6 },
+      ]);
     }
   }
 
   _checkSectorClear() {
-    if (this.sector === 1) {
-      const rem = this.spawner.remaining();
-      this.hud.setWaveCounter(rem > 0 ? `DUSHMAN: ${rem}` : null);
-      if (rem === 0) {
-        this.saveCheckpoint(2);
-        this.sector = 2;
-        this._onEnterSector(2);
-      }
-    } else if (this.sector === 2) {
-      const rem = this.spawner.remaining();
-      this.hud.setWaveCounter(rem > 0 ? `SNAYPER SEKTORI: ${rem}` : null);
-      if (rem === 0) {
-        this.saveCheckpoint(3);
-        this.sector = 3;
-        this._onEnterSector(3);
-      }
-    } else if (this.sector === 3) {
-      if (this.bombDefused && this.spawner.remaining() === 0) {
-        this.saveCheckpoint(4);
-        this.sector = 4;
-        this._onEnterSector(4);
-      }
-    } else if (this.sector === 4) {
-      const rem = this.spawner.remaining() + this.vehicles.aliveEnemyVehicles().length;
-      this.hud.setWaveCounter(rem > 0 ? `QARSHI HUJUM: ${rem}` : null);
-      if (rem === 0 && this.victoryTimer < 0) {
+    if (this.sector === 2 && this.spawner.remaining() === 0 && !this.argidonSecured && !this._argPromptAdded) {
+      this._argPromptAdded = true;
+      sound.objectiveComplete();
+      this.hud.showToast('LABORATORIYA TOZALANDI — ARGIDON MODULINI OLING!');
+      this.hud.setObjective('MARKAZIY STENDDAN "ARGIDON" KIBERQUROLINI OLING [E]', this.argidonPos);
+
+      this.addInteractable({
+        pos: this.argidonPos,
+        radius: 4.0,
+        label: '"ARGIDON" KIBERQUROL KONTEYNERINI OLISH',
+        onUse: () => {
+          sound.objectiveComplete();
+          this.saveCheckpoint(3);
+          this.startFromSector(3);
+        },
+      });
+    }
+  }
+
+  _onUpdateMission() {
+    // 1-bosqichda o'yinchi bunker darvozasiga (z < -64) kirsa 2-bosqichga o'tadi
+    if (this.sector === 1 && this.player.pos.z < -63) {
+      this.spawner.clear();
+      this.vehicles.dispose();
+      this.saveCheckpoint(2);
+      this.startFromSector(2);
+      return;
+    }
+
+    // 3-bosqichda ARGIDON bilan bunker og'ziga (z > -70) yetib chiqilganda 5-bobdagi BTR quvish sahnasiga o'tiladi!
+    if (this.sector === 3 && (this.player.pos.z > -70 || this.spawner.remaining() === 0 && this.player.pos.z > -95)) {
+      if (this.victoryTimer < 0) {
+        sound.stopBaseSiren();
         sound.objectiveComplete();
-        this.hud.setObjective('4-QISM BAJARILDI — SHAHAR TO\'LIQ XAVFSIZLANTIRILDI!');
-        this.radio.play([
-          { speaker: 'MAYOR AKROM (SHTAB)', text: 'OPER 707! Shahardagi operatsiya muvaffaqiyatli tugadi, lekin bu chalg\'ituvchi zarba ekan! Asosiy tank kolonnasi tog\' bazamizga bostirib bormoqda!', dur: 5.8 },
-          { speaker: 'KAPITAN ALI', text: 'Tushundik, o\'rtoq Mayor! Vertolyotga chiqamiz — tog\' frontiga qaytish vaqti keldi!', dur: 4.6 },
-        ]);
-        this.completeMission(7.0, 'SHAHAR OPERATSIYASI', 'C4 TUZOG\'I VA PISTIRMA BARTARAF ETILDI');
+        this.hud.showToast('BUNKERDAN CHIQILDI — ZIRHLI BTR QOCHISH BOSHLANMOQDA!');
+        this.completeMission(1.2, 'QO‘LGA KIRITILDI', 'ARGIDON KIBERQUROL TIZIMI');
       }
     }
   }

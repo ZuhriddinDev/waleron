@@ -1,249 +1,330 @@
 import * as THREE from 'three';
-import { setActiveTerrain, getTerrainHeight } from '../../engine/physics.js';
+import { setActiveTerrain, getTerrainHeight, getCanyonCenterX } from '../../engine/physics.js';
 import { createMapHelpers } from '../../level/mapBuilder.js';
-import {
-  buildUrbanBoulevard,
-  addUrbanVehicle,
-  addCityBlockBuilding,
-  buildMinistryBuilding,
-} from './shared/worldKit.js';
 import { Oper707MissionBase } from './shared/oper707Shared.js';
+import {
+  createSnowfallSystem,
+  buildChimyonMountainShelter,
+} from './shared/worldKit.js';
+import { buildAnatomicalSoldier, updateSoldierAnimation } from '../../entities/characterRig.js';
 import { sound } from '../../audio/sound.js';
 
 /**
- * OPER 707 — 3-QISM: "BOSIB OLINGAN SHAHAR" (ID: 103)
- * Zamonaviy shahar ko'chalari, barrikadalar va 2-qavatli Vazirlik binosi CQB jangi.
- * 4 bosqich: 1) Shahar chekkasi razvedkasi · 2) Markaziy prospekt va Vazirlik maydoniga yaqinlashish ·
- *            3) Binoning 1-qavat vestibyulini tozalash · 4) Zinapoyadan 2-qavatga ko'tarilib Prokurorni qutqarish!
+ * WALERON — 3-BOB: "CHIMYON: MAXFIY XAT" (ID: oper707_03)
+ *  - Qorli va sovuq Chimyon tog‘lari (tinimsiz yog‘ayotgan 3D qor muhiti bilan!)
+ *  - Glushitelli (ovoz pasaytirgichli) qurollar bilan maxfiy yaqinlashuv
+ *  - Yashirin tog‘ boshpanasi oldida qurolli guruh bilan tarang muzokara sahnasi -> dushman to‘satdan o‘t ochadi!
+ *  - Boshpanani tozalab, ichkaridan qora-qizil MAXFIY XAT ("ARGIDON" va 45.12.89.175.00.13.56.89.12.56.89 kodi) topiladi va bazaga qaytiladi.
  */
 export class Oper707Mission3 extends Oper707MissionBase {
   constructor(ctx) {
     super(ctx, {
-      id: 103,
+      id: 'oper707_03',
       partNum: 3,
-      title: 'Bosib Olingan Shahar',
+      title: 'Chimyon: Maxfiy xat',
+      loadoutType: 'stealth',
       includeAliInSquad: true,
-      deployCaption: '◈ SHAHAR MA\'MURIY MARKAZI · 19:30 — CQB SHTURM GURUHI...',
+      deployCaption: '◈ 3-BOB: CHIMYON QORLI TOG‘LARI · SOKIN YAQINLASHUV...',
       briefingLines: [
-        'OPER 707 — 3-QISM: "BOSIB OLINGAN SHAHAR"',
-        'Hudud: Markaziy prospekt va Vazirlik binosi · Vaqt: 19:30',
-        'Garovdagi shaxs: Viloyat Prokurori (Vazirlikning 2-qavat kabinetida)',
-        'Vazifa: Ko\'cha barrikadalarini yorib o\'ting, 2-qavatga chiqing va Prokurorni tirik qutqaring!',
+        '3-BOB: CHIMYON — MAXFIY XAT',
+        'Hudud: Chimyon tog‘ tizmasi · Sovuq qorli dovon va yashirin boshpana',
+        'Jihoz: Ovoz pasaytirgichli (glushitelli) maxsus qurollar',
+        'Vazifa: Yashirin boshpanaga shovqinsiz yaqinlashing, vaziyatni aniqlang va dalillarni qo‘lga kiriting.',
       ],
       briefingDialogues: [
-        { speaker: 'MAYOR AKROM (SHTAB)', text: 'OPER 707! Shahar markazidagi Vazirlik binosi jangarilar qo\'lida. Prokuror 2-qavatda garovda ushlab turilibdi.', dur: 5.2 },
-        { speaker: 'KAPITAN ALI', text: 'Bino ichida tor yo\'laklar va zinapoya jangi bo\'ladi. Granatani ehtiyot bo\'lib ishlating — garovdagiga zarar yetmasin!', dur: 5.0 },
-        { speaker: "SIROJ PO'LATOV", text: 'Tarpeda, eshikni sen ochasan, men orqangdan kirib burchaklarni tozalayman!', dur: 4.5 },
+        { speaker: 'MAYOR AKROM (SHTAB)', text: '"OPER 707, Chimyondagi qorli darada noma’lum qurolli guruh yashirin uchrashuv o‘tkazmoqda."', dur: 4.8 },
+        { speaker: 'KAPITAN ALI', text: '"Glushitellarni tekshiring! Shovqin ko‘tarmay boshpanaga chiqamiz — avval ularning kimligini bilishimiz shart."', dur: 5.0 },
       ],
     });
 
     setActiveTerrain({
-      minZ: -205,
+      minZ: -295,
       maxZ: 28,
-      freeBounds: { minX: -32, maxX: 32, minZ: -195, maxZ: 25 },
-      centerX: () => 0,
-      halfWidth: () => 32,
-      height: () => 0,
+      freeBounds: null,
+      centerX(z) {
+        return Math.sin(z * 0.024) * 7.2;
+      },
+      halfWidth(z) {
+        if (z < -195) return 22;
+        return 16;
+      },
+      height(x, z) {
+        const climb = Math.max(0, -z) * 0.042;
+        return climb + Math.sin(x * 0.22 + z * 0.17) * 0.22;
+      },
     });
 
+    this.parleyActive = false;
+    this.parleyTime = 0;
+    this.parleyDone = false;
+    this.parleyActors = [];
+    this.letterRead = false;
+
     this._buildEnvironment();
-    this.prosecutorSaved = false;
   }
 
   _buildEnvironment() {
-    // 3-QISM: Vazirlik binosi CQB — ochiq kunduzgi shahar yorug'ligi
-    this.scene.background = new THREE.Color(0x98bee0);
-    this.scene.fog = new THREE.FogExp2(0xb4cde2, 0.0046);
+    // Sovuq qishki/baland tog'li Chimyon osmoni va qalin tuman
+    this.scene.background = new THREE.Color(0x9bb4cc);
+    this.scene.fog = new THREE.FogExp2(0xb8cde0, 0.0068);
 
-    const hemi = new THREE.HemisphereLight(0xe4f1ff, 0x424852, 1.38);
-    const daySun = new THREE.DirectionalLight(0xfff2db, 2.6);
-    daySun.position.set(48, 82, 34);
-    daySun.castShadow = true;
-    daySun.shadow.mapSize.set(2048, 2048);
-    const sc = daySun.shadow.camera;
-    sc.left = -75; sc.right = 75; sc.top = 75; sc.bottom = -75; sc.near = 4; sc.far = 240;
-    this.root.add(hemi, daySun);
+    const hemi = new THREE.HemisphereLight(0xeef6ff, 0x64748b, 1.55);
+    const sun = new THREE.DirectionalLight(0xf8fbff, 2.35);
+    sun.position.set(42, 76, 28);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    const sc = sun.shadow.camera;
+    sc.left = -95; sc.right = 95; sc.top = 95; sc.bottom = -95; sc.near = 5; sc.far = 260;
+    this.root.add(hemi, sun);
 
     this.map = createMapHelpers(this.root, this.colliders, {
-      rockColor: 0x565f6b,
-      cliffColor: 0x3e4652,
+      rockColor: 0xcbd5e1,
+      cliffColor: 0x94a3b8,
+      leafColor: 0x1e3a2f,
     });
     this.barrels = this.map.barrels;
 
-    // Asfalt shahar maydoni va prospekti
-    const cityBase = new THREE.Mesh(
-      new THREE.PlaneGeometry(96, 260),
-      new THREE.MeshStandardMaterial({ color: 0x343a44, roughness: 0.9 })
-    );
-    cityBase.rotation.x = -Math.PI / 2;
-    cityBase.position.set(0, 0, -95);
-    cityBase.receiveShadow = true;
-    this.root.add(cityBase);
+    this.map.buildTerrainMesh({
+      width: 120,
+      length: 345,
+      zCenter: -135,
+      segX: 84,
+      segZ: 240,
+      groundColor: 0xdbe6f2,
+      cliffRise: 2.5,
+    });
+    this.map.buildCanyonCliffs(22, -290, 7.5);
 
-    buildUrbanBoulevard(this.root, this.colliders, { zStart: 28, zEnd: -156, roadWidth: 14 });
+    // Doimiy yog'uvchi 3D qor!
+    this.snow = createSnowfallSystem(this.root, 500);
 
-    // Ikki tomonda ko'p qavatli shahar binolari
-    const colors = [0x475569, 0x52525b, 0x3f4c5c, 0x57534e];
-    let idx = 0;
-    for (let z = 6; z >= -138; z -= 26) {
-      addCityBlockBuilding(this.root, this.colliders, -22, z, 15, 14 + (idx % 3) * 3.5, 18, colors[idx % 4]);
-      addCityBlockBuilding(this.root, this.colliders, 22, z, 15, 15 + ((idx + 1) % 3) * 3.5, 18, colors[(idx + 2) % 4]);
-      idx++;
+    // Qorli archalar va qoyalar
+    for (let z = -18; z >= -265; z -= 15) {
+      const cx = getCanyonCenterX(z);
+      this.map.addTree(cx - 8.5, z - 2, 1.12);
+      this.map.addTree(cx + 8.8, z + 3, 1.05);
+      this.map.addBoulder(cx + ((z % 30 === 0) ? -4.8 : 4.8), z - 5, 1.8, 1.4, 1.7);
     }
 
-    // Ko'cha avtomobillari, IIV va Tez yordam barrikadalari
-    addUrbanVehicle(this.root, this.colliders, -3.5, -14, 0.35, 'police');
-    addUrbanVehicle(this.root, this.colliders, 4.2, -18, -0.4, 'police');
-    addUrbanVehicle(this.root, this.colliders, -4.8, -48, 0.12, 'sedan');
-    addUrbanVehicle(this.root, this.colliders, 3.8, -66, -0.25, 'white');
-    addUrbanVehicle(this.root, this.colliders, -5.2, -96, 0.45, 'ambulance');
-    addUrbanVehicle(this.root, this.colliders, 4.6, -118, -0.32, 'van');
+    // Tashqi qorli soqchilar posti (z = -98)
+    const outCx = getCanyonCenterX(-98);
+    this.map.addSandbagWall(outCx - 3.2, -96, 4.0, 0.1);
+    this.map.addCrate(outCx + 3.4, -98, 1.4, 1.2, 1.4, 0.2);
+    this.map.addCampfire(outCx + 1.2, -101, 13);
+    this.ammoCrates.addCrate(outCx - 2.0, -94);
 
-    for (const [sx, sz] of [[-2.5, -36], [2.8, -82], [-3.2, -134], [3.2, -134]]) {
-      this.map.addSandbagWall(sx, sz, 3.8, 0);
-    }
-    this.map.addBarrel(-6.5, -56);
-    this.map.addBarrel(6.2, -104);
-    this.ammoCrates.addCrate(-5.5, -38);
-    this.ammoCrates.addCrate(5.5, -132);
+    // Yashirin Chimyon Tog' Boshpanasi (z = -236)
+    const shCx = getCanyonCenterX(-236);
+    this.shelter = buildChimyonMountainShelter(this.root, this.colliders, shCx, -236);
+    this.map.addSandbagWall(shCx - 6.2, -220, 4.2, 0.18);
+    this.map.addSandbagWall(shCx + 6.2, -220, 4.2, -0.18);
+    this.map.addBarrel(shCx - 5.2, -226);
+    this.ammoCrates.addCrate(shCx + 5.2, -218);
+  }
 
-    // 2-qavatli kiriladigan Vazirlik Binosi (z = -168)
-    this.ministry = buildMinistryBuilding(this.root, this.colliders, 0, -168);
-    this.ammoCrates.addCrate(6.5, -162, 0.02); // 1-qavat ichida zaxira
+  _clearParleyActors() {
+    for (const a of this.parleyActors) this.root.remove(a);
+    this.parleyActors = [];
   }
 
   _onEnterSector(sector) {
     this.interactables = [];
-    this.vehicles.clear();
+    this._clearParleyActors();
 
     if (sector === 1) {
-      this.player.reset(new THREE.Vector3(0, 0, 20), 0);
-      this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
-      this.spawner.spawnWave([
-        { x: -4.5, z: -22, role: 'rifle' },  { x: 4.8, z: -26, role: 'cqb' },
-        { x: -6.2, z: -38, role: 'heavy' },  { x: 5.5, z: -44, role: 'rifle' },
-        { x: -3.2, z: -55, role: 'rusher' }, { x: 6.0, z: -60, role: 'sniper' },
-        { x: -5.5, z: -68, role: 'rifle' },  { x: 3.5, z: -72, role: 'cqb' },
-      ]);
-      this.hud.setObjective('1-BOSQICH: SHAHAR PROSPEKTIDAGI TASHQI BARRIKADALARNI TOZALANG');
-      this.hud.setWaveCounter(`KO'CHA QO'RIQCHILARI: ${this.spawner.remaining()}`);
-      this.radio.play([
-        { speaker: 'KAPITAN ALI', text: 'Mashinalar ortidan pana sifatida foydalaning! Prospekt oxirida Vazirlik binosi joylashgan.', dur: 4.8 },
-        { speaker: "SIROJ PO'LATOV", text: 'Shahar ko\'chasida jang qilish tog\'dan kam emas ekan-a, Tarpeda! Oldindagi furgon ortida ikkita bor!', dur: 4.8 },
-      ]);
-    } else if (sector === 2) {
-      if (this.player.pos.z > -62) {
-        this.player.pos.set(0, 0, -68);
-        this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
-      }
-      // Vazirlik maydonini dushman BTR-80 zirhli mashinasi qo'riqlamoqda!
-      this.vehicles.addBTR({
-        x: 0, z: -144, ry: 0.22, faction: 'enemy',
-        waypoints: [new THREE.Vector3(-5, 0, -142), new THREE.Vector3(5, 0, -142)],
-      });
-      this.spawner.spawnWave([
-        { x: -6, z: -92, role: 'rifle' },   { x: 6, z: -96, role: 'rpg' },
-        { x: -8, z: -112, role: 'sniper' }, { x: 7, z: -115, role: 'heavy' },
-        { x: -5, z: -128, role: 'rusher' }, { x: 5, z: -130, role: 'cqb' },
-        { x: -9, z: -146, role: 'rifle' },  { x: 9, z: -146, role: 'rifle' },
-      ]);
-      this.hud.setObjective('2-BOSQICH: VAZIRLIK MAYDONIDAGI DUSHMAN BTR-80 VA QO\'RIQCHILARINI YO\'Q QILING');
-      this.hud.setWaveCounter(`MAYDON HIMOYASI: ${this.spawner.remaining() + 1}`);
-      this.radio.play([
-        { speaker: 'MAYOR AKROM (SHTAB)', text: 'Diqqat! Vazirlik zinasining oldiga dushman BTR-80 joylashtiribdi. [4] RPG-7 bilan uni safdan chiqaring!', dur: 5.0 },
-      ]);
-    } else if (sector === 3) {
-      if (this.player.pos.z > -130) {
-        this.player.pos.set(0, 0, -140);
-        this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
-      }
-      // 1-qavat vestibyuli dushmanlari
-      this.spawner.spawnWave([
-        { x: -3.5, z: -158, role: 'cqb' },  { x: 3.5, z: -158, role: 'cqb' },
-        { x: -7.5, z: -163, role: 'rusher' },{ x: 7.5, z: -164, role: 'heavy' },
-        { x: -4.2, z: -171, role: 'cqb' },  { x: 5.2, z: -172, role: 'rifle' },
-        { x: -8.0, z: -168, role: 'cqb' },  { x: 2.0, z: -174, role: 'cqb' },
-      ]);
-      this.hud.setObjective('3-BOSQICH: VAZIRLIK BINOSIGA KIRING VA 1-QAVAT VESTIBYULINI TOZALANG');
-      this.hud.setWaveCounter(`1-QAVAT CQB: ${this.spawner.remaining()}`);
-      this.radio.play([
-        { speaker: 'KAPITAN ALI', text: 'Bino ichiga kiryapmiz! Burchaklarni tekshiring, chap tomonda 2-qavatga chiquvchi marmar zinapoya bor!', dur: 5.0 },
-      ]);
-    } else if (sector === 4) {
-      // 2-qavatdagi CQB jangarilar (y = 4.2m ustida spawn bo'ladi -> Enemy o'z y balandligini customY bilan oladi!)
-      const f2Defs = [
-        { x: -3.5, y: 4.25, z: -173, role: 'cqb' },
-        { x: 1.5,  y: 4.25, z: -167, role: 'cqb' },
-        { x: 6.8,  y: 4.25, z: -167, role: 'heavy' },
-        { x: 2.2,  y: 4.25, z: -173, role: 'cqb' },
-        { x: 7.2,  y: 4.25, z: -173, role: 'rifle' },
-      ];
-      this.spawner.spawnWave(f2Defs);
-      this.hud.setObjective('4-BOSQICH: CHAP ZINAPOYADAN 2-QAVATGA CHIQING VA PROKURORNI OZOD QILING!');
-      this.hud.setWaveCounter(`2-QAVAT QO'RIQCHILARI: ${this.spawner.remaining()}`);
-      this.radio.play([
-        { speaker: "SIROJ PO'LATOV", text: '1-qavat toza! Tarpeda, chapdagi zinapoyadan 2-qavatga ko\'tarilamiz — Prokuror o\'ngdagi kabinetda!', dur: 4.9 },
-      ]);
-    }
-  }
+      // 1-BOSQICH: Glushitelli qurollar bilan qorli o'rmon soqchilaridan yashirin/sokin o'tish
+      const sx = getCanyonCenterX(8);
+      this.player.reset(new THREE.Vector3(sx, getTerrainHeight(sx, 8), 8), 0);
+      this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true, onlyTwoStealth: true });
 
-  _onUpdateMission() {
-    if (this.sector === 4) {
-      for (const e of this.enemies) {
-        if (e.alive && e.pos.y < 3.5 && e.pos.z < -160) {
-          e.pos.y = 4.25;
-          if (e.mesh) e.mesh.position.y = 4.25;
-        }
+      // Glushitelli SR-3M Vixr quroli ham tayyor turadi
+      this.pickups.spawnDroppedWeapon({ weaponId: 'sr3m', pos: new THREE.Vector3(sx + 1.8, getTerrainHeight(sx + 1.8, 4), 4), yaw: 0.1 });
+
+      const c1 = getCanyonCenterX(-98);
+      const c2 = getCanyonCenterX(-158);
+      this.spawner.spawnWave([
+        { x: c1 - 2.8, z: -92, role: 'assault' },
+        { x: c1 + 2.5, z: -102, role: 'sniper' },
+        { x: c2 - 3.6, z: -152, role: 'assault' },
+        { x: c2 + 3.8, z: -162, role: 'assault' },
+      ]);
+
+      this.hud.showToast('CHIMYON DOVONI · GLUSHITELLI YAQINLASHUV');
+      this.hud.setObjective('SOQCHILARNI SOKIN ZARARSIZLANTIRIB BOSHPANAGA YAQINLASHING', this.shelter.parleySpot);
+
+      this.radio.play([
+        { delay: 400, speaker: 'SIROJ PO‘LATOV', text: '"Qor qalin, oyoq tovushini yutadi. Glushiteldan aniq bittadan otamiz, Tarpeda."', dur: 4.5 },
+      ]);
+      return;
+    }
+
+    if (sector === 2) {
+      // 2-BOSQICH: Yashirin Boshpana oldida Tarang Muzokara Kinematik Sahnasi -> To'satdan O't Ochilishi!
+      this.parleyActive = true;
+      this.parleyTime = 0;
+      this.parleyShotFired = false;
+
+      const sp = this.shelter.parleySpot;
+      this.player.reset(sp.clone().add(new THREE.Vector3(0, 0, 5.5)), 0);
+      this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true, onlyTwoStealth: true });
+
+      // Eshik oldida turgan 3 nafar qurolli shaxs
+      for (const [dx, dz, role] of [[0, -3.5, 'leader'], [-2.6, -4.2, 'assault'], [2.6, -4.2, 'heavy']]) {
+        const posX = sp.x + dx;
+        const posZ = sp.z + dz;
+        const m = buildAnatomicalSoldier({ role: role === 'leader' ? 'enemy_leader' : 'enemy_assault', weaponId: 'aksu' });
+        m.position.set(posX, getTerrainHeight(posX, posZ), posZ);
+        m.rotation.y = Math.PI; // OPER 707 ga qarab turadi
+        this.root.add(m);
+        this.parleyActors.push(m);
       }
+
+      this.cutsceneCamera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 300);
+      this.hud.setObjective('MUZOKARA SAHNASI — [SPACE] O‘TKAZIB YUBORISH');
+      this.hud.showToast('YASHIRIN BOSHPANA · QUROLLI GURUH BILAN TO‘QNASHUV');
+
+      this.radio.play([
+        { delay: 400, speaker: 'KAPITAN ALI', text: '"Qurollarni ko‘tarmang! Biz gaplashish uchun keldik — bu hududda nima saqlayapsizlar?"', dur: 4.5 },
+        { delay: 5200, speaker: 'QUROLLI GURUH YETAKCHISI', text: '"Bu yerga qadam bosmasliginglar kerak edi... O‘ldiring ularni!!"', dur: 3.6 },
+      ]);
+      return;
+    }
+
+    if (sector === 3) {
+      // 3-BOSQICH: Boshpana Jangini Tozalash va Qora-Qizil Maxfiy Xatni O'qish [E]
+      this._clearParleyActors();
+      this.parleyActive = false;
+      this.cutsceneCamera = null;
+      this.shelter.letterGroup.visible = true;
+      this.letterRead = false;
+
+      const sp = this.shelter.parleySpot;
+      this.player.reset(sp.clone().add(new THREE.Vector3(-3.2, 0, 5.0)), 0);
+      if (this.squad.members.length === 0) {
+        this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
+      }
+      this.squad.setStealthHoldFire(false);
+
+      const shCx = this.shelter.doorPos.x;
+      this.spawner.spawnWave([
+        { x: shCx, z: -228, role: 'leader' },
+        { x: shCx - 3.5, z: -229, role: 'assault' },
+        { x: shCx + 3.5, z: -229, role: 'heavy' },
+        { x: shCx - 7.0, z: -234, role: 'rpg' },
+        { x: shCx + 7.2, z: -235, role: 'sniper' },
+        { x: shCx - 2.2, z: -237, role: 'assault' },
+        { x: shCx + 2.2, z: -238, role: 'assault' },
+      ]);
+
+      this.hud.showToast('DUSHMAN O‘T OCHDI! BOSHPANANI TOZALANG!');
+      this.hud.setObjective('BOSHPANA VA ATROFDAGI JANGARILARNI YO‘Q QILING', this.shelter.doorPos);
+
+      this.radio.play([
+        { delay: 150, speaker: 'KAPITAN ALI', text: '"Panaga!! O‘t oching — barchasini zararsizlantiring!"', dur: 3.6 },
+      ]);
     }
   }
 
   _checkSectorClear() {
-    if (this.sector === 1) {
-      const rem = this.spawner.remaining();
-      this.hud.setWaveCounter(rem > 0 ? `KO'CHA QO'RIQCHILARI: ${rem}` : null);
-      if (rem === 0) {
-        this.saveCheckpoint(2);
-        this.sector = 2;
-        this._onEnterSector(2);
-      }
-    } else if (this.sector === 2) {
-      const rem = this.spawner.remaining() + this.vehicles.aliveEnemyVehicles().length;
-      this.hud.setWaveCounter(rem > 0 ? `MAYDON HIMOYASI: ${rem}` : null);
-      if (rem === 0) {
-        this.saveCheckpoint(3);
-        this.sector = 3;
-        this._onEnterSector(3);
-      }
-    } else if (this.sector === 3) {
-      const rem = this.spawner.remaining();
-      this.hud.setWaveCounter(rem > 0 ? `1-QAVAT CQB: ${rem}` : null);
-      if (rem === 0) {
-        this.saveCheckpoint(4);
-        this.sector = 4;
-        this._onEnterSector(4);
-      }
-    } else if (this.sector === 4) {
-      const rem = this.spawner.remaining();
-      this.hud.setWaveCounter(rem > 0 ? `2-QAVAT QO'RIQCHILARI: ${rem}` : null);
-      if (rem === 0 && !this.prosecutorSaved) {
-        this.hud.setObjective('2-QAVAT KABINETIDAGI PROKURORNI YECHIB OZOD QILING [E]');
-        this.addInteractable({
-          pos: this.ministry.prosecutorPos,
-          radius: 3.4,
-          label: 'GAROVDAGI PROKURORNI OZOD QILISH',
-          onUse: () => {
-            this.prosecutorSaved = true;
-            this.ministry.prosecutor.userData.torso.position.y = 0.86; // O'rnidan turadi!
-            sound.objectiveComplete();
-            this.hud.setObjective('3-QISM BAJARILDI — VAZIRLIK OZOD ETILDI VA PROKUROR QUTQARILDI!');
-            this.radio.play([
-              { speaker: 'VILOYAT PROKURORI', text: 'Xudoga shukur, OPER 707! Ular qo\'shni kvartalda yana portlovchi tuzoq qoldirganini eshitdim — ehtiyot bo\'ling!', dur: 5.3 },
-              { speaker: 'TARPEDA', text: 'Shtab, «Ob\'ekt-1» sog\'-salomat! Qo\'shni kvartaldagi xavfni tekshirishga o\'tamiz.', dur: 4.5 },
-            ]);
-            this.completeMission(6.8, 'GAROVDAGI SHAXS', 'PROKUROR SOG\'-SALOMAT QUTQARILDI');
-          },
+    if (this.sector === 1 && this.spawner.remaining() === 0 && this.player.pos.z < -190) {
+      this.saveCheckpoint(2);
+      this.startFromSector(2);
+      return;
+    }
+
+    if (this.sector === 3 && this.spawner.remaining() === 0 && !this.letterRead && !this._letterPromptReady) {
+      this._letterPromptReady = true;
+      sound.objectiveComplete();
+      this.hud.showToast('BOSHPANA TOZALANDI — ICHKARINI TINTIB MAXFIY XATNI TOPING!');
+      this.hud.setObjective('BOSHPANA STOLIDAGI QORA-QIZIL MAXFIY XATNI O‘QING [E]', this.shelter.letterPos);
+
+      this.radio.play([
+        { delay: 300, speaker: 'SIROJ PO‘LATOV', text: '"Toza! Tarpeda, boshpana ichidagi stol ustiga qara — qora va qizil muhrli maxfiy xat turibdi!"', dur: 4.8 },
+      ]);
+
+      this.addInteractable({
+        pos: this.shelter.letterPos,
+        radius: 3.8,
+        label: 'QORA VA QIZIL MAXFIY XATNI OCHISH',
+        onUse: () => {
+          this.modalOpen = true;
+          this.input.enabled = false;
+          this.input.unlock();
+          this.ui.showSecretLetterModal({
+            onClose: () => {
+              this.modalOpen = false;
+              this.letterRead = true;
+              this.shelter.letterGroup.visible = false;
+              this.input.enabled = true;
+              sound.objectiveComplete();
+              this.hud.showToast('MAXFIY XAT VA "ARGIDON" KOORDINATALARI OLINDI!');
+              this.hud.setObjective('EVAKUATSIYA NUQTASIGA CHIQING — BAZAGA QAYTISH', this.shelter.parleySpot);
+
+              this.radio.play([
+                { delay: 250, speaker: 'TARPEDA', text: '"Kapitan, xatda ARGIDON degan tizim, tanklar va BTRlar shartnomasi hamda shifrlangan koordinatalar yozilgan."', dur: 5.2 },
+                { delay: 5700, speaker: 'KAPITAN ALI', text: '"Mayor Akrom, Chimyonda o‘ta muhim xat topdik. Kodni tahlil qilish uchun darhol bazaga qaytyapmiz!"', dur: 4.8 },
+              ]);
+
+              this.completeMission(10.5, 'TOPILGAN DALIL', 'ARGIDON MAXFIY XATI VA KOORDINATALAR');
+            },
+          });
+        },
+      });
+    }
+  }
+
+  _onUpdateMission(dt, worldTime) {
+    const camPos = this.getActiveCamera().position;
+    this.snow?.update(dt, worldTime, camPos);
+
+    // 1-bosqichda o'yinchi boshpanaga yaqinlashsa ham (hatto soqchini chetlab o'tsa ham) muzokara sahnasini boshlaymiz!
+    if (this.sector === 1 && this.player.pos.distanceTo(this.shelter.parleySpot) < 18) {
+      this.spawner.clear();
+      this.saveCheckpoint(2);
+      this.startFromSector(2);
+      return;
+    }
+
+    if (this.sector === 2 && this.parleyActive && this.cutsceneCamera) {
+      this.parleyTime += dt;
+      const t = this.parleyTime;
+      this.cutsceneCamera.aspect = window.innerWidth / window.innerHeight;
+      this.cutsceneCamera.updateProjectionMatrix();
+
+      const sp = this.shelter.parleySpot;
+      for (let i = 0; i < this.parleyActors.length; i++) {
+        updateSoldierAnimation(this.parleyActors[i].userData, {
+          dt,
+          speed: 0,
+          aiming: t > 6.5,
+          shootKick: t > 8.1 ? 0.9 : 0,
+          talking: i === 0 && t > 5.0 && t < 8.2,
+          idleSeed: i * 1.4,
         });
+      }
+
+      if (!this.parleyShotFired && t >= 8.1) {
+        this.parleyShotFired = true;
+        sound.aksuShot ? sound.aksuShot(sp) : sound.ak74Shot(sp, false);
+        this.particles.spawnTracer(
+          sp.clone().add(new THREE.Vector3(0, 1.4, -3.2)),
+          sp.clone().add(new THREE.Vector3(0.4, 1.3, 4.5)),
+          0xff5533,
+          240,
+          0.035
+        );
+      }
+
+      this.cutsceneCamera.position.set(
+        sp.x + THREE.MathUtils.lerp(4.2, 2.2, Math.min(1, t / 8.5)),
+        sp.y + 1.85,
+        sp.z + THREE.MathUtils.lerp(6.8, 3.2, Math.min(1, t / 8.5))
+      );
+      this.cutsceneCamera.lookAt(sp.x, sp.y + 1.45, sp.z - 3.5);
+
+      if ((t > 0.5 && this.input.wasPressed('Space')) || t >= 9.0) {
+        this.saveCheckpoint(3);
+        this.startFromSector(3);
       }
     }
   }

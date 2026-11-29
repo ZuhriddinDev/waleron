@@ -1,402 +1,446 @@
 import * as THREE from 'three';
-import { setActiveTerrain, getTerrainHeight } from '../../engine/physics.js';
+import { setActiveTerrain, getTerrainHeight, getCanyonCenterX } from '../../engine/physics.js';
 import { createMapHelpers } from '../../level/mapBuilder.js';
-import { createStoryCharacter3D } from './shared/worldKit.js';
 import { Oper707MissionBase } from './shared/oper707Shared.js';
+import {
+  addVillageHouse,
+  buildKartelResidence,
+  createStoryCharacter3D,
+} from './shared/worldKit.js';
+import { updateSoldierAnimation } from '../../entities/characterRig.js';
 import { sound } from '../../audio/sound.js';
 
 /**
- * OPER 707 — 12-QISM (FINAL): "QAHRAMONLAR UNUTILMAYDI" (ID: 112)
- * Asosiy dushman qal'asini ozod etish (3 ta katta jang bosqichi) +
- * QALBGA YETIB BORADIGAN KINEMATOGRAFIK FINAL:
- *  - Mayor Akrom nutqi -> Siroj Po'latov nutq boshlaydi -> Uzoqdan kutilmagan snayper o'qi!
- *  - Mayor Akrom: «SHIFOKOR QANIIIIII!» deb yuguradi; Kapitan Ali snayper tomonga otiladi!
- *  - Kamera Sirojga yaqinlashadi, atrof ovozlari pasayadi, Tarpeda Sirojning qo'lini mahkam ushlaydi...
- *  - So'nggi so'zlar -> Sukut -> Hazin xotira kuyi -> Siroj portreti va OPER 707 Yakuniy Poster ekrani!
+ * WALERON — 12-BOB: "SO‘NGGI OPERATSIYA" (ID: oper707_12)
+ *  - Azam Kartelning tog‘dagi mustahkamlangan qarorgohiga kirish va uy atrofi hamda ichida yirik jang
+ *  - Tarpeda va Azam Kartel o‘rtasidagi bevosita to‘qnashuv:
+ *    · Tarpeda yaralanadi, Azam Kartel uni o‘ldirishga yaqinlashadi
+ *    · Siroj Po‘latov yetib kelib Tarpedani qutqaradi, biroq dushman snayperi Sirojni og‘ir yaralaydi
+ *    · Azam Kartel Sirojga yaqinlashganda, Siroj so‘nggi kuchi bilan pichoqni Azam Kartelning bo‘yniga sanchib uni yo‘q qiladi
+ *    · Sirojning yarasi halokatli bo‘lib chiqadi — shoshilmasdan, sukunat va chuqur iztirob bilan vidolashuv sahnasi
+ *    · Sekin qorayish -> WALERON logotipi -> "Qahramonlar unutilmaydi." -> musiqa sekin so‘nadi.
  */
 export class Oper707Mission12 extends Oper707MissionBase {
   constructor(ctx) {
     super(ctx, {
-      id: 112,
+      id: 'oper707_12',
       partNum: 12,
-      title: 'Qahramonlar Unutilmaydi',
+      title: 'So‘nggi operatsiya',
+      loadoutType: 'oper707',
       includeAliInSquad: true,
-      deployCaption: '◈ SO\'NGGI TAYANCH QAL\'ASI · 06:30 — HAL QILUVCHI G\'ALABA SHTURMI...',
+      deployCaption: '◈ 12-BOB: SO‘NGGI OPERATSIYA · AZAM KARTEL QARORGOHI...',
       briefingLines: [
-        'OPER 707 — 12-QISM (FINAL): "QAHRAMONLAR UNUTILMAYDI"',
-        'Guruh: Mayor Akrom (Qo\'mondon), Kapitan Ali, Tarpeda, Siroj Po\'latov',
-        'Yakuniy vazifa: Dushmanning eng so\'nggi markaziy bazasini to\'liq ozod etish va Vatan sarhadlariga tinchlik qaytarish!',
+        '12-BOB: SO‘NGGI OPERATSIYA',
+        'Hudud: Azam Kartelning qoyadagi mustahkamlangan qarorgohi',
+        'Guruh: OPER 707 — Kapitan Ali, Tarpeda, Siroj Po‘latov (Mayor Akrom aloqada)',
+        'Vazifa: Qarorgohga bostirib kiring, barcha qarshilikni sindiring va Azam Kartelga chek qo‘ying.',
       ],
       briefingDialogues: [
-        { speaker: 'MAYOR AKROM (SHTAB)', text: 'OPER 707! Bugun barcha sinovlarimiz yakuniga yetadi. Men ham shturm guruhidan keyin bevosita baza maydoniga yetib boraman!', dur: 5.2 },
-        { speaker: 'KAPITAN ALI', text: 'Tarpeda, Siroj — bugun Vatanimiz tinchligi uchun so\'nggi nuqtani qo\'yamiz! Olg\'a!', dur: 4.8 },
-        { speaker: "SIROJ PO'LATOV", text: 'G\'alabadan keyin choyxonada osh mendan, yigitlar! Qani, boshladik!', dur: 4.5 },
+        { speaker: 'MAYOR AKROM (SHTAB)', text: '"OPER 707, bu so‘nggi hal qiluvchi amaliyot. Azam Kartel qarorgoh ichida qamalda — ehtiyot bo‘ling!"', dur: 5.0 },
+        { speaker: 'SIROJ PO‘LATOV', text: '"Tarpeda, Sariosiyodan beri yelka-yelka keldik. Bugun ham birga kirib, birga chiqamiz, do‘stim!"', dur: 5.0 },
       ],
     });
 
     setActiveTerrain({
-      minZ: -315,
-      maxZ: 28,
-      freeBounds: { minX: -50, maxX: 50, minZ: -308, maxZ: 25 },
-      centerX: () => 0,
-      halfWidth: () => 50,
+      minZ: -305,
+      maxZ: -145,
+      freeBounds: { minX: -28, maxX: 28, minZ: -298, maxZ: -150 },
+      centerX() {
+        return 0;
+      },
+      halfWidth() {
+        return 26;
+      },
       height(x, z) {
-        const rim = Math.max(0, Math.abs(x) - 42) * 0.65;
-        return rim + Math.sin(x * 0.08 + z * 0.07) * 0.20;
+        if (z < -238) return 2.5; // Qarorgoh hovlisi va uyi tekis plato
+        const k = Math.min(1, Math.max(0, (-155 - z) / 83));
+        return k * 2.5 + Math.sin(x * 0.18 + z * 0.12) * 0.14;
       },
     });
 
-    this._buildEnvironment();
     this.finaleActive = false;
-    this.finalePhase = 'NONE';
     this.finaleTime = 0;
+    this.finaleStepFlags = {};
+    this.finaleActors = [];
+
+    this._buildEnvironment();
   }
 
   _buildEnvironment() {
-    this.scene.background = new THREE.Color(0x283852);
-    this.scene.fog = new THREE.FogExp2(0x4b4a58, 0.0062);
+    // Tong oldi g'ira-shira va jiddiy dramatik yorug'lik
+    this.scene.background = new THREE.Color(0x222938);
+    this.scene.fog = new THREE.FogExp2(0x323949, 0.0056);
 
-    const hemi = new THREE.HemisphereLight(0xffdcb0, 0x1e2430, 1.25);
-    const sun = new THREE.DirectionalLight(0xffbe6b, 2.55);
-    sun.position.set(52, 68, -30);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    const sc = sun.shadow.camera;
-    sc.left = -110; sc.right = 110; sc.top = 110; sc.bottom = -110; sc.near = 5; sc.far = 290;
-    this.root.add(hemi, sun);
+    const hemi = new THREE.HemisphereLight(0xd8e2f0, 0x2b2d34, 1.32);
+    const dawnSun = new THREE.DirectionalLight(0xffb56b, 2.55);
+    dawnSun.position.set(48, 64, -120);
+    dawnSun.castShadow = true;
+    dawnSun.shadow.mapSize.set(2048, 2048);
+    const sc = dawnSun.shadow.camera;
+    sc.left = -90; sc.right = 90; sc.top = 90; sc.bottom = -90; sc.near = 5; sc.far = 240;
+    this.root.add(hemi, dawnSun);
 
     this.map = createMapHelpers(this.root, this.colliders, {
-      rockColor: 0x565c66,
-      cliffColor: 0x3e444f,
-      leafColor: 0x26442c,
+      rockColor: 0x545b66,
+      cliffColor: 0x3b424d,
+      leafColor: 0x223b28,
     });
     this.barrels = this.map.barrels;
 
     this.map.buildTerrainMesh({
-      width: 155,
-      length: 375,
-      zCenter: -145,
-      segX: 94,
-      segZ: 250,
-      groundColor: 0x50564b,
-      cliffRise: 2.2,
+      width: 110,
+      length: 185,
+      zCenter: -225,
+      segX: 76,
+      segZ: 150,
+      groundColor: 0x4b5248,
+      cliffRise: 2.4,
     });
+    this.map.buildCanyonCliffs(-148, -300, 7.5);
 
-    // Qal'a old istehkomlari va darvozasi (z = -95)
-    this.map.addStoneWall(-24, -95, 26, 3.6, 1.2, 'concrete');
-    this.map.addStoneWall(24, -95, 26, 3.6, 1.2, 'concrete');
-    this.map.addWatchtower(-36, -98, 6.0);
-    this.map.addWatchtower(36, -98, 6.0);
+    // Tashqi qo'riqchi binolar va minoralar
+    addVillageHouse(this.root, this.colliders, -14.5, -195, 7.8, 7.0, 0.1);
+    addVillageHouse(this.root, this.colliders, 14.5, -198, 7.8, 7.0, -0.1);
+    this.map.addWatchtower(-15.5, -236, 5.8);
+    this.map.addWatchtower(15.5, -236, 5.8);
+    this.map.addSandbagWall(-5.2, -214, 4.5, 0.1);
+    this.map.addSandbagWall(5.2, -214, 4.5, -0.1);
+    this.map.addBarrel(-3.8, -220);
+    this.map.addBarrel(3.8, -222);
 
-    // Markaziy zirhli hovli va Qo'mondonlik maydoni (z = -175 .. -275)
-    for (const sx of [-18, -6, 6, 18]) {
-      this.map.addSandbagWall(sx, -52, 4.5, 0);
-      this.map.addSandbagWall(sx, -135, 4.8, 0);
-    }
-    this.map.addBunker(-22, -178);
-    this.map.addBunker(22, -178);
-    this.map.addBunker(0, -278);
-    this.map.addWatchtower(-28, -245, 6.2);
-    this.map.addWatchtower(28, -245, 6.2);
+    this.ammoCrates.addCrate(-2.5, -182);
+    this.ammoCrates.addCrate(2.5, -242);
 
-    for (const [ax, az] of [[0, -48], [-7, -132], [7, -192], [0, -238]]) {
-      this.ammoCrates.addCrate(ax, az);
-    }
-    for (const [bx, bz] of [[-11, -66], [11, -118], [-14, -165], [14, -210]]) {
-      this.map.addBarrel(bx, bz);
-    }
+    // Azam Kartelning Mustahkamlangan Qarorgohi (z = -265)
+    this.residence = buildKartelResidence(this.root, this.colliders, 0, -265);
+  }
 
-    // FINAL SAHNASI 3D AKTYORLARI (Mayor Akrom, Kapitan Ali, Siroj Po'latov, Tarpeda + qo'l ushlash po'zasi)
-    this.finaleStage = new THREE.Group();
-    this.finaleStage.visible = false;
-    this.fMayor = createStoryCharacter3D('mayor');
-    this.fAli = createStoryCharacter3D('ali');
-    this.fSiroj = createStoryCharacter3D('siroj');
-    this.fTarpeda = createStoryCharacter3D('tarpeda');
-    this.finaleStage.add(this.fMayor, this.fAli, this.fSiroj, this.fTarpeda);
-    this.root.add(this.finaleStage);
-
-    this.finaleCam = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.08, 240);
+  _clearFinaleActors() {
+    for (const a of this.finaleActors) this.root.remove(a);
+    this.finaleActors = [];
   }
 
   _onEnterSector(sector) {
     this.interactables = [];
-    this.finaleActive = false;
-    this.finaleStage.visible = false;
-    this.cutsceneCamera = null;
+    this.vehicles.dispose();
+    this._clearFinaleActors();
 
     if (sector === 1) {
-      this.vehicles.clear();
-      this.helis.clear();
-      this.player.reset(new THREE.Vector3(0, getTerrainHeight(0, 20), 20), 0);
+      // 1-BOSQICH: Qarorgoh tashqi qo'rg'oni va hovlisidagi og'ir jang!
+      this.finaleActive = false;
+      this.player.reset(new THREE.Vector3(0, getTerrainHeight(0, -162), -162), 0);
       this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
 
-      // Ittifoqchi T-72 Tank va Mi-24 shturmni qo'llab-quvvatlaydi
-      this.vehicles.addTank({
-        x: -11, z: 6, ry: 0, faction: 'ally', driveable: true,
-        waypoints: [new THREE.Vector3(-11, 0, -45), new THREE.Vector3(-10, 0, -82)],
-      });
-      this.helis.spawnOrbitingGunship({ center: new THREE.Vector3(0, 0, -160), radius: 62, height: 32, faction: 'ally' });
+      this.vehicles.addTank({ x: 0, z: -228, ry: Math.PI, faction: 'enemy', holdPosition: true });
+      this.pickups.spawnDroppedWeapon({ weaponId: 'rpg', pos: new THREE.Vector3(-3.0, getTerrainHeight(-3, -178), -178), yaw: 0 });
 
-      this.vehicles.addBTR({
-        x: 9, z: -86, ry: Math.PI, faction: 'enemy',
-        waypoints: [new THREE.Vector3(9, 0, -68), new THREE.Vector3(5, 0, -76)],
-      });
       this.spawner.spawnWave([
-        { x: -14, z: -32, role: 'rifle' },  { x: 14, z: -36, role: 'rusher' },
-        { x: -6, z: -48, role: 'rpg' },     { x: 6, z: -52, role: 'heavy' },
-        { x: -16, z: -68, role: 'sniper' }, { x: 16, z: -72, role: 'rifle' },
-        { x: -8, z: -84, role: 'rusher' },  { x: 8, z: -88, role: 'rpg' },
-        { x: -4, z: -92, role: 'heavy' },   { x: 4, z: -94, role: 'rifle' },
+        { x: -5.5, z: -194, role: 'assault' },
+        { x: 5.5, z: -196, role: 'rpg' },
+        { x: -15.5, z: -236, role: 'sniper' },
+        { x: 15.5, z: -236, role: 'sniper' },
+        { x: -4.8, z: -238, role: 'heavy' },
+        { x: 4.8, z: -238, role: 'assault' },
+        { x: 0, z: -244, role: 'leader' },
       ]);
-      this.hud.setObjective('1-BOSQICH: TASHQI QAL\'A DARVOZASINI VA BTR MUDOFAASINI YORIB KIRING!');
-      this._syncCombatHud();
-    } else if (sector === 2) {
-      if (this.player.pos.z > -88) {
-        this.player.pos.set(0, getTerrainHeight(0, -98), -98);
+
+      this.hud.showToast('QARORGOH HOVLISI · TASHQI MUDOFAANI YORING!');
+      this.hud.setObjective('QARORGOH ATROFIDAGI ZIRHLI QO‘RIQLOV VA MERGANLARNI YO‘Q QILING', this.residence.mansionDoorPos);
+      return;
+    }
+
+    if (sector === 2) {
+      // 2-BOSQICH: Qarorgoh Ichiga Kirish, Uy Ichidagi Katta Jang va Azam Kartel bilan Yuzma-Yuz To'qnashuv!
+      this.finaleActive = false;
+      if (this.player.pos.z > -242) {
+        this.player.reset(new THREE.Vector3(0, getTerrainHeight(0, -246), -246), 0);
+      }
+      if (this.squad.members.length === 0) {
         this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
       }
-      this.vehicles.addTank({
-        x: -12, z: -195, ry: 0, faction: 'enemy',
-        waypoints: [new THREE.Vector3(-12, 0, -162), new THREE.Vector3(-8, 0, -150)],
-      });
-      this.vehicles.addTunguska({
-        x: 12, z: -202, ry: 0, faction: 'enemy',
-        waypoints: [new THREE.Vector3(12, 0, -166), new THREE.Vector3(8, 0, -154)],
-      });
+
       this.spawner.spawnWave([
-        { x: -16, z: -142, role: 'rifle' },  { x: 16, z: -144, role: 'rpg' },
-        { x: -8, z: -158, role: 'heavy' },   { x: 8, z: -160, role: 'rusher' },
-        { x: -18, z: -176, role: 'sniper' }, { x: 18, z: -178, role: 'sniper' },
-        { x: -6, z: -188, role: 'rpg' },     { x: 6, z: -190, role: 'heavy' },
-        { x: -12, z: -204, role: 'rusher' }, { x: 12, z: -206, role: 'rifle' },
+        { x: -6.5, z: -256, role: 'assault' },
+        { x: 6.5, z: -256, role: 'heavy' },
+        { x: -8.2, z: -264, role: 'assault' },
+        { x: 8.2, z: -264, role: 'rpg' },
+        { x: -4.2, z: -271, role: 'heavy' },
+        { x: 4.2, z: -271, role: 'assault' },
+        { x: 0, z: -274.5, role: 'leader' }, // Ichki zal qo'riqchilari boshlig'i
       ]);
-      this.hud.setObjective('2-BOSQICH: BAZA MARKAZIDAGI 2 TA T-72 TANKNI VA MUDOFAA CHIZIG\'INI YAKSON QILING!');
-      this._syncCombatHud();
+
+      this.hud.showToast('QARORGOH ICHIDA · AZAM KARTEL ZALIGA YORIB KIRING!');
+      this.hud.setObjective('QARORGOH ICHIDAGI SHIDDATLI JANGDA BARCHA QO‘RIQCHILARNI YENGING', this.residence.confrontationPos);
+
       this.radio.play([
-        { speaker: 'KAPITAN ALI', text: 'Markaziy maydonda ikkita og\'ir T-72 tanki turibdi! RPG-7 bilan ikkalasini ham portlating!', dur: 4.8 },
+        { delay: 250, speaker: 'KAPITAN ALI', text: '"Ichkaridamiz! Ustunlar ortidan o‘t ochishyapti — Azam Kartel markaziy zalda!"', dur: 4.6 },
       ]);
-    } else if (sector === 3) {
-      if (this.vehicles.controlled) this.vehicles.dismountVehicle(this.player, this.squad);
-      this.spawner.spawnWave([
-        { x: -15, z: -226, role: 'rusher' }, { x: 15, z: -226, role: 'rusher' },
-        { x: -8, z: -238, role: 'heavy' },   { x: 8, z: -238, role: 'rpg' },
-        { x: -16, z: -250, role: 'sniper' }, { x: 16, z: -250, role: 'sniper' },
-        { x: -5, z: -260, role: 'cqb' },     { x: 5, z: -260, role: 'heavy' },
-        { x: -10, z: -268, role: 'rpg' },    { x: 10, z: -268, role: 'rifle' },
-        { x: -3, z: -272, role: 'heavy' },   { x: 3, z: -272, role: 'cqb' },
-      ]);
-      this.hud.setObjective('3-BOSQICH: SO\'NGGI SHTURM — BOSH QO\'MONDONLIK MAYDONINI TO\'LIQ OZOD ETING!');
-      this._syncCombatHud();
-      this.radio.play([
-        { speaker: "SIROJ PO'LATOV", text: 'Oxirgi guruh qoldi, Tarpeda! Vatan uchun — OLG\'A, OPER 707!!', dur: 4.6 },
-      ]);
+      return;
+    }
+
+    if (sector === 3) {
+      // 3-BOSQICH: TARPEDA, AZAM KARTEL VA SIROJ PO'LATOV — KAMPANIYANING HISSIY YAKUNI!
+      this._startEmotionalFinaleSequence();
     }
   }
 
-  _syncCombatHud() {
-    const rem = this.spawner.remaining() + this.vehicles.aliveEnemyVehicles().length;
-    this.hud.setWaveCounter(rem > 0 ? `SO'NGGI JANG: ${rem}` : null);
-  }
-
-  /**
-   * 4-BOSQICH: BARCHA MATNLAR VA HARAKATLAR ANIQ KETMA-KETLIKDA ISHLAYDIGAN EMOTSIONAL FINAL!
-   */
-  _startEmotionalFinale() {
+  _startEmotionalFinaleSequence() {
     this.finaleActive = true;
-    this.sector = 4;
-    this.finalePhase = 'GATHER';
     this.finaleTime = 0;
+    this.finaleStepFlags = {};
+    this.squad.dispose();
+    this.spawner.clear();
+    this.hud.setInteractPrompt(null);
+    this.hud.setMinimalRadioOnly(true);
 
-    if (this.vehicles.controlled) this.vehicles.dismountVehicle(this.player, this.squad);
-    this.vehicles.clear();
-    this.helis.clear();
-    sound.stopVehicleEngine();
-    sound.stopBaseSiren();
+    const cp = this.residence.confrontationPos; // (0, 2.5, -274.2)
+    const by = cp.y;
 
-    this.squad.members.forEach((m) => { m.mesh.visible = false; });
-    this.hud.setWaveCounter(null);
-    this.hud.setStopwatch(null);
-    this.hud.setObjective('BOSH BAZA OZOD ETILDI — OPER 707 SAF TORTDI');
+    // 3D Qahramonlar sahnasi: Azam Kartel, Tarpeda, Siroj Po'latov (qo'lida po'lat harbiy pichoq bilan!) va Kapitan Ali
+    this.kartelActor = createStoryCharacter3D('azam_kartel');
+    this.kartelActor.position.set(0, by, -275.4);
+    this.kartelActor.rotation.y = Math.PI;
+    this.root.add(this.kartelActor);
 
-    const cz = -248;
-    const cy = getTerrainHeight(0, cz);
-    this.finaleCenter = new THREE.Vector3(0, cy, cz);
+    this.tarpedaActor = createStoryCharacter3D('tarpeda');
+    this.tarpedaActor.position.set(-0.6, by, -271.2);
+    this.tarpedaActor.rotation.y = 0;
+    this.root.add(this.tarpedaActor);
 
-    this.finaleStage.visible = true;
-    // Mayor Akrom guruh qarshisida turib nutq so'zlaydi
-    this.fMayor.position.set(0, cy, cz - 2.3);
-    this.fMayor.rotation.set(0, 0, 0);
+    this.sirojFinaleActor = createStoryCharacter3D('siroj');
+    this.sirojFinaleActor.position.set(3.8, by, -267.5);
+    this.sirojFinaleActor.rotation.y = 0.45;
+    // Sirojning o'ng qo'liga po'lat jangovar pichoq meshini ulaymiz (so'nggi zarba uchun!)
+    const knife = new THREE.Group();
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.12, 6), new THREE.MeshStandardMaterial({ color: 0x111827 }));
+    const blade = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.24, 4), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.18 }));
+    blade.position.y = 0.18;
+    knife.add(handle, blade);
+    knife.position.set(0.28, 0.95, -0.35);
+    knife.rotation.x = -Math.PI / 3;
+    knife.visible = false;
+    this.sirojFinaleActor.add(knife);
+    this.sirojKnife = knife;
+    this.root.add(this.sirojFinaleActor);
 
-    // Qarshisida Kapitan Ali, Siroj Po'latov va Tarpeda safda
-    this.fAli.position.set(-1.35, cy, cz + 0.6);
-    this.fAli.rotation.set(0, Math.PI, 0);
+    this.aliFinaleActor = createStoryCharacter3D('ali');
+    this.aliFinaleActor.position.set(-3.4, by, -266.8);
+    this.aliFinaleActor.rotation.y = -0.2;
+    this.root.add(this.aliFinaleActor);
 
-    this.fSiroj.position.set(0.05, cy, cz + 0.55);
-    this.fSiroj.rotation.set(0, Math.PI, 0);
+    this.finaleActors.push(this.kartelActor, this.tarpedaActor, this.sirojFinaleActor, this.aliFinaleActor);
+    this.cutsceneCamera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.08, 220);
 
-    this.fTarpeda.position.set(1.25, cy, cz + 0.65);
-    this.fTarpeda.rotation.set(0, Math.PI, 0);
-
-    this.finaleCam.aspect = window.innerWidth / window.innerHeight;
-    this.finaleCam.updateProjectionMatrix();
-    this.cutsceneCamera = this.finaleCam;
-
-    // 1. Mayor Akromning g'ururli nutqi (0.4s -> 11.2s)
+    // Shoshilmasdan, sukunatli pauzalar bilan qurilgan tabiiy dialoglar xronologiyasi
+    this.radio.clear();
     this.radio.play([
-      {
-        delay: 400,
-        speaker: 'MAYOR AKROM',
-        text: 'Yigitlar, men sizlar bilan faxrlanaman. Sizlar mardlarcha jang qildinglar. O‘zbekiston uchun jon berishga tayyor ekaningizni isbotladinglar. Sizlar haqiqiy qahramonsizlar. Vatan sizlarni hech qachon unutmaydi.',
-        dur: 10.6,
-      },
-      // 2. Siroj oldinga bir qadam chiqib, jilmayib gap boshlaydi (11.5s -> 14.8s)...
-      {
-        delay: 11500,
-        speaker: "SIROJ PO'LATOV",
-        text: 'Men ham rahmat aytmoqchiman. Mening do‘st...',
-        dur: 3.3,
-      },
+      { delay: 600, speaker: 'AZAM KARTEL', text: '"OPER 707... Meni tiriklayin olaman deb o‘yladingmi?! Bu uydan hech kim sog‘ chiqmaydi!"', dur: 4.6 },
+      { delay: 6600, speaker: 'SIROJ PO‘LATOV', text: '"Tarpedaga qo‘l tekkizma!!"', dur: 2.6 },
+      { delay: 13800, speaker: 'AZAM KARTEL', text: '"Snayperim seni yer tishlatdi, askar... Endi navbat seniki—"', dur: 3.6 },
+      // 17.6s da Siroj pichoq bilan Azam Kartelning bo'yniga zarba beradi! So'ng sukunat va vidolashuv:
+      { delay: 21200, speaker: 'TARPEDA', text: '"Siroj!.. Chidab tur, do‘stim... Men yoningdaman, hozir yordam keladi..."', dur: 4.8 },
+      { delay: 28200, speaker: 'SIROJ PO‘LATOV', text: '"Tarpeda... Vazifa... bajarildi..."', dur: 3.8 },
+      { delay: 34400, speaker: 'SIROJ PO‘LATOV', text: '"Vatanimiz... tinch bo‘lsin, do‘stim... Bizni... unutmanglar..."', dur: 5.0 },
     ]);
-
-    // 3. KUTILMAGAN UZOQ SNAYPER O'QI (14.6s)!
-    this.radio.after(14600, () => {
-      this.finalePhase = 'SHOT';
-      this.finaleTime = 0;
-
-      // Uzoq qoyadan SVD snayper o'qi ovozi va Sirojning qulab tushishi!
-      sound.svdShot();
-      sound.stopNightWind();
-      this.particles.spawnBlood(new THREE.Vector3(0.05, cy + 1.25, cz + 0.55), false);
-
-      // Siroj yerga yiqiladi
-      this.fSiroj.position.set(0.05, cy + 0.14, cz + 0.75);
-      this.fSiroj.rotation.set(-Math.PI / 2 + 0.12, 0, 0);
-
-      // Tarpeda darhol tiz cho'kib, Sirojning o'ng qo'lini mahkam ushlaydi!
-      this.fTarpeda.position.set(0.68, cy, cz + 0.82);
-      this.fTarpeda.rotation.set(0, -1.45, 0);
-      this.fTarpeda.userData.torso.position.y = 0.54;
-      this.fTarpeda.userData.lArm.rotation.set(-1.05, 0, -0.25);
-      this.fTarpeda.userData.rArm.rotation.set(-0.95, 0, 0.2);
-      this.fSiroj.userData.rArm.rotation.set(0, 0, 0.85);
-
-      this.hud.setObjective('');
-
-      // Mayor Akrom hayqirig'i, Kapitan Ali snayper ortidan otiladi, so'ng Tarpeda va Sirojning so'nggi so'zlari
-      this.radio.play([
-        {
-          delay: 150,
-          speaker: 'MAYOR AKROM',
-          text: 'SHIFOKOR QANIIIIII!',
-          dur: 3.4,
-        },
-        {
-          delay: 4200,
-          speaker: 'TARPEDA',
-          text: 'Sen hali o‘lmaysan, Po‘latov! Sen bilan yaxshi kunlarimiz oldinda hali. Uylanishing kerak, do‘stim.',
-          dur: 7.4,
-        },
-        {
-          delay: 12200,
-          speaker: "SIROJ PO'LATOV",
-          text: 'Hammasi uchun rahmat, do‘stim. O‘zbekiston...ga sadoqat bilan xizmat qilaman...',
-          dur: 7.8,
-        },
-      ]);
-
-      // Siroj jon beradi (20.4s) -> Qisqa sukut -> Hazin va ulug'vor xotira kuyi!
-      this.radio.after(20400, () => {
-        this.finalePhase = 'SILENCE';
-        this.finaleTime = 0;
-        // Sirojning boshi va qo'li ohista bo'shashadi
-        this.fSiroj.userData.head.rotation.z = 0.32;
-        this.fSiroj.userData.rArm.rotation.z = 0.25;
-      });
-
-      // 3.2 soniya chuqur hurmat sukutidan keyin sokin memorial elegiya yangraydi!
-      this.radio.after(23600, () => {
-        this.finalePhase = 'ELEGY';
-        sound.playMemorialElegy();
-      });
-
-      // Memorial ekraniga silliq o'tish (29.5s)
-      this.radio.after(29500, () => {
-        this.checkpoints.clear(true);
-        this.onVictory?.({
-          missionId: this.id,
-          title: 'OPER 707 — QAHRAMONLAR UNUTILMAYDI',
-          timeSec: this.elapsed,
-          extraStatLabel: 'ABADIY XOTIRA',
-          extraStatValue: "SIROJ PO'LATOV — VATANGA SADOQAT BILAN",
-          isOper707Finale: true,
-        });
-      });
-    });
-  }
-
-  _onUpdateMission(dt) {
-    if (!this.finaleActive || !this.cutsceneCamera) return;
-    this.finaleTime += dt;
-    const cy = this.finaleCenter.y;
-    const cz = this.finaleCenter.z;
-
-    this.finaleCam.aspect = window.innerWidth / window.innerHeight;
-    this.finaleCam.updateProjectionMatrix();
-
-    if (this.finalePhase === 'GATHER') {
-      // Saf tortgan OPER 707 va Mayor Akrom atrofida sokin kinematografik panorama
-      const t = this.finaleTime;
-      this.finaleCam.position.set(
-        Math.sin(t * 0.22) * 2.8,
-        cy + 1.72,
-        cz + 3.4 - Math.min(1.0, t * 0.06)
-      );
-      this.finaleCam.lookAt(0, cy + 1.25, cz - 0.8);
-
-      // 11.5s da Siroj yarim qadam oldinga chiqadi
-      if (t > 11.4) {
-        this.fSiroj.position.z = cz + 0.25;
-      }
-    } else {
-      // SHOT / SILENCE / ELEGY:
-      // Mayor Akrom shifokor chaqirishga yuguradi, Kapitan Ali qurolini ko'tarib snayper qoyasi tomon yuguradi!
-      if (this.finalePhase === 'SHOT') {
-        this.fMayor.position.x -= dt * 3.2;
-        this.fMayor.position.z += dt * 1.4;
-        this.fMayor.rotation.y = -1.1;
-
-        this.fAli.position.x -= dt * 4.5;
-        this.fAli.position.z -= dt * 5.2;
-        this.fAli.rotation.y = 0.45;
-      }
-
-      // Kamera ohista Siroj va uning qo'lini mahkam ushlab turgan Tarpedaga yaqinlashadi
-      const zoom = Math.min(1, this.finaleTime / 14);
-      this.finaleCam.position.set(
-        -0.95 + zoom * 0.35,
-        cy + 1.35 - zoom * 0.62,
-        cz + 2.55 - zoom * 0.92
-      );
-      this.finaleCam.lookAt(0.24, cy + 0.42, cz + 0.78);
-    }
   }
 
   _checkSectorClear() {
-    if (this.finaleActive) return;
-    this._syncCombatHud();
-    if (this.spawner.remaining() > 0 || this.vehicles.aliveEnemyVehicles().length > 0) return;
-
-    if (this.sector === 1) {
+    if (
+      this.sector === 1 &&
+      this.spawner.remaining() === 0 &&
+      this.vehicles.aliveEnemyVehicles().length === 0
+    ) {
+      sound.objectiveComplete();
       this.saveCheckpoint(2);
-      this.sector = 2;
-      this._onEnterSector(2);
-    } else if (this.sector === 2) {
+      this.startFromSector(2);
+      return;
+    }
+
+    if (this.sector === 2 && this.spawner.remaining() === 0 && !this._confrontTriggered) {
+      this._confrontTriggered = true;
+      sound.objectiveComplete();
       this.saveCheckpoint(3);
-      this.sector = 3;
-      this._onEnterSector(3);
-    } else if (this.sector === 3) {
-      this._startEmotionalFinale();
+      this.ui.playBlackFadeTransition(550, () => this.startFromSector(3), '');
+    }
+  }
+
+  _onUpdateMission(dt, worldTime) {
+    if (this.sector !== 3 || !this.finaleActive || !this.cutsceneCamera) return;
+
+    this.finaleTime += dt;
+    const t = this.finaleTime;
+    const by = this.residence.confrontationPos.y;
+    this.cutsceneCamera.aspect = window.innerWidth / window.innerHeight;
+    this.cutsceneCamera.updateProjectionMatrix();
+
+    // 1) 3.4-soniya: To'qnashuvda portlash/o'q Tarpedani yaralab yerga yiqitadi, Azam Kartel ustiga bostirib keladi!
+    if (!this.finaleStepFlags.tarpedaHit && t >= 3.4) {
+      this.finaleStepFlags.tarpedaHit = true;
+      sound.aksuShot ? sound.aksuShot(this.kartelActor.position) : sound.ak74Shot(this.kartelActor.position, false);
+      this.particles.spawnBlood(this.tarpedaActor.position.clone().add(new THREE.Vector3(0, 1.15, 0)), false);
+      this.tarpedaActor.rotation.x = 0.95; // Yaralanib chalqancha tirsagiga suyanib yiqiladi
+      this.tarpedaActor.position.y = by + 0.32;
+    }
+
+    if (t >= 3.4 && t < 6.6) {
+      const k = (t - 3.4) / 3.2;
+      this.kartelActor.position.z = THREE.MathUtils.lerp(-275.4, -272.2, k);
+      updateSoldierAnimation(this.kartelActor.userData, { dt, speed: 1.5, walkPhase: worldTime * 3.5, aiming: true, idleSeed: 0.3 });
+    }
+
+    // 2) 6.6-soniya: Siroj otilib kirib Tarpedani qutqaradi va Azam Kartelni orqaga uloqtiradi!
+    if (t >= 6.6 && t < 10.2) {
+      const k = Math.min(1, (t - 6.6) / 1.8);
+      this.sirojFinaleActor.position.set(
+        THREE.MathUtils.lerp(3.8, 0.55, k),
+        by,
+        THREE.MathUtils.lerp(-267.5, -272.6, k)
+      );
+      this.sirojFinaleActor.rotation.y = 0.25;
+      if (!this.finaleStepFlags.sirojSaveShot && t >= 7.1) {
+        this.finaleStepFlags.sirojSaveShot = true;
+        sound.svdShot(this.sirojFinaleActor.position, true);
+        this.kartelActor.position.z = -274.2;
+      }
+      updateSoldierAnimation(this.sirojFinaleActor.userData, { dt, speed: k < 1 ? 4.2 : 0, walkPhase: worldTime * 5.2, aiming: true, idleSeed: 1.1 });
+    }
+
+    // 3) 10.5-soniya: Tashqi yuqori deraza/qoyadan dushman snayperi Sirojni ko'kragidan og'ir yaralaydi!
+    if (!this.finaleStepFlags.sirojShotBySniper && t >= 10.5) {
+      this.finaleStepFlags.sirojShotBySniper = true;
+      const sniperOrigin = new THREE.Vector3(9.5, by + 5.5, -284);
+      sound.orsisShot ? sound.orsisShot(sniperOrigin) : sound.svdShot(sniperOrigin, false);
+      const chestPos = this.sirojFinaleActor.position.clone().add(new THREE.Vector3(0, 1.25, 0));
+      this.particles.spawnTracer(sniperOrigin, chestPos, 0xff4422, 340, 0.042);
+      this.particles.spawnBlood(chestPos, true);
+      // Siroj og'ir yaralanib tizzasiga cho'kadi
+      this.sirojFinaleActor.position.y = by - 0.38;
+      this.sirojFinaleActor.rotation.x = 0.24;
+
+      // Kapitan Ali darhol o'sha snayperni o't ochib yo'q qiladi
+      setTimeout(() => {
+        if (!this.finaleActive) return;
+        sound.sr3mShot ? sound.sr3mShot(this.aliFinaleActor.position, true) : sound.ak74Shot(this.aliFinaleActor.position, true);
+      }, 650);
+    }
+
+    // 4) 13.5s – 17.6s: Azam Kartel tiz cho'kkan Sirojning ustiga yaqinlashadi
+    if (t >= 13.5 && t < 17.6) {
+      const k = Math.min(1, (t - 13.5) / 3.5);
+      this.kartelActor.position.set(
+        THREE.MathUtils.lerp(0, 0.45, k),
+        by,
+        THREE.MathUtils.lerp(-274.2, -273.35, k)
+      );
+      updateSoldierAnimation(this.kartelActor.userData, { dt, speed: k < 1 ? 1.0 : 0, talking: true, aiming: true, idleSeed: 0.4 });
+    }
+
+    // 5) 17.6-soniya: SIROJ SO'NGGI KUCHI BILAN PICHOQNI AZAM KARTELNING BO'YNIGA SANCHADI!
+    if (!this.finaleStepFlags.knifeStrike && t >= 17.6) {
+      this.finaleStepFlags.knifeStrike = true;
+      this.sirojKnife.visible = true;
+      this.sirojFinaleActor.position.y = by - 0.12;
+      this.sirojFinaleActor.rotation.x = -0.18;
+      sound.knifeStrike?.(this.kartelActor.position);
+      this.particles.spawnBlood(this.kartelActor.position.clone().add(new THREE.Vector3(0, 1.52, 0)), true);
+
+      // Azam Kartel yerga qulab jon beradi va qayg'uli orkestr elegiyasi yangray boshlaydi!
+      setTimeout(() => {
+        if (!this.kartelActor) return;
+        this.kartelActor.rotation.x = -Math.PI / 2.05;
+        this.kartelActor.position.y = by + 0.20;
+        this.kartelActor.position.z = -274.5;
+        sound.playMemorialElegy();
+      }, 420);
+    }
+
+    // 6) 19.2s – 44.5s: SIROJNING HALOKATLI YARASI VA SHOSHILMASDAN, SUKUNATLI VIDOLASHUV SAHNASI
+    if (t >= 19.2) {
+      // Siroj orqaga suyanib asta holsizlanadi; Tarpeda do'stining yoniga tiz cho'kib yelkasidan tutadi
+      this.sirojKnife.visible = false;
+      this.sirojFinaleActor.position.set(0.55, by - 0.45, -272.4);
+      this.sirojFinaleActor.rotation.set(-0.48, 0.35, 0);
+
+      this.tarpedaActor.position.set(-0.22, by - 0.32, -271.95);
+      this.tarpedaActor.rotation.set(0.28, -0.65, 0);
+
+      this.aliFinaleActor.position.set(-1.65, by, -270.4);
+      this.aliFinaleActor.rotation.set(0, -0.35, 0);
+
+      const spk = String(this.hud.activeSpeaker || '').toUpperCase();
+      updateSoldierAnimation(this.sirojFinaleActor.userData, {
+        dt,
+        speed: 0,
+        crouched: true,
+        talking: spk.includes('SIROJ') && t < 39.5,
+        idleSeed: 1.1,
+      });
+      updateSoldierAnimation(this.tarpedaActor.userData, {
+        dt,
+        speed: 0,
+        crouched: true,
+        talking: spk.includes('TARPEDA'),
+        idleSeed: 0.8,
+      });
+
+      // 39.8-soniyadan so'ng sukunat: Siroj ko'z yumib boshi egiladi, Tarpeda boshini egib sukut saqlaydi
+      if (t >= 39.8) {
+        const restK = Math.min(1, (t - 39.8) / 2.6);
+        this.sirojFinaleActor.userData.head.rotation.x = 0.42 * restK;
+        this.tarpedaActor.userData.head.rotation.x = 0.38 * restK;
+      }
+    }
+
+    // === KINEMATIK KAMERA REJISSURASI (SEKIN, CHUQUR VA TA'SIRCHAN RAKURSLAR) ===
+    if (t < 6.6) {
+      const p = t / 6.6;
+      this.cutsceneCamera.position.set(
+        THREE.MathUtils.lerp(1.6, 0.9, p),
+        by + THREE.MathUtils.lerp(1.55, 0.95, p),
+        THREE.MathUtils.lerp(-269.6, -270.6, p)
+      );
+      this.cutsceneCamera.lookAt(0, by + 1.25, -274.2);
+    } else if (t < 13.5) {
+      const p = (t - 6.6) / 6.9;
+      this.cutsceneCamera.position.set(
+        THREE.MathUtils.lerp(-2.2, -1.5, p),
+        by + 1.38,
+        THREE.MathUtils.lerp(-270.0, -270.8, p)
+      );
+      this.cutsceneCamera.lookAt(0.45, by + 1.15, -272.8);
+    } else if (t < 19.2) {
+      // Sirojning pichoq zarbasi yaqin plani
+      const p = (t - 13.5) / 5.7;
+      this.cutsceneCamera.position.set(
+        THREE.MathUtils.lerp(1.85, 1.35, p),
+        by + 1.08,
+        THREE.MathUtils.lerp(-271.5, -272.1, p)
+      );
+      this.cutsceneCamera.lookAt(0.48, by + 1.18, -273.3);
+    } else {
+      // Uzoqlashuvchi va sokin aylanuvchi vidolashuv rakursi (25 soniya davomida shoshilmay!)
+      const p = Math.min(1, (t - 19.2) / 25.0);
+      const s = p * p * (3 - 2 * p);
+      this.cutsceneCamera.position.set(
+        THREE.MathUtils.lerp(1.15, 0.15, s),
+        by + THREE.MathUtils.lerp(0.92, 2.35, s),
+        THREE.MathUtils.lerp(-270.9, -268.6, s)
+      );
+      this.cutsceneCamera.lookAt(0.18, by + 0.78, -272.3);
+    }
+
+    if ((t > 1.2 && this.input.wasPressed('Space')) || t >= 44.5) {
+      if (!this._finaleCompleted) {
+        this._finaleCompleted = true;
+        sound.playMemorialElegy();
+        this.ui.playBlackFadeTransition(
+          1600,
+          () => {
+            this.completeMission(0.05, 'MARDLIK XOTIRASI', 'QAHRAMONLAR UNUTILMAYDI.');
+          },
+          ''
+        );
+      }
     }
   }
 }

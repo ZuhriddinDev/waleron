@@ -1,300 +1,336 @@
 import * as THREE from 'three';
 import { setActiveTerrain, getTerrainHeight, makeBoxCollider } from '../../engine/physics.js';
 import { createMapHelpers } from '../../level/mapBuilder.js';
-import { createStoryCharacter3D } from './shared/worldKit.js';
 import { Oper707MissionBase } from './shared/oper707Shared.js';
+import {
+  buildUrbanBoulevard,
+  addUrbanVehicle,
+  addCityBlockBuilding,
+  buildAirportExteriorScene,
+  createStoryCharacter3D,
+} from './shared/worldKit.js';
+import { updateSoldierAnimation } from '../../entities/characterRig.js';
 import { sound } from '../../audio/sound.js';
 
 /**
- * OPER 707 — 7-QISM: "CHIMYON: SO'NGGI PANOH" (ID: 107)
- * Qorli Chimyon tog' bazasi va Tibbiy bo'lim: yarador Kapitan Ali bu yerda davolanmoqda.
- * Kutilmaganda baza tepasida kuchli portlash yuz beradi va dushman shturm boshlaydi!
- * 4 bosqich: 1) Portlashdan keyin vaziyatni baholash · 2) Qorli qiyalik hujumini qaytarish ·
- *            3) Tibbiy bo'lim va Kapitan Alining hayotini himoya qilish · 4) Vertolyot maydonchasini tozalash.
+ * WALERON — 7-BOB: "AEROPORT HUJUMI" (ID: oper707_07)
+ *  - Xalqaro aeroport tashqi hududiga qurolli terrorchilar hujum qilgan!
+ *  - Portlashlar, tutun, shikastlangan avtomobillar, xavfsizlik to‘siqlari, Terminal fasadi va Dispetcherlik minorasi
+ *  - Xavf ostida qolgan tinch fuqarolarni himoya qilish va xavfsiz yo‘lakka chiqarish [E]
+ *  - Tashqi hududni to‘liq tozalab, Aeroport Bosh Terminali kirish eshigigacha yorib borish!
  */
 export class Oper707Mission7 extends Oper707MissionBase {
   constructor(ctx) {
     super(ctx, {
-      id: 107,
+      id: 'oper707_07',
       partNum: 7,
-      title: "Chimyon: So'nggi Panoh",
-      includeAliInSquad: false, // Kapitan Ali tibbiy bo'limda yotibdi!
-      deployCaption: '◈ CHIMYON TOG\' TIBBIY BAZASI · 07:15 — FAVQULODDA HOLAT...',
+      title: 'Aeroport hujumi',
+      loadoutType: 'oper707',
+      includeAliInSquad: true,
+      deployCaption: '◈ 7-BOB: XALQARO AEROPORT TASHQI HUDUDI · KOD 707...',
       briefingLines: [
-        'OPER 707 — 7-QISM: "CHIMYON: SO\'NGGI PANOH"',
-        'Hudud: Chimyon qorli tog\' bazasi · Kapitan Ali tibbiy bo\'limda og\'ir ahvolda',
-        'Favqulodda xavf: Dushman diversiya guruhi qor bo\'roni ostida bazaga hujum boshladi!',
-        'Vazifa: Tibbiy bo\'limni himoya qiling va Kapitan Alini shahar shifoxonasiga uchirib yuboring!',
+        '7-BOB: AEROPORT HUJUMI',
+        'Hudud: Xalqaro aeroport tashqi maydoni va uchib ketish estakadasi',
+        'Vaziyat: Qurolli guruh tashqi nazorat postlarini portlatgan, tinch fuqarolar qamalda',
+        'Vazifa: Fuqarolarni himoya qilgan holda terrorchilarni yo‘q qiling va Terminal eshigiga yetib boring.',
       ],
       briefingDialogues: [
-        { speaker: "SIROJ PO'LATOV", text: 'Tarpeda, shifokorlar Kapitan Alining ahvoli barqarorlashdi deyishdi, ammo uni shahar shifoxonasiga yetkazish shart.', dur: 5.0 },
-        { speaker: 'MAYOR AKROM (SHTAB)', text: 'Yigitlar, radar Chimyon darasida shubhali harakatni ko\'rsatmoqda — ko\'zingizni ochiq tuting!', dur: 4.8 },
+        { speaker: 'MAYOR AKROM (SHTAB)', text: '"OPER 707, aeroport kirish maydonida portlashlar yuz berdi! Maydonda tinch fuqarolar qolib ketgan — ehtiyotkor va aniq o‘t oching!"', dur: 5.4 },
+        { speaker: 'KAPITAN ALI', text: '"Diqqat, OPER 707! Avval fuqarolar panalangan nuqtalarni himoyaga olamiz, so‘ng Terminal bosh eshigiga yorib kiramiz!"', dur: 5.0 },
       ],
     });
 
     setActiveTerrain({
-      minZ: -265,
-      maxZ: 36,
-      freeBounds: { minX: -48, maxX: 48, minZ: -255, maxZ: 32 },
-      centerX: () => 0,
-      halfWidth: () => 48,
-      height(x, z) {
-        const rim = Math.max(0, Math.abs(x) - 40) * 0.65;
-        const slope = z < -120 ? (-120 - z) * 0.035 : 0;
-        return rim + slope + Math.sin(x * 0.12 + z * 0.12) * 0.14;
+      minZ: -255,
+      maxZ: 34,
+      freeBounds: { minX: -28, maxX: 28, minZ: -242, maxZ: 28 },
+      centerX() {
+        return 0;
+      },
+      halfWidth() {
+        return 26;
+      },
+      height() {
+        return 0;
       },
     });
 
+    this.civilians = [];
+    this.smokePoints = [];
+    this.civiliansEvacuated = 0;
+
     this._buildEnvironment();
-    this.aliWardHp = 100;
-    this.medBeepTimer = 0;
   }
 
   _buildEnvironment() {
-    this.scene.background = new THREE.Color(0x88a4bf);
-    this.scene.fog = new THREE.FogExp2(0xa6bfd6, 0.0082);
+    this.scene.background = new THREE.Color(0x5c6d7e);
+    this.scene.fog = new THREE.FogExp2(0x768594, 0.0052);
 
-    const hemi = new THREE.HemisphereLight(0xe6f4ff, 0x3b4856, 1.35);
-    const sun = new THREE.DirectionalLight(0xf8fbff, 2.25);
-    sun.position.set(45, 72, 30);
+    const hemi = new THREE.HemisphereLight(0xdbe8f5, 0x3b424a, 1.42);
+    const sun = new THREE.DirectionalLight(0xffd7ab, 2.55);
+    sun.position.set(46, 82, 34);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;
-    sc.left = -95; sc.right = 95; sc.top = 95; sc.bottom = -95; sc.near = 5; sc.far = 260;
+    sc.left = -95; sc.right = 95; sc.top = 95; sc.bottom = -95; sc.near = 5; sc.far = 270;
     this.root.add(hemi, sun);
 
     this.map = createMapHelpers(this.root, this.colliders, {
-      rockColor: 0xcbd5e1,
-      cliffColor: 0x94a3b8,
-      leafColor: 0x2c4a3e,
+      rockColor: 0x64748b,
+      cliffColor: 0x475569,
     });
     this.barrels = this.map.barrels;
 
-    this.map.buildTerrainMesh({
-      width: 145,
-      length: 340,
-      zCenter: -115,
-      segX: 90,
-      segZ: 220,
-      groundColor: 0xdbe6f2, // Qor qoplami!
-      cliffRise: 2.1,
-    });
-
-    // Ichiga kiriladigan Tibbiy Bo'lim binosi (x = 0, z = 14) — Kapitan Ali karavotda!
-    const wy = getTerrainHeight(0, 14);
-    const wardMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75 });
-    const crossMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
-
-    const addWardWall = (lx, ly, lz, w, h, d) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wardMat);
-      m.position.set(lx, wy + ly, lz);
-      m.castShadow = m.receiveShadow = true;
-      this.root.add(m);
-      this.colliders.push(makeBoxCollider(lx, wy + ly, lz, w, h, d, 'rock'));
-    };
-
-    // Old devor z = 8 (o'rtada 3.6m ochiq eshik!), orqa devor z = 20, yon devorlar x = ±6.5
-    addWardWall(-4.2, 1.9, 8, 4.6, 3.8, 0.5);
-    addWardWall(4.2, 1.9, 8, 4.6, 3.8, 0.5);
-    addWardWall(0, 1.9, 20, 13.4, 3.8, 0.5);
-    addWardWall(-6.5, 1.9, 14, 0.5, 3.8, 12.4);
-    addWardWall(6.5, 1.9, 14, 0.5, 3.8, 12.4);
-    addWardWall(0, 3.95, 14, 13.8, 0.4, 12.8);
-
-    // Qizil xoch belgisi
-    const crH = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.42, 0.08), crossMat);
-    crH.position.set(-4.0, wy + 2.7, 7.72);
-    const crV = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.4, 0.08), crossMat);
-    crV.position.set(-4.0, wy + 2.7, 7.72);
-    this.root.add(crH, crV);
-
-    // Tibbiy karavot + Kapitan Ali + Kardio-monitor
-    const bed = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.65, 2.2), wardMat);
-    bed.position.set(-3.2, wy + 0.33, 16.5);
-    const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.2, 0.45), this.map.mats.steel);
-    monitor.position.set(-4.5, wy + 0.6, 16.5);
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.24), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
-    screen.position.set(-4.26, wy + 1.0, 16.5);
-    screen.rotation.y = Math.PI / 2;
-    const wardLight = new THREE.PointLight(0xdbeafe, 8, 14);
-    wardLight.position.set(0, wy + 3.3, 14);
-    this.root.add(bed, monitor, screen, wardLight);
-
-    const aliOnBed = createStoryCharacter3D('ali');
-    aliOnBed.position.set(-3.2, wy + 0.74, 15.6);
-    aliOnBed.rotation.x = -Math.PI / 2;
-    this.root.add(aliOnBed);
-    this.wardCenter = new THREE.Vector3(0, wy, 12);
-
-    // Chimyon bazasi qum qoplari, qorli archalar, kuzatuv minoralari va Vertolyot maydonchasi (z = -185)
-    for (const sx of [-14, -4.5, 4.5, 14]) {
-      this.map.addSandbagWall(sx, -16, 4.4, 0);
-      this.map.addSandbagWall(sx * 1.2, -68, 4.6, 0);
-    }
-    this.map.addWatchtower(-26, -32, 5.5);
-    this.map.addWatchtower(26, -32, 5.5);
-    this.map.addBunker(-20, -96);
-    this.map.addBunker(20, -96);
-
-    for (let z = -10; z >= -220; z -= 22) {
-      this.map.addTree(-32, z, 1.15);
-      this.map.addTree(32, z - 8, 1.1);
-      this.map.addBoulder((z % 44 === 0 ? -16 : 16), z - 5, 2.0, 1.5, 1.9);
-    }
-
-    // Vertolyot evakuatsiya maydonchasi (H-pad, z = -185)
-    const hy = getTerrainHeight(0, -185);
-    const pad = new THREE.Mesh(
-      new THREE.CylinderGeometry(9.5, 9.8, 0.25, 24),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 })
+    const tarmac = new THREE.Mesh(
+      new THREE.PlaneGeometry(110, 310),
+      new THREE.MeshStandardMaterial({ color: 0x2d333d, roughness: 0.86 })
     );
-    pad.position.set(0, hy + 0.12, -185);
-    this.root.add(pad);
+    tarmac.rotation.x = -Math.PI / 2;
+    tarmac.position.set(0, 0.01, -110);
+    tarmac.receiveShadow = true;
+    this.root.add(tarmac);
 
-    this.ammoCrates.addCrate(3.5, 11);
-    this.ammoCrates.addCrate(0, -14);
-    this.ammoCrates.addCrate(-5, -66);
-    this.ammoCrates.addCrate(0, -158);
-    this.map.addBarrel(-10, -42);
-    this.map.addBarrel(11, -85);
-    this.map.addBarrel(-9, -152);
+    buildUrbanBoulevard(this.root, this.colliders, { zStart: 28, zEnd: -236, roadWidth: 18 });
+
+    // Yon yordamchi aeroport inshootlari (Avtoturargoh va Yuk omborlari)
+    addCityBlockBuilding(this.root, this.colliders, -34, -65, 16, 12, 28, 0x4b5563);
+    addCityBlockBuilding(this.root, this.colliders, 34, -95, 16, 12, 28, 0x475569);
+    addCityBlockBuilding(this.root, this.colliders, -34, -155, 16, 14, 28, 0x334155);
+
+    // Asosiy Terminal Fasadi va ATC Dispetcherlik Minorasi (z = -238)
+    this.airport = buildAirportExteriorScene(this.root, this.colliders, -238);
+
+    // Xavfsizlik beton to'siqlari, shikastlangan avtomobillar, avtobuslar va tez yordam mashinalari
+    addUrbanVehicle(this.root, this.colliders, -6.5, 12, 0.15, 'police');
+    addUrbanVehicle(this.root, this.colliders, 6.8, 10, -0.2, 'ambulance');
+    addUrbanVehicle(this.root, this.colliders, -4.5, -42, 0.35, 'white');
+    addUrbanVehicle(this.root, this.colliders, 5.2, -56, -0.42, 'van');
+    addUrbanVehicle(this.root, this.colliders, -5.8, -112, 0.25, 'sedan');
+    addUrbanVehicle(this.root, this.colliders, 6.2, -124, -0.3, 'ambulance');
+    addUrbanVehicle(this.root, this.colliders, -4.8, -182, 0.4, 'van');
+    addUrbanVehicle(this.root, this.colliders, 5.4, -192, -0.25, 'white');
+
+    const barrierMat = this.map.mats.concrete;
+    for (const [bx, bz] of [[-8, -26], [8, -26], [0, -82], [-8.5, -148], [8.5, -148], [0, -206]]) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.2, 0.75), barrierMat);
+      b.position.set(bx, 0.6, bz);
+      b.castShadow = b.receiveShadow = true;
+      this.root.add(b);
+      this.colliders.push(makeBoxCollider(bx, 0.6, bz, 4.2, 1.2, 0.75, 'rock'));
+    }
+
+    this.ammoCrates.addCrate(-2.5, -24);
+    this.ammoCrates.addCrate(2.5, -110);
+    this.ammoCrates.addCrate(-2.5, -186);
+
+    // Tutun va olov nuqtalari
+    for (const [sx, sz] of [[5.2, -56], [-5.8, -112], [5.4, -192]]) {
+      const fl = new THREE.PointLight(0xff6b22, 8.0, 16);
+      fl.position.set(sx, 2.0, sz);
+      this.root.add(fl);
+      this.smokePoints.push({ pos: new THREE.Vector3(sx, 1.4, sz), acc: Math.random() * 0.2 });
+    }
+
+    // Xavf ostidagi tinch fuqarolar (avtomobillar va ustunlar ortida cho'kkalab panalangan!)
+    for (const [cx, cz] of [[-8.2, -44], [-9.2, -45.2], [8.4, -126], [9.3, -127.2], [-10.5, -214]]) {
+      const civ = createStoryCharacter3D('civilian');
+      civ.position.set(cx, getTerrainHeight(cx, cz), cz);
+      civ.rotation.y = cx < 0 ? 0.6 : -0.6;
+      this.root.add(civ);
+      this.civilians.push({ mesh: civ, safe: false, pos: new THREE.Vector3(cx, 0, cz) });
+    }
   }
 
   _onEnterSector(sector) {
     this.interactables = [];
-    this.vehicles.clear();
-    this.helis.clear();
+    this.vehicles.dispose();
+
+    // Bizning OPER 707 MRAP mashinamiz kirish postida turadi
+    this.vehicles.addMRAP({ x: 0, z: 22, ry: 0, faction: 'ally', holdPosition: true });
 
     if (sector === 1) {
-      this.aliWardHp = 100;
-      this.player.reset(new THREE.Vector3(1.5, getTerrainHeight(1.5, 15), 15), 0);
-      this.squad.deploy(new THREE.Vector3(0, getTerrainHeight(0, 4), 4), { rosterType: 'oper707', includeAli: false });
-
-      // Baza tepasida kutilmagan kuchli portlash!
-      const blast = new THREE.Vector3(0, 6, -24);
-      sound.explosion(blast);
-      sound.startBaseSiren();
-      this.particles.spawnExplosion(blast, 2.8);
-      this.player.addShake(1.1);
+      // 1-BOSQICH: Tashqi nazorat-o'tkazish postini tozalash va 1-fuqarolar guruhini qutqarish!
+      this.civiliansEvacuated = 0;
+      this.player.reset(new THREE.Vector3(-2.5, 0, 16), 0);
+      this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
 
       this.spawner.spawnWave([
-        { x: -12, z: -38, role: 'rusher' }, { x: 12, z: -40, role: 'rusher' },
-        { x: -6, z: -48, role: 'rifle' },   { x: 6, z: -50, role: 'heavy' },
-        { x: -16, z: -58, role: 'sniper' }, { x: 16, z: -60, role: 'rifle' },
-        { x: -4, z: -66, role: 'rusher' },  { x: 5, z: -68, role: 'rpg' },
+        { x: -5.2, z: -34, role: 'assault' },
+        { x: 5.5, z: -38, role: 'assault' },
+        { x: 1.5, z: -52, role: 'heavy' },
+        { x: -6.5, z: -64, role: 'rpg' },
+        { x: 7.2, z: -68, role: 'sniper' },
+        { x: 0, z: -76, role: 'assault' },
       ]);
-      this.hud.setObjective('1-BOSQICH: PORTLASH! TIBBIY BO\'LIMDAN CHIQIB ILK DIVERSIYA GURUHINI QAYTARING!');
-      this._syncWardHud();
-      this.radio.play([
-        { speaker: "SIROJ PO'LATOV", text: 'BU NIMA EDI?! Tarpeda, baza darvozasi portlatildi! Ular Kapitan Alini yo\'q qilish uchun kelishgan!', dur: 4.9, medBeep: true },
-        { speaker: 'TARPEDA', text: 'Siroj, tibbiy bo\'lim eshigini mahkam tut! Men oldingi marjaga chiqaman — hech biri palataga yaqinlashmasin!', dur: 4.9 },
-      ]);
-    } else if (sector === 2) {
-      this.spawner.spawnWave([
-        { x: -18, z: -85, role: 'rusher' },  { x: 18, z: -86, role: 'rusher' },
-        { x: -9, z: -96, role: 'heavy' },    { x: 9, z: -98, role: 'rpg' },
-        { x: -20, z: -108, role: 'sniper' }, { x: 20, z: -110, role: 'sniper' },
-        { x: -6, z: -116, role: 'rusher' },  { x: 6, z: -118, role: 'rifle' },
-        { x: -14, z: -124, role: 'heavy' },  { x: 14, z: -126, role: 'rpg' },
-      ]);
-      this.hud.setObjective('2-BOSQICH: QORLI QIYALIKDAN TUSHAYOTGAN ASOSIY HUJUMNI TO\'XTATING!');
-      this._syncWardHud();
-      this.radio.play([
-        { speaker: 'MAYOR AKROM (SHTAB)', text: 'Tarpeda, Siroj! Sanitar Mi-8 vertolyoti yo\'lga chiqdi. Ungacha tibbiy korpusni joningiz boricha himoya qiling!', dur: 5.0 },
-      ]);
-    } else if (sector === 3) {
-      sound.stopBaseSiren();
-      // Dushman qanotlardan aylanib bevosita Tibbiy Bo'limga bostirib boradi!
-      this.spawner.spawnWave([
-        { x: -22, z: -28, role: 'rusher' }, { x: 22, z: -28, role: 'rusher' },
-        { x: -16, z: -18, role: 'cqb' },    { x: 16, z: -18, role: 'cqb' },
-        { x: -10, z: -36, role: 'heavy' },  { x: 10, z: -36, role: 'rpg' },
-        { x: -18, z: -45, role: 'rusher' }, { x: 18, z: -45, role: 'rifle' },
-        { x: -6, z: -32, role: 'rusher' },  { x: 6, z: -32, role: 'cqb' },
-      ]);
-      this.hud.setObjective('3-BOSQICH: DIQQAT! TIBBIY BO\'LIMGA QANOTLARDAN SHTURM BOSHLANDI — ORQAGA QAYTING!');
-      this._syncWardHud();
-      this.radio.play([
-        { speaker: "SIROJ PO'LATOV", text: 'TARPEDA, ORQAGA!! Qanotdan diversantlar bevosita Kapitan Ali yotgan tibbiy binoga yugurishyapti!', dur: 4.8 },
-      ]);
-    } else if (sector === 4) {
-      // Vertolyot maydonchasi (z = -185) oldida dushman BTR-80 va to'siq guruhi!
-      this.vehicles.addBTR({
-        x: 0, z: -178, ry: 0, faction: 'enemy',
-        waypoints: [new THREE.Vector3(-8, 0, -172), new THREE.Vector3(8, 0, -172)],
-      });
-      this.spawner.spawnWave([
-        { x: -14, z: -148, role: 'rifle' },  { x: 14, z: -150, role: 'rpg' },
-        { x: -8, z: -162, role: 'heavy' },   { x: 8, z: -164, role: 'rusher' },
-        { x: -16, z: -176, role: 'sniper' }, { x: 16, z: -176, role: 'rifle' },
-        { x: -5, z: -190, role: 'rifle' },   { x: 5, z: -190, role: 'heavy' },
-      ]);
-      this.hud.setObjective('4-BOSQICH: KAPITAN ALINI EVAKUATSIYA QILISH UCHUN VERTOLYOT MAYDONCHASINI (Z=-185) TOZALANG!');
-      this._syncWardHud();
-      this.radio.play([
-        { speaker: 'SANITAR MI-8 UCHUVCHISI', text: 'OPER 707, qo\'nish maydonchasida dushman BTR-80 turibdi! Uni yo\'q qilsangizgina Kapitan Alini olib keta olamiz!', dur: 5.2 },
-      ]);
-    }
-  }
 
-  _syncWardHud() {
-    const rem = this.spawner.remaining() + this.vehicles.aliveEnemyVehicles().length;
-    this.hud.setWaveCounter(rem > 0 ? `DUSHMAN: ${rem}` : null);
-    this.hud.setStopwatch(`KAPITAN ALI PALATASI: ${Math.max(0, Math.round(this.aliWardHp))}%`);
-  }
-
-  _onUpdateMission(dt, _worldTime, enemyCallbacks) {
-    this.medBeepTimer += dt;
-    if (this.player.pos.distanceTo(this.wardCenter) < 15 && this.medBeepTimer > 2.2) {
-      this.medBeepTimer = 0;
-      sound.medicalMonitorBeep(false);
+      this.hud.showToast('AEROPORT KIRISH POSTI · FUQAROLARNI EHTIYOT QILING!');
+      this.hud.setObjective('KIRISH MAYDONIDAGI TERRORCHILARNI YO‘Q QILING', new THREE.Vector3(0, 1, -52));
+      return;
     }
 
-    // Dushman tibbiy bo'limga juda yaqin kelsa, palataga o'q uzib zarar yetkazadi!
-    for (const e of this.enemies) {
-      if (!e.alive) continue;
-      if (e.pos.distanceTo(this.wardCenter) < 16) {
-        this.aliWardHp -= dt * 5.2;
-        this._syncWardHud();
-        if (this.aliWardHp <= 0) {
-          this.hud.showToast('TIBBIY BO\'LIM QULADI — KAPITAN ALINI HIMOYA QILA OLMADINGIZ!');
-          enemyCallbacks?.onHitPlayer?.(999, this.wardCenter);
-          break;
-        }
+    if (sector === 2) {
+      // 2-BOSQICH: O'rta Estakada maydoni va Tez yordam mashinasi oldidagi fuqarolarni himoya qilish!
+      if (this.player.pos.z > -72) {
+        this.player.reset(new THREE.Vector3(0, 0, -78), 0);
       }
+      if (this.squad.members.length === 0) {
+        this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
+      }
+
+      this.spawner.spawnWave([
+        { x: -6.5, z: -108, role: 'assault' },
+        { x: 6.2, z: -114, role: 'heavy' },
+        { x: -8.5, z: -134, role: 'sniper' },
+        { x: 7.5, z: -138, role: 'rpg' },
+        { x: -2.5, z: -148, role: 'assault' },
+        { x: 3.2, z: -154, role: 'leader' },
+        { x: 0, z: -162, role: 'assault' },
+      ]);
+
+      this.hud.showToast('UCHIB KETISH ESTAKADASI · QAMALDAGI FUQAROLAR');
+      this.hud.setObjective('ESTAKADADAGI TERRORCHILARNI YO‘Q QILIB FUQAROLARNI QUTQARING', new THREE.Vector3(8.4, 1, -126));
+
+      this.radio.play([
+        { delay: 250, speaker: 'SIROJ PO‘LATOV', text: '"Tarpeda, tez yordam mashinasi ortida tinch fuqarolar qamalib qolgan! Avval ularni nishonga olayotganlarni yechamiz!"', dur: 4.8 },
+      ]);
+      return;
+    }
+
+    if (sector === 3) {
+      // 3-BOSQICH: Terminal Bosh Eshigi Shturmi!
+      if (this.player.pos.z > -152) {
+        this.player.reset(new THREE.Vector3(0, 0, -158), 0);
+      }
+      if (this.squad.members.length === 0) {
+        this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
+      }
+
+      // Terminal eshigi oldida dushman zirhli BTR mashinasi + og'ir guruh!
+      this.vehicles.addBTR({ x: 0, z: -216, ry: Math.PI, faction: 'enemy', holdPosition: true });
+      this.pickups.spawnDroppedWeapon({ weaponId: 'rpg', pos: new THREE.Vector3(-3.2, 0.2, -184), yaw: 0 });
+
+      this.spawner.spawnWave([
+        { x: -8.5, z: -196, role: 'rpg' },
+        { x: 8.5, z: -196, role: 'sniper' },
+        { x: -5.2, z: -210, role: 'heavy' },
+        { x: 5.2, z: -210, role: 'assault' },
+        { x: -11.5, z: -224, role: 'sniper' },
+        { x: 11.5, z: -224, role: 'assault' },
+        { x: 0, z: -228, role: 'leader' },
+      ]);
+
+      this.hud.showToast('TERMINAL BOSH KIRISH DARVOZASI');
+      this.hud.setObjective('TERMINAL OLDIDAGI ZIRHLI TO‘SIQNI YORIB ESHIKKA YETIB BORING!', this.airport.terminalDoorPos);
+
+      this.radio.play([
+        { delay: 300, speaker: 'KAPITAN ALI', text: '"Terminal kirishini BTR bilan to‘sib olishibdi! RPG-7 bilan mashinani portlatib, ichkariga kiramiz!"', dur: 4.8 },
+      ]);
     }
   }
 
   _checkSectorClear() {
-    this._syncWardHud();
-    if (this.spawner.remaining() > 0 || this.vehicles.aliveEnemyVehicles().length > 0) return;
-
-    if (this.sector === 1) {
-      this.saveCheckpoint(2);
-      this.sector = 2;
-      this._onEnterSector(2);
-    } else if (this.sector === 2) {
-      this.saveCheckpoint(3);
-      this.sector = 3;
-      this._onEnterSector(3);
-    } else if (this.sector === 3) {
-      this.saveCheckpoint(4);
-      this.sector = 4;
-      this._onEnterSector(4);
-    } else if (this.sector === 4 && this.victoryTimer < 0) {
+    if (this.sector === 1 && this.spawner.remaining() === 0 && !this._evac1Ready) {
+      this._evac1Ready = true;
       sound.objectiveComplete();
-      this.hud.setStopwatch(null);
-      // Ittifoqchi evakuatsiya Mi-8 vertolyoti qo'nishga keladi!
-      this.helis.spawnTroopDropMi8({
-        dropPos: new THREE.Vector3(0, getTerrainHeight(0, -185), -185),
-        faction: 'ally',
+      const civSpot1 = new THREE.Vector3(-8.2, 0, -44);
+      this.hud.showToast('YO‘LAK TOZA — FUQAROLARNI XAVFSIZ ZONAGA YO‘NALTIRING [E]');
+      this.hud.setObjective('PANALANGAN FUQAROLARNI XAVFSIZ YO‘LAKKA CHIQARING [E]', civSpot1);
+
+      this.addInteractable({
+        pos: civSpot1,
+        radius: 5.2,
+        label: 'FUQAROLARNI EVAKUATSIYA YO‘LAGIGA JO‘NATISH',
+        onUse: () => {
+          this.civilians[0].safe = true;
+          this.civilians[1].safe = true;
+          sound.objectiveComplete();
+          this.hud.showRadio('FUQARO', '"Katta rahmat, askarlar! Terminal ichida hali ko‘p odamlar qolib ketgan!"', 4.2);
+          this.saveCheckpoint(2);
+          this.startFromSector(2);
+        },
       });
-      this.hud.setObjective('7-QISM BAJARILDI — KAPITAN ALI SHAHAR SHIFOXONASIGA YUBORILDI!');
+      return;
+    }
+
+    if (this.sector === 2 && this.spawner.remaining() === 0 && !this._evac2Ready) {
+      this._evac2Ready = true;
+      sound.objectiveComplete();
+      const civSpot2 = new THREE.Vector3(8.4, 0, -126);
+      this.hud.showToast('ESTAKADA TOZALANDI — FUQAROLARGA YORDAM BERING [E]');
+      this.hud.setObjective('TEZ YORDAM YONIDAGI FUQAROLARNI QUTQARING [E]', civSpot2);
+
+      this.addInteractable({
+        pos: civSpot2,
+        radius: 5.2,
+        label: 'FUQAROLARNI XAVFSIZ HUDUDGA KUZATISH',
+        onUse: () => {
+          this.civilians[2].safe = true;
+          this.civilians[3].safe = true;
+          sound.objectiveComplete();
+          this.saveCheckpoint(3);
+          this.startFromSector(3);
+        },
+      });
+      return;
+    }
+
+    if (
+      this.sector === 3 &&
+      this.spawner.remaining() === 0 &&
+      this.vehicles.aliveEnemyVehicles().length === 0 &&
+      !this._doorReady
+    ) {
+      this._doorReady = true;
+      sound.objectiveComplete();
+      this.civilians[4].safe = true;
+      this.hud.showToast('TASHQI MAYDON TOZALANDI — TERMINAL ICHIGA KIRING!');
+      this.hud.setObjective('AEROPORT YO‘LOVCHI TERMINALIGA KIRING [E]', this.airport.terminalDoorPos);
+
       this.radio.play([
-        { speaker: "SIROJ PO'LATOV", text: 'Uddaladik, Tarpeda! Shifokorlar Kapitan Alini bortga chiqarishdi — endi shahar markaziy shifoxonasida xavfsiz bo\'ladi!', dur: 5.2 },
-        { speaker: 'MAYOR AKROM (SHTAB)', text: 'Rahmat, yigitlar! Aliga eng kuchli jarrohlar qaraydi. Siz ikkovingiz esa Forish poligoniga yo\'l olasiz — yangi zirhli texnika sinovi kutmoqda!', dur: 5.6 },
+        { delay: 250, speaker: 'KAPITAN ALI', text: '"Tashqi perimetr xavfsiz! Mayor Akrom, biz Terminal bosh eshigidamiz — ichkarida garovdagilar va bombalar bo‘lishi mumkin!"', dur: 5.2 },
+        { delay: 5700, speaker: 'MAYOR AKROM (SHTAB)', text: '"Ehtiyot bo‘ling, OPER 707! Terminal ichiga kirishga ruxsat!"', dur: 4.0 },
       ]);
-      this.completeMission(7.5, 'CHIMYON MUDOFAASI', `KAPITAN ALI QUTQARILDI (${Math.round(this.aliWardHp)}%)`);
+
+      this.addInteractable({
+        pos: this.airport.terminalDoorPos,
+        radius: 5.5,
+        label: 'AEROPORT TERMINALIGA KIRISH (8-BOB)',
+        onUse: () => {
+          this.completeMission(0.6, 'QUTQARILGAN FUQAROLAR', 'TASHQI MAYDON TO‘LIQ XAVFSIZLANTIRILDI');
+        },
+      });
+    }
+  }
+
+  _onUpdateMission(dt, worldTime) {
+    // Tutun ustunlari
+    for (const sp of this.smokePoints) {
+      sp.acc += dt;
+      if (sp.acc >= 0.14) {
+        sp.acc = 0;
+        this.particles.spawnOne({
+          pos: sp.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.2, 0.4, (Math.random() - 0.5) * 1.2)),
+          vel: new THREE.Vector3((Math.random() - 0.5) * 0.8, 2.2 + Math.random() * 1.4, (Math.random() - 0.5) * 0.8),
+          life: 2.2,
+          size: 0.85,
+          grow: 2.3,
+          grav: -0.25,
+          color: Math.random() < 0.25 ? 0xff7722 : 0x1e242b,
+        });
+      }
+    }
+
+    // Fuqarolar animatsiyasi (xavf paytida cho'kkalab o'tiradi, qutqarilgach xavfsiz orqaga ketadi)
+    for (let i = 0; i < this.civilians.length; i++) {
+      const c = this.civilians[i];
+      if (c.safe && c.mesh.visible) {
+        c.mesh.position.z += dt * 4.5;
+        c.mesh.rotation.y = Math.PI;
+        updateSoldierAnimation(c.mesh.userData, { dt, speed: 4.5, walkPhase: worldTime * 5 + i, idleSeed: i });
+        if (c.mesh.position.z > 24) c.mesh.visible = false;
+      } else if (c.mesh.visible) {
+        updateSoldierAnimation(c.mesh.userData, { dt, speed: 0, crouched: true, idleSeed: i * 1.9 });
+      }
     }
   }
 }

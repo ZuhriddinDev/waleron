@@ -29,19 +29,20 @@ const SCENE_PRESETS = {
   18: { sky: 0x050a14, fog: 0x091324, fogD: 0.022, sun: 0x5ca8ff, sunI: 1.2, hemi: 0x1e3f66, ground: 0x1e2633, prop: 'night-ops' },
   19: { sky: 0x080910, fog: 0x12131f, fogD: 0.024, sun: 0x94a3b8, sunI: 1.0, hemi: 0x2e364f, ground: 0x262932, prop: 'hostage' },
   20: { sky: 0x1c1624, fog: 0x3b2630, fogD: 0.015, sun: 0xffb84d, sunI: 2.6, hemi: 0xffcfa3, ground: 0x45474a, prop: 'memorial' },
-  // WALERON — 12 Qismli Asosiy Kampaniya (101..112) uchun tabiiy kunduzgi va atmosferik 3D sahnalar (~75% yorug' kunduz):
+  // WALERON — Kinematik Prolog (100) + 12 Bobli Asosiy Kampaniya (101..112) uchun 3D sahnalar:
+  100: { sky: 0x6ba3d6, fog: 0x9abedb, fogD: 0.012, sun: 0xffefd2, sunI: 2.8, hemi: 0xdef0ff, ground: 0x626852, prop: 'bootcamp' },
   101: { sky: 0x6ba3d6, fog: 0x95bedf, fogD: 0.012, sun: 0xfff5de, sunI: 2.8, hemi: 0xdcf0ff, ground: 0x5c6650, prop: 'sniper-peak' },
   102: { sky: 0x7da8c9, fog: 0xa4bfd4, fogD: 0.013, sun: 0xffebd0, sunI: 2.7, hemi: 0xe2f0fc, ground: 0x676956, prop: 'heli-strike' },
-  103: { sky: 0x72a8d8, fog: 0x9ec4e4, fogD: 0.012, sun: 0xfff4dc, sunI: 2.8, hemi: 0xdff0ff, ground: 0x565e68, prop: 'modern-base' },
-  104: { sky: 0x0b1628, fog: 0x13223b, fogD: 0.020, sun: 0x8cb8ff, sunI: 1.6, hemi: 0x5274a6, ground: 0x2c3442, prop: 'night-ops' },
-  105: { sky: 0x94adc4, fog: 0xb2c5d6, fogD: 0.016, sun: 0xf4f8fc, sunI: 2.4, hemi: 0xdce8f4, ground: 0x626860, prop: 'convoy' },
-  106: { sky: 0xc98b5b, fog: 0xd6a47c, fogD: 0.014, sun: 0xffa852, sunI: 2.8, hemi: 0xffe0bd, ground: 0x66584b, prop: 'artillery' },
-  107: { sky: 0x78b0df, fog: 0xa8ceee, fogD: 0.013, sun: 0xffffff, sunI: 2.9, hemi: 0xebf6ff, ground: 0xe2edf7, prop: 'snow-pass' },
-  108: { sky: 0x5b9ad4, fog: 0x98bee0, fogD: 0.011, sun: 0xfff5dc, sunI: 2.9, hemi: 0xfff6e5, ground: 0x9c8660, prop: 'desert-storm' },
-  109: { sky: 0x16243a, fog: 0x21324d, fogD: 0.020, sun: 0x9bc2ff, sunI: 1.6, hemi: 0x5a7ca8, ground: 0x303948, prop: 'hostage' },
+  103: { sky: 0x78b0df, fog: 0xa8ceee, fogD: 0.013, sun: 0xffffff, sunI: 2.9, hemi: 0xebf6ff, ground: 0xe2edf7, prop: 'snow-pass' },
+  104: { sky: 0x0b1624, fog: 0x132436, fogD: 0.020, sun: 0x8cb8e8, sunI: 1.7, hemi: 0x486e96, ground: 0x28382c, prop: 'night-bunker' },
+  105: { sky: 0x688ba8, fog: 0x8fa9bf, fogD: 0.015, sun: 0xffe8c8, sunI: 2.5, hemi: 0xd6e8f8, ground: 0x4e5948, prop: 'convoy' },
+  106: { sky: 0x5c94c8, fog: 0x84b4de, fogD: 0.012, sun: 0xfff4da, sunI: 2.8, hemi: 0xd8eeff, ground: 0x686c58, prop: 'bootcamp' },
+  107: { sky: 0x586878, fog: 0x748290, fogD: 0.015, sun: 0xffcfa0, sunI: 2.4, hemi: 0xc8d8e8, ground: 0x50565e, prop: 'modern-base' },
+  108: { sky: 0x161d28, fog: 0x222b38, fogD: 0.020, sun: 0xa8c4e0, sunI: 1.8, hemi: 0x5a708a, ground: 0x343b46, prop: 'hostage' },
+  109: { sky: 0x0f1a2c, fog: 0x18263d, fogD: 0.019, sun: 0x94bcff, sunI: 1.7, hemi: 0x4e6e9c, ground: 0x2e3642, prop: 'night-ops' },
   110: { sky: 0x131d2c, fog: 0x1d2a3d, fogD: 0.021, sun: 0xa4c8f5, sunI: 1.7, hemi: 0x5c799c, ground: 0x3b434f, prop: 'caves' },
-  111: { sky: 0xd48455, fog: 0xde9e73, fogD: 0.014, sun: 0xffa64d, sunI: 2.7, hemi: 0xffd7b0, ground: 0x6b5a4c, prop: 'dawn-bridge' },
-  112: { sky: 0x7cb0dc, fog: 0xa6cbe8, fogD: 0.012, sun: 0xfff0cc, sunI: 2.9, hemi: 0xe6f2ff, ground: 0x5d6656, prop: 'victory-peak' },
+  111: { sky: 0xc87d4e, fog: 0xd69870, fogD: 0.014, sun: 0xffa64d, sunI: 2.7, hemi: 0xffd7b0, ground: 0x66584a, prop: 'dawn-bridge' },
+  112: { sky: 0x261d2a, fog: 0x422a34, fogD: 0.015, sun: 0xffad52, sunI: 2.6, hemi: 0xffcda0, ground: 0x4b5048, prop: 'victory-peak' },
 };
 
 class Campaign3DPreviewManager {

@@ -2,78 +2,93 @@ import * as THREE from 'three';
 import { setActiveTerrain, getTerrainHeight, getCanyonCenterX } from '../../engine/physics.js';
 import { createMapHelpers } from '../../level/mapBuilder.js';
 import { Oper707MissionBase } from './shared/oper707Shared.js';
+import {
+  createStoryCharacter3D,
+  buildBarracksAndCommandHQ,
+  buildMi8InteriorCabin,
+} from './shared/worldKit.js';
+import { buildMi8TransportMesh } from '../../entities/helicopter.js';
+import { updateSoldierAnimation } from '../../entities/characterRig.js';
 import { sound } from '../../audio/sound.js';
 
 /**
- * OPER 707 — 1-QISM: "SARIOSIYO: QONLI SARHAD" (ID: 101)
- * Taxminan 50 nafar qurolli jangari guruhi chegara darasidan yorib kirgan.
- * 4 bosqich: 1) Chegara razvedkasi · 2) Kuzatuv postlarini himoya qilish ·
- *            3) Tungi dara pistirmasidan chiqish · 4) Balandlik redutini qaytarib olish.
+ * WALERON — 1-BOB: "NOMA’LUM ASKAR" (ID: oper707_01)
+ *  1) Sokin harbiy kazarmada uyg‘onish -> Siroj Po‘latov suhbati -> Mayor Akrom shtabida brifing
+ *     (2000-yil tajribaviy razvedka droni ma’lumotlari + Kapitan Ali bilan tanishuv)
+ *  2) Mi-8 vertolyotiga chiqish -> Salon ichidagi parvoz -> Arqonda (fast-rope) chegara darasiga tushish
+ *  3) Sokin razvedka -> Kutilmagan RPG portlashi bilan jang boshlanishi -> Chegara postini tozalash va razvedka hujjatini olish [E].
  */
 export class Oper707Mission1 extends Oper707MissionBase {
   constructor(ctx) {
     super(ctx, {
-      id: 101,
+      id: 'oper707_01',
       partNum: 1,
-      title: 'Sariosiyo: Qonli Sarhad',
+      title: 'Noma’lum askar',
+      loadoutType: 'oper707',
       includeAliInSquad: true,
-      deployCaption: '◈ SARIOSIYO CHEGARA DARASI · 04:20 — OPER 707 TUSHIRILMOQDA...',
+      deployCaption: '◈ 1-BOB: NOMA’LUM ASKAR · HARBIY KAZARMA...',
       briefingLines: [
-        'OPER 707 — 1-QISM: "SARIOSIYO: QONLI SARHAD"',
-        'Hudud: Janubiy tog\' sarhadi · Vaqt: 04:20 · Dushman kuchi: ~50 nafar jangari',
-        'Komandir: Mayor Akrom · Guruh: Kapitan Ali, Tarpeda, Siroj Po\'latov',
-        'Vazifa: Razvedka o\'tkazing, postlarni saqlab qoling va chegara balandligini ozod eting.',
+        '1-BOB: NOMA’LUM ASKAR',
+        'Hudud: Harbiy baza kazarmasi va janubiy chegara posti · Yoz 2000',
+        'Qo‘mondon: Mayor Akrom · Guruh: Kapitan Ali, Tarpeda, Siroj Po‘latov',
+        'Vazifa: Shtabda topshiriq oling, vertolyotda chegaraga tushing va razvedka ma’lumotlarini qo‘lga kiriting.',
       ],
       briefingDialogues: [
-        { speaker: 'MAYOR AKROM (SHTAB)', text: 'OPER 707, diqqat! Chegara darasiga 50 ga yaqin qurolli guruh yashirincha suqilib kirdi.', dur: 5.2 },
-        { speaker: 'KAPITAN ALI', text: 'Tushunarli, o\'rtoq Mayor! Tarpeda oldingi razvedkada, Siroj PKM bilan qanotni yopadi.', dur: 4.8 },
-        { speaker: "SIROJ PO'LATOV", text: 'Tarpeda, do\'stim, yana birga jangga kiryapmiz! Orqangdan o\'zim qarayman, xavotir olma.', dur: 4.8 },
+        { speaker: 'SIROJ PO‘LATOV', text: '"Tarpeda, bizni oldinda ko‘p ishlar kutmoqda."', dur: 4.0 },
       ],
     });
 
+    this.has3DBriefing = false; // Bevosita sokin kazarmada uyg'onish sahnasi bilan ochiladi!
+
     setActiveTerrain({
-      minZ: -365,
-      maxZ: 26,
-      freeBounds: null,
+      minZ: -345,
+      maxZ: 72,
+      freeBounds: { minX: -36, maxX: 36, minZ: -340, maxZ: 68 },
       centerX(z) {
-        return Math.sin(z * 0.026) * 6.8 + Math.cos(z * 0.055) * 2.4;
+        if (z > 12) return 0; // Kazarma va vertolyot maydonchasi
+        return Math.sin(z * 0.025) * 6.5;
       },
       halfWidth(z) {
-        if (z > -85) return 15.5;
-        if (z > -205) return 13.5;
-        if (z > -285) return 12.0;
-        return 18.5;
+        if (z > 12) return 32;
+        if (z > -190) return 15;
+        return 19;
       },
       height(x, z) {
+        if (z > 12) return 0;
         let h = 0;
-        if (z < -245) {
-          const t = Math.min(1, (-245 - z) / 95);
-          h = t * t * (3 - 2 * t) * 14.5;
-        } else if (z < -95) {
-          h = Math.sin((-95 - z) * 0.03) * 2.2;
+        if (z < -215) {
+          const t = Math.min(1, (-215 - z) / 95);
+          h = t * t * (3 - 2 * t) * 11.5;
+        } else if (z < -60) {
+          h = Math.sin((-60 - z) * 0.03) * 1.8;
         }
-        const bumps = Math.sin(x * 0.25 + z * 0.18) * 0.22 + Math.cos(x * 0.42 - z * 0.27) * 0.12;
-        return h + bumps;
+        return h + Math.sin(x * 0.22 + z * 0.16) * 0.18;
       },
     });
 
+    this.wakeAnimTime = 0;
+    this.wakeDone = false;
+    this.briefingStarted = false;
+    this.briefingDone = false;
+    this.cabinFlightActive = false;
+    this.cabinTime = 0;
+    this.ambushTriggered = false;
+    this.intelCollected = false;
+
     this._buildEnvironment();
-    this.flareLit = false;
-    this.stageTargetKills = 0;
   }
 
   _buildEnvironment() {
-    // 1-QISM: Tog' dovoni — yorqin, tiniq tonggi kunduzgi yorug'lik
-    this.scene.background = new THREE.Color(0x8cb8dc);
-    this.scene.fog = new THREE.FogExp2(0xa4c6e0, 0.0046);
+    this.scene.background = new THREE.Color(0x88b5da);
+    this.scene.fog = new THREE.FogExp2(0xa3c5e0, 0.0044);
 
-    const hemi = new THREE.HemisphereLight(0xdceeff, 0x3b4439, 1.4);
+    const hemi = new THREE.HemisphereLight(0xdceeff, 0x3b4439, 1.42);
     const sun = new THREE.DirectionalLight(0xfff1d6, 2.65);
-    sun.position.set(52, 86, 36);
+    sun.position.set(52, 88, 38);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;
-    sc.left = -95; sc.right = 95; sc.top = 95; sc.bottom = -95; sc.near = 5; sc.far = 260;
+    sc.left = -98; sc.right = 98; sc.top = 98; sc.bottom = -98; sc.near = 5; sc.far = 280;
     this.root.add(hemi, sun);
 
     this.map = createMapHelpers(this.root, this.colliders, {
@@ -85,246 +100,465 @@ export class Oper707Mission1 extends Oper707MissionBase {
 
     this.map.buildTerrainMesh({
       width: 120,
-      length: 410,
-      zCenter: -175,
+      length: 435,
+      zCenter: -135,
       segX: 88,
       segZ: 280,
-      groundColor: 0x454d44,
-      cliffRise: 2.5,
+      groundColor: 0x485145,
+      cliffRise: 2.45,
     });
-    this.map.buildCanyonCliffs(24, -360, 7.5);
+    this.map.buildCanyonCliffs(10, -340, 7.5);
 
-    // 1-Kuzatuv posti (z = -82) va 2-Kuzatuv posti (z = -155)
-    for (const pz of [-82, -155]) {
-      const cx = getCanyonCenterX(pz);
-      this.map.addWatchtower(cx - 6.5, pz - 4, 5.2);
-      this.map.addSandbagWall(cx - 2.8, pz + 3.5, 4.2, 0.08);
-      this.map.addSandbagWall(cx + 3.6, pz + 2.5, 4.2, -0.10);
-      this.map.addCrate(cx + 5.2, pz - 2.0, 1.4, 1.2, 1.4, 0.2);
-      this.map.addBarrel(cx - 4.2, pz + 1.2);
-      this.map.addCampfire(cx + 1.5, pz - 3.2, 14);
-      this.ammoCrates.addCrate(cx + 2.4, pz - 1.2);
-    }
+    // 1. Sokin Kazarma + Mayor Akrom Shtabi (z = 52)
+    this.hq = buildBarracksAndCommandHQ(this.root, this.colliders, 52);
 
-    // Dara pistirma toshlari, beton barrikadalar, yonayotgan harbiy texnika qoldiqlari va archalar
-    this.smokeEmitters = [];
-    for (let z = -20; z >= -340; z -= 16) {
+    this.mayorActor = createStoryCharacter3D('mayor');
+    this.mayorActor.position.copy(this.hq.mayorPos);
+    this.mayorActor.rotation.y = 0; // Janubga (-Z emas, +Z.. stol oldidagi askarlarga qaraydi: Math.PI emas, z=55.6 dan z=51.5 ga -> -Z, rotation.y = 0!)
+    this.root.add(this.mayorActor);
+
+    this.aliHQActor = createStoryCharacter3D('ali');
+    this.aliHQActor.position.copy(this.hq.aliPos);
+    this.aliHQActor.rotation.y = 0.65;
+    this.root.add(this.aliHQActor);
+
+    this.sirojHQActor = createStoryCharacter3D('siroj');
+    this.sirojHQActor.position.copy(this.hq.sirojBarracksPos);
+    this.sirojHQActor.rotation.y = Math.PI / 2;
+    this.root.add(this.sirojHQActor);
+
+    // 2. Vertolyot maydonchasi (z = 26, x = 8) va Mi-8 Transport Vertolyoti + Salon Interyeri
+    const padMat = new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.85 });
+    const helipad = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 8.5, 0.14, 24), padMat);
+    helipad.position.set(8, 0.07, 26);
+    helipad.receiveShadow = true;
+    this.root.add(helipad);
+
+    this.parkedMi8 = buildMi8TransportMesh('ally');
+    this.parkedMi8.position.set(8, 1.35, 26);
+    this.root.add(this.parkedMi8);
+    this.mi8BoardPos = new THREE.Vector3(8, 0, 31.5);
+
+    this.cabinRig = buildMi8InteriorCabin(this.root);
+    this.cabinRig.cabin.visible = false;
+
+    // 3. Chegara Darasi va Chegara Posti (z = -40 .. -315)
+    for (let z = -25; z >= -305; z -= 18) {
       const cx = getCanyonCenterX(z);
-      this.map.addBoulder(cx + ((z % 32 === 0) ? -5.2 : 5.4), z, 1.9, 1.5, 1.8);
-      this.map.addTree(cx - 9.5, z - 4, 1.05);
-      this.map.addTree(cx + 9.8, z + 3, 0.95);
+      this.map.addBoulder(cx + ((z % 36 === 0) ? -5.0 : 5.2), z, 1.9, 1.5, 1.8);
+      this.map.addTree(cx - 9.8, z - 3, 1.05);
+      this.map.addTree(cx + 9.8, z + 4, 0.98);
     }
 
-    // Modern Warfare uslubidagi jangovar muhit: yonayotgan konvoy qoldiqlari va beton barrikadalar
-    const charredMat = new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.88, metalness: 0.45 });
-    const barrierMat = new THREE.MeshStandardMaterial({ color: 0x7b8086, roughness: 0.92, metalness: 0.06 });
-    for (const [wz, side] of [[-44, -1], [-118, 1], [-212, -1], [-286, 1]]) {
-      const wx = getCanyonCenterX(wz) + side * 4.4;
-      const wy = getTerrainHeight(wx, wz);
-      const wreck = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.25, 5.2), charredMat);
-      body.position.y = 0.72;
-      body.castShadow = body.receiveShadow = true;
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.95, 1.8), charredMat);
-      cab.position.set(0, 1.48, -1.35);
-      wreck.add(body, cab);
-      wreck.position.set(wx, wy, wz);
-      wreck.rotation.y = side * 0.42;
-      wreck.rotation.z = side * 0.09;
-      this.root.add(wreck);
+    // Oldingi kuzatuv nuqtasi (z = -125 — uzoqdan RPG kelib uriladigan joy!)
+    const ambCx = getCanyonCenterX(-125);
+    this.ambushBlastPos = new THREE.Vector3(ambCx + 2.8, getTerrainHeight(ambCx + 2.8, -125) + 0.8, -125);
+    this.map.addSandbagWall(ambCx - 3.0, -122, 4.2, 0.08);
+    this.map.addSandbagWall(ambCx + 3.2, -126, 4.2, -0.08);
+    this.map.addCrate(ambCx + 2.8, -125, 1.5, 1.2, 1.5, 0.2);
+    this.ammoCrates.addCrate(ambCx - 2.2, -120);
 
-      // Faqat eng yaqin konvoy qoldig'ida real-time PointLight ishlatamiz (ortiqcha fragment yuklamasiz!)
-      let fireLight = null;
-      if (wz === -44 || wz === -212) {
-        fireLight = new THREE.PointLight(0xff6b22, 8.5, 15);
-        fireLight.position.set(wx, wy + 1.8, wz);
-        this.root.add(fireLight);
-      }
-      this.smokeEmitters.push({ pos: new THREE.Vector3(wx, wy + 1.5, wz), light: fireLight, acc: Math.random() * 0.2 });
+    // O'rta marra (z = -198)
+    const midCx = getCanyonCenterX(-198);
+    this.map.addWatchtower(midCx - 6.5, -202, 5.2);
+    this.map.addSandbagWall(midCx + 3.5, -195, 4.4, -0.1);
+    this.map.addBarrel(midCx + 4.2, -198);
+    this.ammoCrates.addCrate(midCx + 2.0, -194);
 
-      // Beton Jersey barrikadasi (taktik pana — fizika tizimiga 100% mos minx/maxx)
-      const bx = getCanyonCenterX(wz + 8) - side * 2.6;
-      const by = getTerrainHeight(bx, wz + 8);
-      const barrier = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.15, 0.65), barrierMat);
-      barrier.position.set(bx, by + 0.58, wz + 8);
-      barrier.rotation.y = side * 0.18;
-      barrier.castShadow = barrier.receiveShadow = true;
-      this.root.add(barrier);
-      this.colliders.push({
-        minx: bx - 1.7, maxx: bx + 1.7,
-        miny: by, maxy: by + 1.2,
-        minz: wz + 7.5, maxz: wz + 8.5,
-        tag: 'concrete',
-        broken: false,
-      });
-    }
-    this.ammoCrates.addCrate(getCanyonCenterX(-232) - 2.2, -232);
+    // Asosiy Chegara Posti va Razvedka Shtabi (z = -286)
+    const postCx = getCanyonCenterX(-286);
+    const postY = getTerrainHeight(postCx, -286);
+    this.map.addBunker(postCx, -288);
+    this.map.addWatchtower(postCx + 8.2, -280, 5.5);
+    this.map.addSandbagWall(postCx - 4.8, -272, 4.6, 0.14);
+    this.map.addSandbagWall(postCx + 4.8, -272, 4.6, -0.14);
+    this.map.addBarrel(postCx - 3.6, -278);
+    this.ammoCrates.addCrate(postCx - 2.4, -282);
 
-    // 4-bosqich: Balandlikdagi Chegara Reduti (z = -332)
-    const rx = getCanyonCenterX(-332);
-    this.map.addBunker(rx, -334);
-    this.map.addWatchtower(rx + 8.5, -326, 5.6);
-    this.map.addSandbagWall(rx - 5.2, -316, 4.6, 0.15);
-    this.map.addSandbagWall(rx + 4.8, -316, 4.6, -0.15);
-    this.map.addBarrel(rx - 3.5, -322);
-    this.map.addBarrel(rx + 3.8, -324);
-    this.map.addCampfire(rx, -325, 16);
-    this.ammoCrates.addCrate(rx - 2.2, -328);
-
-    // Signal mayoq nuqtasi
-    const ry = getTerrainHeight(rx, -333);
-    const flareStand = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 1.1, 10), this.map.mats.steel);
-    flareStand.position.set(rx, ry + 0.55, -333);
-    this.flareBulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
-    this.flareBulb.position.set(rx, ry + 1.18, -333);
-    this.flareBulb.visible = false;
-    this.root.add(flareStand, this.flareBulb);
-    this.redoubtPos = new THREE.Vector3(rx, ry, -333);
-  }
-
-  _spawnStageWave(zFrom, zTo, count, roles = ['rifle', 'rusher', 'rifle', 'heavy']) {
-    const defs = [];
-    for (let i = 0; i < count; i++) {
-      const t = count > 1 ? i / (count - 1) : 0.5;
-      const z = zFrom + (zTo - zFrom) * t + (Math.random() - 0.5) * 6;
-      const cx = getCanyonCenterX(z);
-      const x = cx + (i % 2 === 0 ? -1 : 1) * (2.5 + (i % 4) * 2.1);
-      defs.push({
-        x,
-        z,
-        role: roles[i % roles.length],
-        patrolRadius: 6,
-      });
-    }
-    this.spawner.spawnWave(defs);
+    // Bunker ichida dushman razvedka ma'lumotlari solingan portfel va xarita stoli
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.92, 1.1), this.map.mats.wood);
+    desk.position.set(postCx, postY + 0.46, -289.2);
+    const folder = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.34), new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.5 }));
+    folder.position.set(postCx, postY + 0.96, -289.2);
+    this.root.add(desk, folder);
+    this.intelFolder = folder;
+    this.intelPos = new THREE.Vector3(postCx, postY + 0.95, -289.2);
   }
 
   _onEnterSector(sector) {
     this.interactables = [];
 
     if (sector === 1) {
-      const sx = getCanyonCenterX(18);
-      this.player.reset(new THREE.Vector3(sx, getTerrainHeight(sx, 18), 18), 0);
-      this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
-      this._spawnStageWave(-24, -76, 12, ['rifle', 'rifle', 'rusher', 'sniper']);
-      this.hud.setObjective('1-BOSQICH: DARA BO\'YLAB RAZVEDKA QILING VA 1-KUZATUV POSTIGA YETING');
-      this.hud.setWaveCounter(`DUSHMAN: ${this.spawner.remaining()}`);
+      // 1-BOSQICH: Sokin kazarmada uyg'onish -> Siroj suhbati -> Mayor Akrom brifingi va Kapitan Ali!
+      this.squad.dispose();
+      this.mayorActor.visible = true;
+      this.aliHQActor.visible = true;
+      this.sirojHQActor.visible = true;
+      this.parkedMi8.visible = true;
+      this.cabinRig.cabin.visible = false;
+
+      this.wakeAnimTime = 0;
+      this.wakeDone = false;
+      this.briefingStarted = false;
+      this.briefingDone = false;
+
+      this.player.reset(this.hq.bedWakePos, -Math.PI / 2);
+      this.cutsceneCamera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 320);
+
+      this.hud.showToast('1-BOB: NOMA’LUM ASKAR · HARBIY KAZARMA');
+      this.hud.setObjective('SIROJ BILAN MAYOR AKROM SHTABIGA BORING', this.hq.briefSpotPos);
+
       this.radio.play([
-        { speaker: 'KAPITAN ALI', text: 'OPER 707, jimgina va aniq harakat qilamiz. Oldinda dushmanning ilg\'or razvedka guruhi bor.', dur: 4.8 },
-        { speaker: "SIROJ PO'LATOV", text: 'Tarpeda, esingdami o\'tgan safar kim ko\'p nishon urgandi? Bugun hisobni tenglashtiramiz, oshna!', dur: 4.8 },
-        { speaker: 'TARPEDA', text: 'Gapni kamaytir, Po\'latov. Chap qoyada harakat bor — ko\'zingni uzma.', dur: 4.3 },
+        { delay: 900, speaker: 'SIROJ PO‘LATOV', text: '"Tarpeda, bizni oldinda ko‘p ishlar kutmoqda."', dur: 4.2 },
+        { delay: 5500, speaker: 'SIROJ PO‘LATOV', text: '"Anjomlaring tayyor. Yur, Mayor Akrom bizni shtab xonasida kutyapti."', dur: 4.2 },
       ]);
-    } else if (sector === 2) {
-      const sx = getCanyonCenterX(-78);
-      if (this.player.pos.z > -60) {
-        this.player.pos.set(sx, getTerrainHeight(sx, -78), -78);
+
+      this.addInteractable({
+        pos: this.hq.briefSpotPos,
+        radius: 4.5,
+        label: 'MAYOR AKROM BRIFINGINI TINGLASH',
+        onUse: () => this._startAkromBriefing(),
+      });
+      return;
+    }
+
+    if (sector === 2) {
+      // 2-BOSQICH: Mi-8 Vertolyoti Salonida Parvoz va Arqonda Tushish (Rope Insertion)!
+      this.mayorActor.visible = false;
+      this.aliHQActor.visible = false;
+      this.sirojHQActor.visible = false;
+      this.parkedMi8.visible = false;
+      this.cabinRig.cabin.visible = true;
+
+      this.cabinFlightActive = true;
+      this.cabinTime = 0;
+      this.rappelSoundPlayed = false;
+      this.cutsceneCamera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.08, 380);
+
+      this.hud.setObjective('MI-8 VERTOLYOTIDA PARVOZ — [SPACE] O‘TKAZIB YUBORISH');
+      this.hud.showToast('OPER 707 CHEGARA HUDUDIGA UCHMOQDA...');
+
+      this.radio.play([
+        { delay: 500, speaker: 'SIROJ PO‘LATOV', text: '"Tog‘lar ustida tuman quyuqlashyapti... SVD optikasini shamolga moslab oldim."', dur: 4.4 },
+        { delay: 5300, speaker: 'KAPITAN ALI', text: '"Mayor Akrom aloqada: dron tasvirida chegara postida harakat bor. Arqonlarni tayyorlang!"', dur: 4.8 },
+        { delay: 10600, speaker: 'KAPITAN ALI', text: '"Manzilga keldik. Arqon bo‘ylab pastga — tushamiz!"', dur: 3.6 },
+      ]);
+      return;
+    }
+
+    if (sector === 3) {
+      // 3-BOSQICH: Chegara darasiga tushish, razvedka va kutilmagan RPG zarbasi bilan jang boshlanishi!
+      this.cabinRig.cabin.visible = false;
+      this.cabinFlightActive = false;
+      this.cutsceneCamera = null;
+      this.ambushTriggered = false;
+
+      const dropCx = getCanyonCenterX(-42);
+      this.player.reset(new THREE.Vector3(dropCx, getTerrainHeight(dropCx, -42), -42), 0);
+      this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true, onlyTwoStealth: true });
+
+      // Havodan ketayotgan Mi-8 vertolyoti
+      this.helis.spawnTroopDropMi8({
+        approachFrom: new THREE.Vector3(dropCx, getTerrainHeight(dropCx, -42) + 8, -42),
+        lzPos: new THREE.Vector3(dropCx, getTerrainHeight(dropCx, -42), -46),
+        exitTo: new THREE.Vector3(dropCx + 45, 48, 35),
+        faction: 'ally',
+      });
+
+      this.hud.showToast('CHEGARA HUDUDI · SOKIN RAZVEDKA');
+      this.hud.setObjective('CHEGARA DARASINI EHTIYOTKORLIK BILAN TEKSHIRING', this.ambushBlastPos);
+
+      this.radio.play([
+        { delay: 500, speaker: 'KAPITAN ALI', text: '"OPER 707, shovqin chiqarmay daraga kiramiz. Siroj — yuqori qoyalarni kuzat, Tarpeda — men bilan oldinda."', dur: 5.0 },
+      ]);
+      return;
+    }
+
+    if (sector === 4) {
+      // 4-BOSQICH: Asosiy Chegara Postini Tozalash va Muhim Ma'lumotlarni Qo'lga Kiritish [E]
+      this.cabinRig.cabin.visible = false;
+      this.cutsceneCamera = null;
+      this.intelCollected = false;
+      this.intelFolder.visible = true;
+
+      const midCx = getCanyonCenterX(-195);
+      if (this.player.pos.z > -165) {
+        this.player.reset(new THREE.Vector3(midCx, getTerrainHeight(midCx, -195), -195), 0);
+      }
+      if (this.squad.members.length === 0) {
         this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
       }
-      this._spawnStageWave(-105, -168, 14, ['rusher', 'rifle', 'heavy', 'rifle', 'rpg']);
-      this.hud.setObjective('2-BOSQICH: KUZATUV POSTLARINI DUSHMAN HUJUMIDAN HIMOYA QILING');
-      this.hud.setWaveCounter(`HUJUM TO'LQINI: ${this.spawner.remaining()}`);
-      this.radio.play([
-        { speaker: 'MAYOR AKROM (SHTAB)', text: 'Tarpeda, Ali! Ikkinchi kuzatuv posti tomondan yirik guruh yaqinlashmoqda. Chiziqni ushlab turing!', dur: 5.0 },
-        { speaker: "SIROJ PO'LATOV", text: 'PKM qizib oldi! Qani, yaqinroq kelaveringlar, OPER 707 shu yerda!', dur: 4.5 },
+      this.squad.setStealthHoldFire(false);
+
+      const postCx = getCanyonCenterX(-286);
+      this.spawner.spawnWave([
+        { x: postCx - 5.5, z: -236, role: 'assault' },
+        { x: postCx + 5.2, z: -242, role: 'rpg' },
+        { x: postCx - 7.0, z: -258, role: 'sniper' },
+        { x: postCx + 3.5, z: -266, role: 'heavy' },
+        { x: postCx - 3.2, z: -276, role: 'assault' },
+        { x: postCx + 6.5, z: -280, role: 'sniper' },
+        { x: postCx, z: -286, role: 'leader' },
+        { x: postCx - 4.0, z: -292, role: 'assault' },
       ]);
-    } else if (sector === 3) {
-      const sx = getCanyonCenterX(-160);
-      if (this.player.pos.z > -140) {
-        this.player.pos.set(sx, getTerrainHeight(sx, -160), -160);
-        this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
-      }
-      this._spawnStageWave(-192, -258, 14, ['sniper', 'rusher', 'rpg', 'rifle', 'heavy']);
-      this.hud.setObjective('3-BOSQICH: TOR DARADAGI PISTIRMADAN YORIB CHIQING');
-      this.hud.setWaveCounter(`PISTIRMA: ${this.spawner.remaining()}`);
-      sound.explosion(new THREE.Vector3(sx + 4, getTerrainHeight(sx, -182), -182));
-      this.particles.spawnExplosion(new THREE.Vector3(sx + 4, getTerrainHeight(sx, -182) + 0.5, -182), 1.4);
-      this.player.addShake(0.65);
+
+      this.hud.showToast('ASOSIY CHEGARA POSTI SHTURMI');
+      this.hud.setObjective('CHEGARA POSTIDAGI DUSHMANLARNI ZARARSIZLANTIRING', this.intelPos);
+
       this.radio.play([
-        { speaker: 'KAPITAN ALI', text: 'DIQQAT, PISTIRMA! Ikki qoyadan snayper va granatomyotchilar o\'t ochmoqda! Toshlar ortiga o\'ting!', dur: 4.9 },
-        { speaker: "SIROJ PO'LATOV", text: 'Tarpeda, chap qanotdagi RPG o\'qchisini SVD bilan ol, men pastdagilarni bosib turaman!', dur: 4.6 },
-      ]);
-    } else if (sector === 4) {
-      const sx = getCanyonCenterX(-262);
-      if (this.player.pos.z > -245) {
-        this.player.pos.set(sx, getTerrainHeight(sx, -262), -262);
-        this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
-      }
-      this._spawnStageWave(-288, -338, 12, ['heavy', 'sniper', 'rpg', 'rifle', 'rusher']);
-      this.hud.setObjective('4-BOSQICH: CHEGARA BALANDLIGIDAGI REDUTNI QAYTARIB OLING');
-      this.hud.setWaveCounter(`REDUT MUDOFAASI: ${this.spawner.remaining()}`);
-      this.radio.play([
-        { speaker: 'MAYOR AKROM (SHTAB)', text: 'Yigitlar, oxirgi marra — balandlikdagi chegara reduti! Uni qaytarib olsak, dara to\'liq yopiladi.', dur: 5.0 },
-        { speaker: 'TARPEDA', text: 'Ali, Siroj — shturmga tayyorlaning. Balandlikni tozalab, yashil signal yoqamiz!', dur: 4.5 },
+        { delay: 300, speaker: 'KAPITAN ALI', text: '"Oldinda egallab olingan chegara posti! Bunkerni tozalab, ularning aloqa hujjatlarini olamiz!"', dur: 4.8 },
+        { delay: 5400, speaker: 'SIROJ PO‘LATOV', text: '"Tarpeda, minoradagi snayperni men olaman — bunkerga yorib kir!"', dur: 4.2 },
       ]);
     }
   }
 
-  _onUpdate(dt, time) {
-    if (!this.smokeEmitters || !this.particles) return;
-    for (const em of this.smokeEmitters) {
-      if (em.light) {
-        em.light.intensity = 7.5 + Math.sin(time * 13 + em.pos.z) * 2.4 + Math.cos(time * 23) * 1.1;
-      }
-      em.acc -= dt;
-      if (em.acc <= 0) {
-        em.acc = 0.14;
-        if (this.player.pos.distanceToSquared(em.pos) < 120 * 120) {
-          this.particles.spawnOne({
-            pos: new THREE.Vector3(
-              em.pos.x + (Math.random() - 0.5) * 1.2,
-              em.pos.y + Math.random() * 0.4,
-              em.pos.z + (Math.random() - 0.5) * 1.2
-            ),
-            vel: new THREE.Vector3((Math.random() - 0.5) * 0.7, 2.2 + Math.random() * 1.4, (Math.random() - 0.5) * 0.7),
-            life: 2.4 + Math.random() * 1.2,
-            size: 0.75 + Math.random() * 0.65,
-            grow: 1.4,
-            grav: -0.35,
-            color: 0x22252a,
-          });
-        }
-      }
-    }
+  _startAkromBriefing() {
+    if (this.briefingStarted) return;
+    this.briefingStarted = true;
+    this.hud.setObjective('MAYOR AKROM VA KAPITAN ALI BILAN SUHBAT');
+
+    this.radio.clear();
+    this.radio.play([
+      {
+        delay: 200,
+        speaker: 'MAYOR AKROM',
+        text: '"Tajribaviy razvedka dronimiz olgan tasvirlarga qarang — chegara posti yaqinida jangarilar o‘rnashib olgan."',
+        dur: 5.0,
+      },
+      {
+        delay: 5500,
+        speaker: 'MAYOR AKROM',
+        text: '"Chegara hududidagi vaziyat tinch emas. Biz olgan ma’lumotlarga ko‘ra, jangarilar davlat chegarasini buzib o‘tgan. Sizlarning vazifangiz — hududni tekshirish, dushmanlarni zararsizlantirish va muhim ma’lumotlarni qo‘lga kiritish."',
+        dur: 8.2,
+      },
+      {
+        delay: 14100,
+        speaker: 'MAYOR AKROM',
+        text: '"Tanishing — dala komandiringiz Kapitan Ali. Amaliyotni maydonda u boshqaradi."',
+        dur: 4.2,
+      },
+      {
+        delay: 18600,
+        speaker: 'KAPITAN ALI',
+        text: '"Vazifa tayyormi?"',
+        dur: 2.2,
+      },
+      {
+        delay: 21100,
+        speaker: 'TARPEDA',
+        text: '"Ha, kapitan."',
+        dur: 2.2,
+      },
+      {
+        delay: 23600,
+        speaker: 'KAPITAN ALI',
+        text: '"Unda harakatga! Tashqaridagi Mi-8 vertolyotiga chiqing!"',
+        dur: 3.6,
+      },
+    ]);
+
+    const unlockHelipad = () => {
+      if (this.briefingDone || this.sector !== 1) return;
+      this.briefingDone = true;
+      sound.objectiveComplete();
+      this.hud.showToast('TASHQARIDAGI MI-8 VERTOLYOTIGA CHIQING!');
+      this.hud.setObjective('VERTOLYOT MAYDONCHASIGA BORIB BORTGA CHIQING [E]', this.mi8BoardPos);
+
+      this.addInteractable({
+        pos: this.mi8BoardPos,
+        radius: 5.5,
+        label: 'MI-8 VERTOLYOTIGA CHIQISH',
+        onUse: () => {
+          this.saveCheckpoint(2);
+          this.ui.playBlackFadeTransition(550, () => this.startFromSector(2), '◈ VERTOLYOT BORTIGA CHIQILDI...');
+        },
+      });
+    };
+
+    // O'yinchi xohlasa darhol vertolyotga ham chiqa oladi yoki brifing yakunida avtomatik ko'rsatiladi
+    this.radio.after(6500, unlockHelipad);
   }
 
   _checkSectorClear() {
-    const rem = this.spawner.remaining();
-    if (rem > 0) {
-      this.hud.setWaveCounter(`DUSHMAN: ${rem}`);
+    if (this.sector === 3 && this.ambushTriggered && this.spawner.remaining() === 0) {
+      sound.objectiveComplete();
+      this.saveCheckpoint(4);
+      this.startFromSector(4);
       return;
     }
-    this.hud.setWaveCounter(null);
 
-    if (this.sector === 1) {
-      this.saveCheckpoint(2);
-      this.sector = 2;
-      this._onEnterSector(2);
-    } else if (this.sector === 2) {
-      this.saveCheckpoint(3);
-      this.sector = 3;
-      this._onEnterSector(3);
-    } else if (this.sector === 3) {
-      this.saveCheckpoint(4);
-      this.sector = 4;
-      this._onEnterSector(4);
-    } else if (this.sector === 4 && !this.flareLit) {
-      this.hud.setObjective('REDUT MARKAZIDAGI SIGNAL MAYOG\'INI YOQING [E]');
+    if (this.sector === 4 && this.spawner.remaining() === 0 && !this.intelCollected && !this._intelPromptAdded) {
+      this._intelPromptAdded = true;
+      sound.objectiveComplete();
+      this.hud.showToast('HUDUD TOZALANDI — BUNKERDAGI MA’LUMOTLARNI OLING!');
+      this.hud.setObjective('DUSHMAN POZITSIYASIDAN MUHIM MA’LUMOTLARNI QO‘LGA KIRITING [E]', this.intelPos);
+
+      this.radio.play([
+        { delay: 300, speaker: 'KAPITAN ALI', text: '"Chegara posti tozalandi! Tarpeda, bunker ichidagi dushman shtab hujjatlarini tekshir!"', dur: 4.5 },
+      ]);
+
       this.addInteractable({
-        pos: this.redoubtPos,
-        radius: 3.8,
-        label: 'CHEGARA SIGNAL MAYOG\'INI YOQISH',
+        pos: this.intelPos,
+        radius: 4.2,
+        label: 'DUSHMAN RAZVEDKA MA’LUMOTLARINI OLISH',
         onUse: () => {
-          this.flareLit = true;
-          this.flareBulb.visible = true;
+          this.intelCollected = true;
+          this.intelFolder.visible = false;
           sound.objectiveComplete();
-          this.hud.setObjective('1-QISM YAKUNLANDI — CHEGARA BALANDLIGI OZOD ETILDI!');
+          this.hud.showToast('MAXFIY XARITA VA ALOQA KODLARI QO‘LGA KIRITILDI!');
+          this.hud.setObjective('1-BOB YAKUNLANDI — MAYOR AKROMGA HISOBOT BERILMOQDA');
+
           this.radio.play([
-            { speaker: "SIROJ PO'LATOV", text: 'Ellikta jangarini to\'xtatdik-a, Tarpeda! Sening yoningda jang qilish baribir boshqacha!', dur: 4.8 },
-            { speaker: 'MAYOR AKROM (SHTAB)', text: 'Barakalla, OPER 707! Ammo xursand bo\'lishga erta — qo\'shni harbiy bazadan SOS signali kelmoqda!', dur: 5.2 },
+            { delay: 250, speaker: 'TARPEDA', text: '"Kapitan, hujjatlar qo‘limda. Chegara ortida yanada yirik mustahkamlangan post bor ekan."', dur: 4.6 },
+            { delay: 5100, speaker: 'MAYOR AKROM (ALOQA)', text: '"Qabul qilindi, OPER 707! Yaxshi ish. Keyingi chuqur chegara nuqtasiga siljishga tayyorlaning!"', dur: 4.8 },
           ]);
-          this.completeMission(6.5, 'CHEGARA AMALIYOTI', '~50 JANGARI ZARARSIZLANTIRILDI');
+
+          this.completeMission(9.8, 'RAZVEDKA MA’LUMOTLARI', 'CHEGARA XARITASI QO‘LGA KIRITILDI');
         },
       });
+    }
+  }
+
+  _onUpdateMission(dt, worldTime) {
+    // 1-BOSQICH: Kazarmada karavotdan turish (2.8s silliq 1-shaxs kamera uyg'onishi) va NPC jonliligi
+    if (this.sector === 1) {
+      const spk = String(this.hud.activeSpeaker || '').toUpperCase();
+      updateSoldierAnimation(this.mayorActor.userData, { dt, speed: 0, talking: spk.includes('AKROM'), idleSeed: 0.4 });
+      updateSoldierAnimation(this.aliHQActor.userData, { dt, speed: 0, aiming: true, talking: spk.includes('ALI'), idleSeed: 1.7 });
+
+      // Siroj kazarmadan shtabga Tarpeda bilan birga o'tadi
+      const sirojTarget = this.player.pos.x > -1.5 ? new THREE.Vector3(4.4, 0, 53.5) : this.hq.sirojBarracksPos;
+      const sDist = this.sirojHQActor.position.distanceTo(sirojTarget);
+      if (sDist > 0.35) {
+        const sDir = sirojTarget.clone().sub(this.sirojHQActor.position).normalize();
+        this.sirojHQActor.position.addScaledVector(sDir, Math.min(sDist, dt * 3.8));
+        this.sirojHQActor.rotation.y = Math.atan2(-sDir.x, -sDir.z);
+      }
+      updateSoldierAnimation(this.sirojHQActor.userData, {
+        dt,
+        speed: sDist > 0.35 ? 3.5 : 0,
+        walkPhase: worldTime * 4.2,
+        talking: spk.includes('SIROJ'),
+        idleSeed: 2.3,
+      });
+
+      if (this.parkedMi8?.userData?.mainRotor) {
+        this.parkedMi8.userData.mainRotor.rotation.y += dt * (this.briefingDone ? 18 : 2.5);
+        this.parkedMi8.userData.tailRotor.rotation.x += dt * (this.briefingDone ? 24 : 3.0);
+      }
+
+      if (!this.wakeDone && this.cutsceneCamera) {
+        this.wakeAnimTime += dt;
+        const p = Math.min(1, this.wakeAnimTime / 2.8);
+        const s = p * p * (3 - 2 * p);
+        this.cutsceneCamera.aspect = window.innerWidth / window.innerHeight;
+        this.cutsceneCamera.updateProjectionMatrix();
+        this.cutsceneCamera.position.set(
+          THREE.MathUtils.lerp(-9.6, this.hq.bedWakePos.x, s),
+          THREE.MathUtils.lerp(0.92, 1.65, s),
+          this.hq.bedWakePos.z
+        );
+        this.cutsceneCamera.lookAt(-5.5, THREE.MathUtils.lerp(1.25, 1.52, s), 52.2);
+        if (p >= 1 || this.input.wasPressed('Space')) {
+          this.wakeDone = true;
+          this.cutsceneCamera = null;
+        }
+        return;
+      }
+
+      // O'yinchi Mayor Akrom yoniga yaqinlashishi bilan brifing tabiiy ravishda boshlanadi!
+      if (!this.briefingStarted && this.player.pos.distanceTo(this.hq.briefSpotPos) < 4.2) {
+        this._startAkromBriefing();
+      }
+      return;
+    }
+
+    // 2-BOSQICH: Mi-8 Vertolyot Saloni Ichida 1-Shaxs Parvoz + Arqonda Tushish!
+    if (this.sector === 2 && this.cabinFlightActive && this.cutsceneCamera) {
+      this.cabinTime += dt;
+      const t = this.cabinTime;
+      this.cutsceneCamera.aspect = window.innerWidth / window.innerHeight;
+      this.cutsceneCamera.updateProjectionMatrix();
+
+      // Salon ichidagi Siroj va Kapitan Ali jonli harakati
+      const spk = String(this.hud.activeSpeaker || '').toUpperCase();
+      updateSoldierAnimation(this.cabinRig.siroj.userData, { dt, speed: 0, aiming: true, talking: spk.includes('SIROJ'), idleSeed: 1.1 });
+      updateSoldierAnimation(this.cabinRig.ali.userData, { dt, speed: 0, aiming: true, talking: spk.includes('ALI'), idleSeed: 2.4 });
+
+      sound.tickHeliRotor(this.cutsceneCamera.position, dt, 1.0);
+
+      // Kabina yengil tebranishi (real vertolyot titrashi)
+      const vibX = Math.sin(worldTime * 27) * 0.012;
+      const vibY = Math.cos(worldTime * 33) * 0.014;
+
+      if (t < 11.2) {
+        // O'rindiqda o'tirib salon ichini, Sirojni, Alini va ochiq eshikdan tog'larni ko'rish!
+        this.cabinRig.cabin.position.set(Math.sin(t * 0.4) * 8, 95, -20 - t * 6.5);
+        const camWorld = this.cabinRig.cabin.position.clone().add(new THREE.Vector3(-0.62 + vibX, 1.26 + vibY, 0.95));
+        this.cutsceneCamera.position.copy(camWorld);
+        const lookYaw = Math.sin(t * 0.55) * 0.65;
+        this.cutsceneCamera.lookAt(
+          this.cabinRig.cabin.position.x + Math.sin(lookYaw) * 3.5 + 0.6,
+          this.cabinRig.cabin.position.y + 1.22,
+          this.cabinRig.cabin.position.z - 2.2
+        );
+      } else {
+        // Arqonda pastga sirg'alib tushish (Rope Rappel Descent)!
+        if (!this.rappelSoundPlayed) {
+          this.rappelSoundPlayed = true;
+          sound.ropeRappel?.();
+          this.hud.showToast('ARQON BO‘YLAB PASTGA TUSHILMOQDA...');
+        }
+        const rp = Math.min(1, (t - 11.2) / 3.2);
+        const dropCx = getCanyonCenterX(-42);
+        const groundY = getTerrainHeight(dropCx, -42);
+        this.cabinRig.cabin.position.set(dropCx - 1.4, groundY + 16.5, -42);
+        this.cutsceneCamera.position.set(
+          dropCx + vibX,
+          THREE.MathUtils.lerp(groundY + 16.2, groundY + 1.65, rp * rp),
+          -42.7
+        );
+        this.cutsceneCamera.lookAt(dropCx, groundY + 1.4, -56);
+      }
+
+      if ((t > 0.5 && this.input.wasPressed('Space')) || t >= 14.5) {
+        this.saveCheckpoint(3);
+        this.ui.playBlackFadeTransition(420, () => this.startFromSector(3), '◈ CHEGARA HUDUDIGA TUSHILDI...');
+      }
+      return;
+    }
+
+    // 3-BOSQICH: Sokin razvedka paytida uzoqdan RPG zarbasi tushib jang boshlanishi!
+    if (this.sector === 3 && !this.ambushTriggered) {
+      if (this.player.pos.z < -92) {
+        this.ambushTriggered = true;
+        this.squad.setStealthHoldFire(false);
+
+        // Uzoq qoyadan RPG raketasi portlab jangni boshlab beradi!
+        sound.rocketLaunch(this.ambushBlastPos.clone().add(new THREE.Vector3(0, 8, -35)));
+        this.particles.spawnExplosion(this.ambushBlastPos, 2.5, 'rpg');
+        sound.explosion(this.ambushBlastPos);
+        this.player.addShake(0.85);
+
+        const cx1 = getCanyonCenterX(-142);
+        const cx2 = getCanyonCenterX(-172);
+        this.spawner.spawnWave([
+          { x: cx1 - 4.2, z: -136, role: 'rpg' },
+          { x: cx1 + 4.5, z: -142, role: 'assault' },
+          { x: cx1 - 1.5, z: -152, role: 'assault' },
+          { x: cx2 + 5.6, z: -166, role: 'sniper' },
+          { x: cx2 - 4.4, z: -174, role: 'heavy' },
+          { x: cx2 + 1.8, z: -182, role: 'assault' },
+        ]);
+
+        this.hud.showToast('RPG ZARBASI! PANAGA O‘TING VA JAVOB O‘TI OCHING!');
+        this.hud.setObjective('PISTIRMADAGI DUSHMAN GURUHINI YO‘Q QILING', new THREE.Vector3(cx1, getTerrainHeight(cx1, -150), -150));
+
+        this.radio.play([
+          { delay: 100, speaker: 'KAPITAN ALI', text: '"RPG!! Panaga o‘tinglar — bizni sezishdi! O‘t ochishga ruxsat!"', dur: 4.0 },
+          { delay: 4400, speaker: 'SIROJ PO‘LATOV', text: '"Tarpeda, chap qoyaga yashirin — granatomyotchini SVD bilan nishonga olyapman!"', dur: 4.4 },
+        ]);
+      }
     }
   }
 }

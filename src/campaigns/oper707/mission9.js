@@ -1,276 +1,276 @@
 import * as THREE from 'three';
-import { setActiveTerrain, makeBoxCollider } from '../../engine/physics.js';
+import { setActiveTerrain, getTerrainHeight, makeBoxCollider } from '../../engine/physics.js';
 import { createMapHelpers } from '../../level/mapBuilder.js';
+import { Oper707MissionBase } from './shared/oper707Shared.js';
 import {
   buildUrbanBoulevard,
-  addUrbanVehicle,
   addCityBlockBuilding,
+  addUrbanVehicle,
+  buildCompanyHQBuilding,
 } from './shared/worldKit.js';
-import { Oper707MissionBase } from './shared/oper707Shared.js';
 import { sound } from '../../audio/sound.js';
 
 /**
- * OPER 707 — 9-QISM: "O'G'IRLANGAN QO'MONDON" (ID: 109)
- * Kapitan Ali shahar markaziy shifoxonasidan o'g'irlab ketilgan!
- * 4 bosqich: 1) Mayor Akrom buyrug'i bilan tezkor qurollanish [E] va shifoxonaga kirish ·
- *            2) Shifoxonani tozalash va kuzatuv terminalidan [E] izni topish ·
- *            3) Tungi shahar ko'chalarida qidiruv va pistirmani yorish ·
- *            4) Dushman aloqa punktini egallab Maxfiy Bunker koordinatalarini [E] qo'lga kiritish!
+ * WALERON — 9-BOB: "AZAM KARTEL" (ID: oper707_09)
+ *  - Mayor Akrom brifingi: Azam Kartel 10 dan ortiq turdagi giyohvand moddalar savdosi bilan shug‘ullanuvchi,
+ *    sobiq harbiy yollanma jangchilarga tayangan xavfli jinoiy uyushma yetakchisi.
+ *  - Vazifa: Shahar chekkasidagi yirik Kompaniyaga vertolyotda tushish, hududni tekshirish va Azam Kartelni tiriklayin qo‘lga olish.
+ *  - Kompaniya tashqi postlari va logistika blokini tekshirish [E] -> Azam Kartel ketib bo‘lgani aniqlanib, yangi iz topiladi!
  */
 export class Oper707Mission9 extends Oper707MissionBase {
   constructor(ctx) {
     super(ctx, {
-      id: 109,
+      id: 'oper707_09',
       partNum: 9,
-      title: "O'g'irlangan Qo'mondon",
-      includeAliInSquad: false,
-      deployCaption: '◈ SHAHAR MARKAZIY SHIFOXONASI · 23:15 — QIDIRUV-QUTQARUV REYDI...',
+      title: 'Azam Kartel',
+      loadoutType: 'stealth',
+      includeAliInSquad: true,
+      deployCaption: '◈ 9-BOB: SHAHAR CHEKKASIDAGI KOMPANIYA · VERTOLYOT DESANTI...',
       briefingLines: [
-        'OPER 707 — 9-QISM: "O\'G\'IRLANGAN QO\'MONDON"',
-        'Vaziyat: Kapitan Ali shahar shifoxonasidan maxsus qurollangan guruh tomonidan olib qochilgan',
-        'Ishtirokchilar: Tarpeda va Siroj Po\'latov · Boshqaruv: Mayor Akrom',
-        'Vazifa: Shifoxonadagi izlarni tekshiring, tungi shaharni tintuv qiling va Maxfiy Bunker joyini toping!',
+        '9-BOB: AZAM KARTEL',
+        'Hudud: Shahar chekkasidagi yirik sanoat-tijorat Kompaniyasi majmuasi',
+        'Nishon: Azam Kartel (10+ turdagi narkotik tarmog‘i va sobiq harbiylar guruhi rahbari)',
+        'Vazifa: Vertolyotda tushing, Kompaniyani tekshiring va Azam Kartelni tiriklayin ushlang.',
       ],
       briefingDialogues: [
-        { speaker: 'MAYOR AKROM (SHTAB)', text: 'OPER 707, har bir daqiqa g\'animat! Kapitan Alini shahar chekkasidan tog\'ga olib chiqib ketishmoqchi. Avval shifoxonadagi izlarni tekshiring!', dur: 5.4 },
-        { speaker: "SIROJ PO'LATOV", text: 'Tarpeda, Ali bizni necha marta o\'limdan olib chiqqan... Bugun uxlamaymiz ham, chekinmaymiz ham — komandirni qaytaramiz!', dur: 5.2 },
-        { speaker: 'TARPEDA', text: 'So\'z beraman, Siroj. Alining bir tola sochiga zarar yetsa, ularga yer yuzi torlik qiladi.', dur: 4.6 },
+        {
+          speaker: 'MAYOR AKROM (SHTAB)',
+          text: '"Keyingi nishonimiz — Azam Kartel. U 10 dan ortiq turdagi narkotik savdosini boshqaradi va atrofini sobiq harbiy yollanmalar bilan o‘rab olgan."',
+          dur: 5.8,
+        },
+        {
+          speaker: 'MAYOR AKROM (SHTAB)',
+          text: '"Tashkilot shahar chekkasidagi yirik Kompaniya niqobi ostida ishlaydi. Buyruq qat’iy: Azam Kartelni tiriklayin qo‘lga oling!"',
+          dur: 5.4,
+        },
+        {
+          speaker: 'KAPITAN ALI',
+          text: '"Qabul qilindi, Mayor! Mi-8 bizni Kompaniya yaqiniga tushiradi — avval tashqi ombor va kuzatuv punktlarini tekshiramiz."',
+          dur: 4.8,
+        },
       ],
     });
 
     setActiveTerrain({
-      minZ: -255,
-      maxZ: 28,
-      freeBounds: { minX: -36, maxX: 36, minZ: -248, maxZ: 25 },
-      centerX: () => 0,
-      halfWidth: () => 36,
-      height: () => 0,
+      minZ: -235,
+      maxZ: 34,
+      freeBounds: { minX: -26, maxX: 26, minZ: -225, maxZ: 28 },
+      centerX() {
+        return 0;
+      },
+      halfWidth() {
+        return 24;
+      },
+      height() {
+        return 0;
+      },
     });
 
+    this.intel1Done = false;
+    this.intel2Done = false;
     this._buildEnvironment();
-    this.gearedUp = false;
-    this.hospitalChecked = false;
-    this.coordsFound = false;
   }
 
   _buildEnvironment() {
-    // 9-QISM: Tungi maxsus reyd — yuqori kontrastli oydin taktik tun (siluetlar aniq)
-    this.scene.background = new THREE.Color(0x16243d);
-    this.scene.fog = new THREE.FogExp2(0x1e3150, 0.0064);
+    this.scene.background = new THREE.Color(0x0c1729);
+    this.scene.fog = new THREE.FogExp2(0x142238, 0.0068);
 
-    const hemi = new THREE.HemisphereLight(0x82a8dc, 0x202836, 1.25);
-    const moon = new THREE.DirectionalLight(0xb2d2ff, 1.85);
-    moon.position.set(35, 72, 24);
+    const hemi = new THREE.HemisphereLight(0x6488b8, 0x1e2530, 1.15);
+    const moon = new THREE.DirectionalLight(0x9fc2f8, 1.85);
+    moon.position.set(-42, 78, 36);
     moon.castShadow = true;
     moon.shadow.mapSize.set(2048, 2048);
     const sc = moon.shadow.camera;
-    sc.left = -80; sc.right = 80; sc.top = 80; sc.bottom = -80; sc.near = 4; sc.far = 250;
+    sc.left = -95; sc.right = 95; sc.top = 95; sc.bottom = -95; sc.near = 5; sc.far = 260;
     this.root.add(hemi, moon);
 
-    this.map = createMapHelpers(this.root, this.colliders);
+    this.map = createMapHelpers(this.root, this.colliders, {
+      rockColor: 0x475569,
+      cliffColor: 0x334155,
+    });
     this.barrels = this.map.barrels;
 
-    const cityFloor = new THREE.Mesh(
-      new THREE.PlaneGeometry(110, 300),
-      new THREE.MeshStandardMaterial({ color: 0x232933, roughness: 0.92 })
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(105, 290),
+      new THREE.MeshStandardMaterial({ color: 0x222832, roughness: 0.88 })
     );
-    cityFloor.rotation.x = -Math.PI / 2;
-    cityFloor.position.set(0, 0, -112);
-    cityFloor.receiveShadow = true;
-    this.root.add(cityFloor);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, 0.01, -100);
+    ground.receiveShadow = true;
+    this.root.add(ground);
 
-    buildUrbanBoulevard(this.root, this.colliders, { zStart: 28, zEnd: -242, roadWidth: 14 });
+    buildUrbanBoulevard(this.root, this.colliders, { zStart: 28, zEnd: -172, roadWidth: 15 });
 
-    // Boshlanishda OPER 707 zirhli mikroavtobusi (qurollanish nuqtasi z = 14)
-    addUrbanVehicle(this.root, this.colliders, -4.2, 14, 0.12, 'van');
-    this.gearPos = new THREE.Vector3(-2.6, 0, 14);
+    // Sanoat omborlari va yuk konteynerlari
+    addCityBlockBuilding(this.root, this.colliders, -28, -55, 14, 10, 24, 0x3b4654);
+    addCityBlockBuilding(this.root, this.colliders, 28, -65, 14, 10, 24, 0x334155);
+    addCityBlockBuilding(this.root, this.colliders, -28, -125, 14, 12, 24, 0x2d3748);
+    addCityBlockBuilding(this.root, this.colliders, 28, -135, 14, 12, 24, 0x3b4252);
 
-    // SHAHAR MARKAZIY SHIFOXONASI QABUL KORPUSI (x = 0, z = -54, ichiga kiriladigan!)
-    const hospMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.72 });
-    const addHWall = (x, y, z, w, h, d) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), hospMat);
-      m.position.set(x, y, z);
-      m.castShadow = m.receiveShadow = true;
-      this.root.add(m);
-      this.colliders.push(makeBoxCollider(x, y, z, w, h, d, 'rock'));
-    };
-    // Old va orqa eshiklari ochiq korpus (ko'cha bo'ylab z = -42 dan -66 gacha o'tiladi!)
-    addHWall(-7.2, 2.2, -42, 7.6, 4.4, 0.6);
-    addHWall(7.2, 2.2, -42, 7.6, 4.4, 0.6);
-    addHWall(-7.2, 2.2, -66, 7.6, 4.4, 0.6);
-    addHWall(7.2, 2.2, -66, 7.6, 4.4, 0.6);
-    addHWall(-11.0, 2.2, -54, 0.6, 4.4, 24.6);
-    addHWall(11.0, 2.2, -54, 0.6, 4.4, 24.6);
-    addHWall(0, 4.6, -54, 22.6, 0.5, 25.0);
+    // Uzoqda qulflangan Kompaniya Bosh Binosi (10-bobda shturm qilinadi!)
+    this.companyHQ = buildCompanyHQBuilding(this.root, this.colliders, -198, { closedBreachDoor: true });
 
-    const hospLight = new THREE.PointLight(0x93c5fd, 8, 18);
-    hospLight.position.set(0, 3.8, -54);
-    this.root.add(hospLight);
-
-    // Shifoxona ichida ag'darilgan gurney va Kuzatuv Terminali (x = 7.5, z = -56)
-    const term = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.2, 0.8), this.map.mats.steel);
-    term.position.set(7.5, 0.6, -56);
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.5), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
-    scr.position.set(6.78, 0.95, -56);
-    scr.rotation.y = -Math.PI / 2;
-    this.root.add(term, scr);
-    this.colliders.push(makeBoxCollider(7.5, 0.6, -56, 1.4, 1.2, 0.8, 'metal'));
-    this.terminalPos = new THREE.Vector3(6.2, 0, -56);
-
-    // Shahar binolari, tez yordam mashinalari va dushman shtabi (z = -224)
-    addUrbanVehicle(this.root, this.colliders, 5.2, -26, -0.35, 'ambulance');
-    addUrbanVehicle(this.root, this.colliders, -5.5, -30, 0.25, 'ambulance');
-    addUrbanVehicle(this.root, this.colliders, -4.5, -96, 0.30, 'police');
-    addUrbanVehicle(this.root, this.colliders, 4.8, -138, -0.28, 'sedan');
-    addUrbanVehicle(this.root, this.colliders, -5.0, -178, 0.42, 'van');
-
-    for (let z = -12; z >= -220; z -= 32) {
-      addCityBlockBuilding(this.root, this.colliders, -24, z, 15, 16, 20, 0x374151);
-      addCityBlockBuilding(this.root, this.colliders, 24, z, 15, 17, 20, 0x475569);
+    // Konteynerlar, qora furgonlar va qo'riqlash minoralari
+    const contMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, metalness: 0.45, roughness: 0.65 });
+    for (const [cx, cz] of [[-6.5, -42], [6.5, -52], [-6.8, -108], [6.8, -118]]) {
+      const c = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.6, 6.2), contMat);
+      c.position.set(cx, 1.3, cz);
+      c.castShadow = c.receiveShadow = true;
+      this.root.add(c);
+      this.colliders.push(makeBoxCollider(cx, 1.3, cz, 2.6, 2.6, 6.2, 'metal'));
     }
 
-    this.map.addBunker(0, -226);
-    this.map.addSandbagWall(-6, -212, 4.2, 0);
-    this.map.addSandbagWall(6, -212, 4.2, 0);
-    this.ammoCrates.addCrate(-5, -82);
-    this.ammoCrates.addCrate(5, -168);
-    this.map.addBarrel(-6, -120);
-    this.map.addBarrel(6, -195);
+    addUrbanVehicle(this.root, this.colliders, -4.5, -78, 0.2, 'van');
+    addUrbanVehicle(this.root, this.colliders, 4.8, -148, -0.25, 'sedan');
+    this.map.addWatchtower(-12, -88, 5.5);
+    this.map.addWatchtower(12, -156, 5.5);
+    this.ammoCrates.addCrate(-2.5, -36);
+    this.ammoCrates.addCrate(2.5, -128);
 
-    // Dushman komandirlik stoli va Maxfiy Bunker xaritasi (z = -226)
-    const desk = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.0, 1.0), this.map.mats.wood);
-    desk.position.set(0, 0.5, -226);
-    const laptop = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.32, 0.4), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
-    laptop.position.set(0, 1.15, -226);
-    this.root.add(desk, laptop);
-    this.intelPos = new THREE.Vector3(0, 0, -225);
+    // 1-Razvedka terminali (Logistika stoli: z = -84) va 2-Razvedka terminali (Qo'riqlash posti: z = -164)
+    const deskMat = this.map.mats.steel;
+    this.intelPos1 = new THREE.Vector3(4.5, 1.0, -84);
+    const t1 = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.0, 1.0), deskMat);
+    t1.position.set(4.5, 0.5, -84);
+    const scr1 = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.35, 0.08), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+    scr1.position.set(4.5, 1.18, -84);
+    this.root.add(t1, scr1);
+    this.colliders.push(makeBoxCollider(4.5, 0.5, -84, 1.8, 1.0, 1.0, 'metal'));
+
+    this.intelPos2 = new THREE.Vector3(-4.2, 1.0, -166);
+    const t2 = t1.clone();
+    t2.position.set(-4.2, 0.5, -166);
+    const scr2 = scr1.clone();
+    scr2.position.set(-4.2, 1.18, -166);
+    this.root.add(t2, scr2);
+    this.colliders.push(makeBoxCollider(-4.2, 0.5, -166, 1.8, 1.0, 1.0, 'metal'));
   }
 
   _onEnterSector(sector) {
     this.interactables = [];
-    this.vehicles.clear();
+    this.vehicles.dispose();
 
     if (sector === 1) {
-      this.gearedUp = false;
-      this.player.reset(new THREE.Vector3(0, 0, 20), 0);
-      this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: false });
-      this.hud.setObjective('1-BOSQICH: TEZKOR FURGON YONIDA QUROLLANING [E] VA SHIFOXONAGA KIRING');
-      this.addInteractable({
-        pos: this.gearPos,
-        radius: 3.8,
-        label: 'TO\'LIQ JANGOVAR ZAXIRANI OLISH VA REYDNI BOSHLASH',
-        onUse: () => {
-          this.gearedUp = true;
-          this.player.weapons.refillAllReserve();
-          this.player.grenades.count = Math.max(this.player.grenades.count, 4);
-          sound.ammoResupply();
-          this.spawner.spawnWave([
-            { x: -4.5, z: -18, role: 'cqb' },   { x: 4.5, z: -22, role: 'rifle' },
-            { x: -3.5, z: -34, role: 'rusher' },{ x: 3.8, z: -36, role: 'cqb' },
-            { x: -5.5, z: -48, role: 'cqb' },   { x: 5.2, z: -52, role: 'heavy' },
-            { x: -3.0, z: -60, role: 'cqb' },   { x: 3.5, z: -62, role: 'rifle' },
-          ]);
-          this.hud.setObjective('SHIFOXONA QABUL BO\'LIMIDAGI IZ YO\'QOTUVCHI GURUHNI YO\'Q QILING!');
-          this.hud.setWaveCounter(`SHIFOXONA GURUHI: ${this.spawner.remaining()}`);
-        },
+      // 1-BOSQICH: Vertolyotda tushish va Logistika hovlisini tekshirish
+      this.intel1Done = false;
+      this.intel2Done = false;
+      this.player.reset(new THREE.Vector3(0, getTerrainHeight(0, 18), 18), 0);
+      this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true, onlyTwoStealth: true });
+
+      this.helis.spawnTroopDropMi8({
+        approachFrom: new THREE.Vector3(-35, 22, 24),
+        lzPos: new THREE.Vector3(0, 0, 22),
+        exitTo: new THREE.Vector3(48, 36, 42),
+        faction: 'ally',
       });
-      this.radio.play([
-        { speaker: 'MAYOR AKROM (SHTAB)', text: 'Furgondan to\'liq o\'q-dorini oling! Dushman shifoxona kameralari va guvohlarni yo\'q qilish uchun orqa guruh qoldirgan!', dur: 5.2 },
+
+      this.spawner.spawnWave([
+        { x: -5.5, z: -38, role: 'assault' },
+        { x: 5.5, z: -48, role: 'assault' },
+        { x: -12.0, z: -88, role: 'sniper' },
+        { x: 3.5, z: -76, role: 'heavy' },
+        { x: -2.5, z: -82, role: 'leader' },
       ]);
-    } else if (sector === 2) {
-      this.hospitalChecked = false;
-      this.hud.setObjective('2-BOSQICH: SHIFOXONA ICHIDAGI XAVFSIZLIK TERMINALINI TEKSHIRING [E] (X=7, Z=-56)');
-      this.addInteractable({
-        pos: this.terminalPos,
-        radius: 3.6,
-        label: 'KUZATUV KAMERASI VA YO\'NALISHNI YUKLAB OLISH',
-        onUse: () => {
-          this.hospitalChecked = true;
-          sound.objectiveComplete();
-          this.saveCheckpoint(3);
-          this.sector = 3;
-          this._onEnterSector(3);
-        },
-      });
-      this.radio.play([
-        { speaker: "SIROJ PO'LATOV", text: 'Shifoxona ichi toza, lekin Kapitan Alining palatasi bo\'m-bo\'sh... Tarpeda, o\'ng devordagi xavfsizlik terminalini ko\'r-chi!', dur: 5.0 },
-      ]);
-    } else if (sector === 3) {
-      if (this.player.pos.z > -58) {
-        this.player.pos.set(0, 0, -68);
-        this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: false });
+
+      this.hud.showToast('KOMPANIYA HOVLISI · RAZVEDKA VA QIDIRUV');
+      this.hud.setObjective('SOQCHILARNI ZARARSIZLANTIRIB LOGISTIKA KOMPYUTERINI TEKSHIRING', this.intelPos1);
+      return;
+    }
+
+    if (sector === 2) {
+      // 2-BOSQICH: Bosh bino tashqi qo'riqlovi va kuzatuv serveridan Azam Kartel ketib qolganini aniqlash!
+      this.intel1Done = true;
+      if (this.player.pos.z > -78) {
+        this.player.reset(new THREE.Vector3(0, 0, -86), 0);
       }
-      this.vehicles.addBTR({
-        x: 0, z: -156, ry: 0, faction: 'enemy',
-        waypoints: [new THREE.Vector3(-4, 0, -144), new THREE.Vector3(4, 0, -144)],
-      });
+      if (this.squad.members.length === 0) {
+        this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
+      }
+      this.squad.setStealthHoldFire(false);
+
+      this.vehicles.addBTR({ x: 5.5, z: -158, ry: Math.PI, faction: 'enemy', holdPosition: true });
+      this.pickups.spawnDroppedWeapon({ weaponId: 'rpg', pos: new THREE.Vector3(-5.8, 0.2, -104), yaw: 0 });
+
       this.spawner.spawnWave([
-        { x: -5, z: -92, role: 'rifle' },    { x: 5, z: -96, role: 'rusher' },
-        { x: -7, z: -112, role: 'sniper' },  { x: 7, z: -116, role: 'heavy' },
-        { x: -4, z: -130, role: 'rpg' },     { x: 5, z: -134, role: 'cqb' },
-        { x: -6, z: -150, role: 'rusher' },  { x: 6, z: -152, role: 'rifle' },
-        { x: -5, z: -165, role: 'rifle' },   { x: 5, z: -168, role: 'heavy' },
+        { x: -6.2, z: -114, role: 'assault' },
+        { x: 6.2, z: -122, role: 'rpg' },
+        { x: 12.0, z: -156, role: 'sniper' },
+        { x: -4.5, z: -152, role: 'heavy' },
+        { x: 0, z: -164, role: 'leader' },
+        { x: -6.8, z: -168, role: 'assault' },
       ]);
-      this.hud.setObjective('3-BOSQICH: QORA FURGON IZIDAN TUNGI KO\'CHALAR VA PISTIRMANI YORIB O\'TING!');
-      this.hud.setWaveCounter(`TUNGI PISTIRMA: ${this.spawner.remaining() + 1}`);
+
+      this.hud.showToast('ICHKI HOVLI · SOBIQ HARBIY YOLLANMALAR GURUHI');
+      this.hud.setObjective('ICHKI QO‘RIQLOVNI YENGIB XAVFSIZLIK SERVERINI TEKSHIRING', this.intelPos2);
+
       this.radio.play([
-        { speaker: 'TARPEDA', text: 'Shtab! Kamerada ko\'rindi — Alini zirhli qora furgonda sanoat zonasi tomon olib ketishgan! Izidan ketyapmiz!', dur: 5.0 },
-        { speaker: "SIROJ PO'LATOV", text: 'Tarpeda... Ali tirik-a, nima deb o\'ylaysan? U bizning akamizdek bo\'lib qolgan, uni qutqarmasak o\'zimni kechirmayman.', dur: 5.2 },
-      ]);
-    } else if (sector === 4) {
-      this.coordsFound = false;
-      this.spawner.spawnWave([
-        { x: -8, z: -192, role: 'rusher' },  { x: 8, z: -194, role: 'rpg' },
-        { x: -6, z: -206, role: 'heavy' },   { x: 6, z: -206, role: 'sniper' },
-        { x: -10, z: -216, role: 'cqb' },    { x: 10, z: -216, role: 'cqb' },
-        { x: -3, z: -224, role: 'heavy' },   { x: 3, z: -224, role: 'rifle' },
-      ]);
-      this.hud.setObjective('4-BOSQICH: DUSHMAN SHTAB PUNKTINI EGALLAB MAXFIY BUNKER KOORDINATALARINI OLING!');
-      this.hud.setWaveCounter(`ALOQA PUNKTI: ${this.spawner.remaining()}`);
-      this.radio.play([
-        { speaker: 'MAYOR AKROM (SHTAB)', text: 'Oldindagi bunkerdan tog\'ga shifrlangan signal uzatilmoqda! Ichidagi noutbukni qo\'lga kiriting!', dur: 4.9 },
+        { delay: 300, speaker: 'SIROJ PO‘LATOV', text: '"Bular oddiy jinoyatchi emas, Tarpeda — sobiq harbiylardek qanotlardan taktik ishlashyapti!"', dur: 4.8 },
       ]);
     }
   }
 
   _checkSectorClear() {
-    if (this.sector === 1 && this.gearedUp) {
-      const rem = this.spawner.remaining();
-      this.hud.setWaveCounter(rem > 0 ? `SHIFOXONA GURUHI: ${rem}` : null);
-      if (rem === 0) {
-        this.saveCheckpoint(2);
-        this.sector = 2;
-        this._onEnterSector(2);
-      }
-    } else if (this.sector === 3) {
-      const rem = this.spawner.remaining() + this.vehicles.aliveEnemyVehicles().length;
-      this.hud.setWaveCounter(rem > 0 ? `TUNGI PISTIRMA: ${rem}` : null);
-      if (rem === 0) {
-        this.saveCheckpoint(4);
-        this.sector = 4;
-        this._onEnterSector(4);
-      }
-    } else if (this.sector === 4) {
-      const rem = this.spawner.remaining();
-      this.hud.setWaveCounter(rem > 0 ? `ALOQA PUNKTI: ${rem}` : null);
-      if (rem === 0 && !this.coordsFound) {
-        this.hud.setObjective('BUNKER ICHIDAGI SHIFRLANGAN NOUTBUKDAN KOORDINATALARNI OLING [E]');
-        this.addInteractable({
-          pos: this.intelPos,
-          radius: 3.6,
-          label: 'MAXFIY BUNKER KOORDINATALARINI YUKLAB OLISH',
-          onUse: () => {
-            this.coordsFound = true;
-            sound.objectiveComplete();
-            this.hud.setObjective('9-QISM BAJARILDI — MAXFIY YER OSTI BUNKERI ANIQLANDI!');
-            this.radio.play([
-              { speaker: 'TARPEDA', text: 'O\'rtoq Mayor! Koordinatalar qo\'limizda — ular Kapitan Alini Qoratog\' ostidagi yirik yer osti bunkerida saqlashmoqda!', dur: 5.2 },
-              { speaker: "SIROJ PO'LATOV", text: 'Tayyor tur, Kapitan Ali! OPER 707 kelmoqda — u bunkerni ularning boshiga qulatamiz!', dur: 4.8 },
-            ]);
-            this.completeMission(7.0, 'RAZVEDKA MA\'LUMOTI', 'MAXFIY YER OSTI BUNKERI KOORDINATASI TOPILDI');
-          },
-        });
-      }
+    if (this.sector === 1 && this.spawner.remaining() === 0 && !this.intel1Done && !this._p1Added) {
+      this._p1Added = true;
+      sound.objectiveComplete();
+      this.hud.showToast('LOGISTIKA KOMPYUTERINI KO‘ZDAN KECHIRING [E]');
+      this.hud.setObjective('LOGISTIKA KOMPYUTERIDAN MA’LUMOT OLING [E]', this.intelPos1);
+
+      this.addInteractable({
+        pos: this.intelPos1,
+        radius: 4.0,
+        label: 'LOGISTIKA BAZASINI TEKSHIRISH',
+        onUse: () => {
+          this.intel1Done = true;
+          sound.objectiveComplete();
+          this.hud.showRadio('TARPEDA', '"Yuk ro‘yxatida 10 dan ortiq turdagi sintetik va og‘ir narkotik partiyalari qayd etilgan. Bosh bino oldinga yuramiz."', 4.8);
+          this.saveCheckpoint(2);
+          this.startFromSector(2);
+        },
+      });
+      return;
+    }
+
+    if (
+      this.sector === 2 &&
+      this.spawner.remaining() === 0 &&
+      this.vehicles.aliveEnemyVehicles().length === 0 &&
+      !this.intel2Done &&
+      !this._p2Added
+    ) {
+      this._p2Added = true;
+      sound.objectiveComplete();
+      this.hud.showToast('HOVLI TOZALANDI — XAVFSIZLIK KAMERALARI SERVERINI TEKSHIRING [E]');
+      this.hud.setObjective('XAVFSIZLIK TERMINALIDAN AZAM KARTEL JOYLASHUVINI ANIQLANG [E]', this.intelPos2);
+
+      this.addInteractable({
+        pos: this.intelPos2,
+        radius: 4.2,
+        label: 'KUZATUV SERVERIDAN MA’LUMOT KO‘CHIRISH',
+        onUse: () => {
+          this.intel2Done = true;
+          sound.objectiveComplete();
+          this.hud.showToast('MA’LUMOT OLINDI: AZAM KARTEL KOMPANIYANI TARK ETGAN!');
+          this.hud.setObjective('MAYOR AKROMGA YANGI IZ HAQIDA HISOBOT BERILMOQDA');
+
+          this.radio.play([
+            {
+              delay: 250,
+              speaker: 'TARPEDA',
+              text: '"Kapitan, kameralar yozuvida Azam Kartel 20 daqiqa oldin zirhli kortejda chiqib ketgan! Lekin uning yollanma shtabi bosh binoni ichkaridan qulflab olgan."',
+              dur: 5.8,
+            },
+            {
+              delay: 6400,
+              speaker: 'KAPITAN ALI',
+              text: '"Mayor Akrom, Azam Kartel ketib bo‘libdi, ammo uning yo‘nalish xaritasi bosh bino ichida! Portlovchi shturm zaryadlarini tayyorlab qaytadan kiramiz!"',
+              dur: 5.5,
+            },
+          ]);
+
+          this.completeMission(12.2, 'TOPILGAN IZ', 'AZAM KARTEL KETGAN — BOSH BINO SHTURMGA TAYYOR');
+        },
+      });
     }
   }
 }

@@ -2,254 +2,264 @@ import * as THREE from 'three';
 import { setActiveTerrain, getTerrainHeight, getCanyonCenterX } from '../../engine/physics.js';
 import { createMapHelpers } from '../../level/mapBuilder.js';
 import { Oper707MissionBase } from './shared/oper707Shared.js';
+import { addVillageHouse, addUrbanVehicle } from './shared/worldKit.js';
 import { sound } from '../../audio/sound.js';
 
 /**
- * OPER 707 — 11-QISM: "SO'NGGI VA'DA" (ID: 111)
- * OPER 707 to'liq birlashgan (Kapitan Ali, Siroj Po'latov, Tarpeda).
- * Qizilqoya darasidan dushmanning so'nggi bosh qarorgohi sari yurish.
- * 3-bosqichdan so'ng Siroj Po'latovning majburiy samimiy va'dasi va do'stlik sahnasi!
- * (MUHIM QOIDA: Tarpedaning haqiqiy ismi HECH QACHON oshkor etilmaydi!).
+ * WALERON — 11-BOB: "TOG‘ QISHLOG‘I" (ID: oper707_11)
+ *  - Qoyali va tarang muhitdagi chekka tog‘ qishlog‘i (quyosh botishi va tuman atmosferasi)
+ *  - Azam Kartelning qurolli guruhi bilan 3 ta shiddatli to‘qnashuv
+ *  - Izlarni tekshirish va manzillarni ko‘zdan kechirish [E] -> Qishloq tepasida Azam Kartelning yashirin qarorgohi topilib, shturmga shaylaniladi!
  */
 export class Oper707Mission11 extends Oper707MissionBase {
   constructor(ctx) {
     super(ctx, {
-      id: 111,
+      id: 'oper707_11',
       partNum: 11,
-      title: "So'nggi Va'da",
+      title: 'Tog‘ qishlog‘i',
+      loadoutType: 'oper707',
       includeAliInSquad: true,
-      deployCaption: '◈ QIZILQOYA DARASI · 18:10 — SO\'NGGI BOSH QARORGOH SARI...',
+      deployCaption: '◈ 11-BOB: CHEKKA TOG‘ QISHLOG‘I · KARTEL IZIDAN...',
       briefingLines: [
-        'OPER 707 — 11-QISM: "SO\'NGGI VA\'DA"',
-        'Guruh: Kapitan Ali, Tarpeda va Siroj Po\'latov yana bir safda!',
-        'Yo\'nalish: Qizilqoya tog\' yo\'lagidan dushmanning so\'nggi tayanch qal\'asi ostonalarigacha',
-        'Vazifa: Tashqi marralarni yorib o\'ting va hal qiluvchi shturm oldidan tayanch nuqtani egallang.',
+        '11-BOB: TOG‘ QISHLOG‘I',
+        'Hudud: Chekka tog‘ tizmasidagi tosh-paxsa qishloq ko‘chalari',
+        'Dushman: Azam Kartelning qurolli qo‘riqlash guruhlari va merganlari',
+        'Vazifa: Qishloq bo‘ylab izlarni tekshiring, qurolli guruhlarni yenging va Azam Kartel qarorgohini toping.',
       ],
       briefingDialogues: [
-        { speaker: 'MAYOR AKROM (SHTAB)', text: 'OPER 707, sizlar yana birgasiz! Qizilqoya darasidan o\'tsangiz, dushmanning eng so\'nggi bosh qarorgohi ko\'rinadi.', dur: 5.2 },
-        { speaker: 'KAPITAN ALI', text: 'Yigitlar, barcha sinovlardan birga o\'tdik. Bugun bu urushning tugashiga bir qadam qoldi!', dur: 4.8 },
-        { speaker: "SIROJ PO'LATOV", text: 'Ali komandir safda, Tarpeda yonimda — endi bizni hech qanday devor to\'xtata olmaydi!', dur: 4.6 },
+        { speaker: 'KAPITAN ALI', text: '"OPER 707, tog‘ qishlog‘iga kirdik. Ko‘chalar tor va qoyali — har bir tom va burilishda mergan bo‘lishi mumkin!"', dur: 5.0 },
+        { speaker: 'SIROJ PO‘LATOV', text: '"Tarpeda, tepalikdagi uylarni SVD bilan kuzatib boraman. Kartelning izini yo‘qotmasligimiz kerak."', dur: 4.6 },
       ],
     });
 
     setActiveTerrain({
       minZ: -335,
-      maxZ: 26,
+      maxZ: 28,
       freeBounds: null,
       centerX(z) {
-        return Math.sin(z * 0.025) * 6.5;
+        return Math.sin(z * 0.025) * 7.5;
       },
       halfWidth(z) {
-        if (z < -195 && z > -245) return 18.0; // Gulxan va dam olish maydonchasi
-        return 14.8;
+        if (z < -245) return 22;
+        return 17;
       },
       height(x, z) {
-        let h = 0;
-        if (z < -235) {
-          const t = Math.min(1, (-235 - z) / 85);
-          h = t * t * (3 - 2 * t) * 11.5;
-        }
-        return h + Math.sin(x * 0.24 + z * 0.16) * 0.18;
+        const climb = Math.max(0, -z) * 0.045;
+        return climb + Math.sin(x * 0.22 + z * 0.14) * 0.22;
       },
     });
 
     this._buildEnvironment();
-    this.vowDone = false;
   }
 
   _buildEnvironment() {
-    // Oltin-qirmizi quyosh botishi atmosferasi
-    this.scene.background = new THREE.Color(0x2d2438);
-    this.scene.fog = new THREE.FogExp2(0x4f3948, 0.0072);
+    // Quyosh botishi — to'q qahrabo- binafsha qoyali tog' qishlog'i atmosferasi
+    this.scene.background = new THREE.Color(0xc47b4d);
+    this.scene.fog = new THREE.FogExp2(0xd2956d, 0.0052);
 
-    const hemi = new THREE.HemisphereLight(0xffcba4, 0x241d29, 1.2);
-    const sunset = new THREE.DirectionalLight(0xff9b4a, 2.5);
-    sunset.position.set(-48, 52, -60);
-    sunset.castShadow = true;
-    sunset.shadow.mapSize.set(2048, 2048);
-    const sc = sunset.shadow.camera;
-    sc.left = -95; sc.right = 95; sc.top = 95; sc.bottom = -95; sc.near = 5; sc.far = 270;
-    this.root.add(hemi, sunset);
+    const hemi = new THREE.HemisphereLight(0xffd8b2, 0x453b32, 1.38);
+    const sun = new THREE.DirectionalLight(0xff9d42, 2.75);
+    sun.position.set(-56, 62, -40);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    const sc = sun.shadow.camera;
+    sc.left = -98; sc.right = 98; sc.top = 98; sc.bottom = -98; sc.near = 5; sc.far = 280;
+    this.root.add(hemi, sun);
 
     this.map = createMapHelpers(this.root, this.colliders, {
-      rockColor: 0x6b5652,
-      cliffColor: 0x4f3d3b,
-      leafColor: 0x2d442b,
+      rockColor: 0x6b5c4d,
+      cliffColor: 0x4f4338,
+      leafColor: 0x2d4228,
     });
     this.barrels = this.map.barrels;
 
     this.map.buildTerrainMesh({
-      width: 125,
+      width: 124,
       length: 385,
-      zCenter: -158,
-      segX: 86,
+      zCenter: -155,
+      segX: 88,
       segZ: 260,
-      groundColor: 0x5d5246,
-      cliffRise: 2.35,
+      groundColor: 0x695a49,
+      cliffRise: 2.55,
     });
-    this.map.buildCanyonCliffs(24, -330, 7.5);
+    this.map.buildCanyonCliffs(22, -330, 7.8);
 
-    for (let z = -18; z >= -310; z -= 20) {
-      const cx = getCanyonCenterX(z);
-      this.map.addBoulder(cx + ((z % 40 === 0) ? -5.8 : 5.8), z, 1.9, 1.5, 1.8);
-      this.map.addTree(cx - 10, z - 4, 1.0);
-      this.map.addTree(cx + 10, z + 4, 1.05);
+    // Qishloq uylari, tosh devorlar va gulxanlar (3 mahalla pog'onasi)
+    const houseCoords = [
+      [-9.5, -58, 0.1], [9.8, -66, -0.1],
+      [-10.2, -135, 0.08], [10.2, -144, -0.12], [-9.2, -162, 0.05],
+      [9.6, -222, -0.08], [-10.0, -234, 0.1],
+    ];
+    for (const [ox, hz, ry] of houseCoords) {
+      const cx = getCanyonCenterX(hz);
+      addVillageHouse(this.root, this.colliders, cx + ox, hz, 8.2, 7.2, ry);
     }
 
-    // Dara postlari va z = -220 dagi "So'nggi Va'da" gulxan marjasi
-    for (const pz of [-88, -162, -298]) {
-      const cx = getCanyonCenterX(pz);
-      this.map.addSandbagWall(cx - 3.5, pz + 4, 4.2, 0.1);
-      this.map.addSandbagWall(cx + 3.5, pz + 4, 4.2, -0.1);
-      this.map.addWatchtower(cx - 7.5, pz - 3, 5.2);
-      this.map.addBarrel(cx + 4.5, pz);
-      this.ammoCrates.addCrate(cx, pz + 2);
+    for (const sz of [-72, -148, -228]) {
+      const cx = getCanyonCenterX(sz);
+      this.map.addStoneWall(cx - 3.6, sz + 6, 4.2, 1.35, 0.75);
+      this.map.addStoneWall(cx + 3.6, sz - 2, 4.2, 1.35, 0.75);
+      this.map.addCampfire(cx + 1.5, sz - 5, 13);
+      this.ammoCrates.addCrate(cx - 2.2, sz + 4);
     }
 
-    const vx = getCanyonCenterX(-220);
-    this.map.addCampfire(vx, -220, 18);
-    this.map.addCrate(vx - 2.2, -220, 1.4, 0.8, 1.0, 0.3);
-    this.map.addCrate(vx + 2.2, -220, 1.4, 0.8, 1.0, -0.3);
-    this.ammoCrates.addCrate(vx, -216);
-    this.vowCampPos = new THREE.Vector3(vx, getTerrainHeight(vx, -220), -220);
+    // Kartelning qora yo'ltanlamas furgonlari va iz nuqtalari
+    const z1 = -76, z2 = -158, z3 = -286;
+    const cx1 = getCanyonCenterX(z1);
+    const cx2 = getCanyonCenterX(z2);
+    const cx3 = getCanyonCenterX(z3);
+
+    addUrbanVehicle(this.root, this.colliders, cx1 + 2.8, z1, 0.28, 'van');
+    addUrbanVehicle(this.root, this.colliders, cx2 - 3.0, z2, -0.22, 'van');
+
+    this.map.addWatchtower(cx2 + 8.5, -152, 5.6);
+    this.map.addWatchtower(cx3 - 9.5, -278, 6.0);
+    this.map.addBunker(cx3, -296);
+
+    this.clue1Pos = new THREE.Vector3(cx1 + 2.8, getTerrainHeight(cx1 + 2.8, z1 + 3), z1 + 3);
+    this.clue2Pos = new THREE.Vector3(cx2, getTerrainHeight(cx2, -156), -156);
+    this.residenceGatePos = new THREE.Vector3(cx3, getTerrainHeight(cx3, -284), -284);
   }
 
   _onEnterSector(sector) {
     this.interactables = [];
-    this.vehicles.clear();
+    this.vehicles.dispose();
 
     if (sector === 1) {
-      const sx = getCanyonCenterX(18);
-      this.player.reset(new THREE.Vector3(sx, getTerrainHeight(sx, 18), 18), 0);
+      const sx = getCanyonCenterX(10);
+      this.player.reset(new THREE.Vector3(sx, getTerrainHeight(sx, 10), 10), 0);
       this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
+
+      const cx1 = getCanyonCenterX(-72);
       this.spawner.spawnWave([
-        { x: sx - 4, z: -24, role: 'rifle' },  { x: sx + 4, z: -30, role: 'rusher' },
-        { x: sx - 5, z: -48, role: 'heavy' },  { x: sx + 5, z: -56, role: 'sniper' },
-        { x: sx - 3, z: -72, role: 'rusher' }, { x: sx + 4, z: -80, role: 'rpg' },
-        { x: sx - 5, z: -88, role: 'rifle' },  { x: sx + 5, z: -90, role: 'heavy' },
+        { x: cx1 - 4.2, z: -56, role: 'assault' },
+        { x: cx1 + 4.5, z: -62, role: 'assault' },
+        { x: cx1 - 2.5, z: -72, role: 'heavy' },
+        { x: cx1 + 5.2, z: -78, role: 'sniper' },
+        { x: cx1, z: -84, role: 'leader' },
       ]);
-      this.hud.setObjective('1-BOSQICH: QIZILQOYA DARASINING BIRINCHI NAZORAT POSTINI EGALLANG');
-      this.hud.setWaveCounter(`DUSHMAN: ${this.spawner.remaining()}`);
-      this.radio.play([
-        { speaker: "SIROJ PO'LATOV", text: 'Komandir Ali safga qaytganidan keyin havoning o\'zi ham yengil tortdi-ya, Tarpeda! Bugun to\'ydan oldingi mashq bo\'lyapti o\'ziyam!', dur: 5.2 },
-        { speaker: 'KAPITAN ALI', text: 'Kulaver, Siroj, lekin oldindagi qoyadan snayper mo\'ljal olyapti — boshni pastroq tutinglar!', dur: 4.8 },
-      ]);
-    } else if (sector === 2) {
-      const cx = getCanyonCenterX(-158);
-      this.vehicles.addBTR({
-        x: cx - 3, z: -156, ry: 0, faction: 'enemy',
-        waypoints: [new THREE.Vector3(cx - 3, 0, -142), new THREE.Vector3(cx + 2, 0, -148)],
-      });
-      this.vehicles.addTank({
-        x: cx + 3, z: -172, ry: 0, faction: 'enemy',
-        waypoints: [new THREE.Vector3(cx + 3, 0, -155), new THREE.Vector3(cx, 0, -162)],
-      });
+
+      this.hud.showToast('QUYI MAHALLA · KARTEL QO‘RIQCHILARI');
+      this.hud.setObjective('1-MAHALLADAGI QUROLLI GURUHNI YENGIB FURGONNI TEKSHIRING', this.clue1Pos);
+      return;
+    }
+
+    if (sector === 2) {
+      const p1 = getCanyonCenterX(-92);
+      if (this.player.pos.z > -82) {
+        this.player.reset(new THREE.Vector3(p1, getTerrainHeight(p1, -92), -92), 0);
+      }
+      if (this.squad.members.length === 0) {
+        this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
+      }
+
+      const cx2 = getCanyonCenterX(-152);
       this.spawner.spawnWave([
-        { x: cx - 5, z: -118, role: 'rifle' },  { x: cx + 5, z: -124, role: 'rpg' },
-        { x: cx - 4, z: -138, role: 'heavy' },  { x: cx + 4, z: -144, role: 'rusher' },
-        { x: cx - 6, z: -160, role: 'sniper' }, { x: cx + 6, z: -164, role: 'rifle' },
-        { x: cx - 3, z: -176, role: 'rpg' },    { x: cx + 3, z: -178, role: 'heavy' },
+        { x: cx2 - 4.8, z: -136, role: 'assault' },
+        { x: cx2 + 4.8, z: -140, role: 'rpg' },
+        { x: cx2 + 8.5, z: -152, role: 'sniper' },
+        { x: cx2 - 3.8, z: -156, role: 'heavy' },
+        { x: cx2 + 2.5, z: -164, role: 'assault' },
+        { x: cx2, z: -170, role: 'leader' },
       ]);
-      this.hud.setObjective('2-BOSQICH: DARA YO\'LINI TO\'SGAN DUSHMAN TANK VA BTR BLOKPOSTINI YANCHIB O\'TING!');
-      this._syncHud2();
-      this.radio.play([
-        { speaker: 'TARPEDA', text: 'Oldinda zirhli to\'siq — bitta BTR va bitta T-72! [4] RPG-7 bilan ikkovini ham yoqib yuboramiz!', dur: 4.8 },
-      ]);
-    } else if (sector === 3) {
-      const cx = getCanyonCenterX(-215);
+
+      this.hud.showToast('MARKAZIY MAYDON · ALOQA NUQTASINI TOPING');
+      this.hud.setObjective('MARKAZIY KO‘CHANI TOZALAB ALOQA IZINI TEKSHIRING', this.clue2Pos);
+      return;
+    }
+
+    if (sector === 3) {
+      const p2 = getCanyonCenterX(-182);
+      if (this.player.pos.z > -170) {
+        this.player.reset(new THREE.Vector3(p2, getTerrainHeight(p2, -182), -182), 0);
+      }
+      if (this.squad.members.length === 0) {
+        this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
+      }
+
+      const cx3 = getCanyonCenterX(-284);
+      this.vehicles.addBTR({ x: cx3 + 3.5, z: -272, ry: Math.PI, faction: 'enemy', holdPosition: true });
+      this.pickups.spawnDroppedWeapon({ weaponId: 'rpg', pos: new THREE.Vector3(getCanyonCenterX(-220) - 2.2, getTerrainHeight(0, -220), -220), yaw: 0 });
+
       this.spawner.spawnWave([
-        { x: cx - 6, z: -195, role: 'rusher' }, { x: cx + 6, z: -198, role: 'rifle' },
-        { x: cx - 4, z: -210, role: 'heavy' },  { x: cx + 4, z: -212, role: 'sniper' },
-        { x: cx - 5, z: -224, role: 'rifle' },  { x: cx + 5, z: -226, role: 'cqb' },
+        { x: getCanyonCenterX(-228) - 4.5, z: -228, role: 'assault' },
+        { x: getCanyonCenterX(-234) + 4.5, z: -234, role: 'rpg' },
+        { x: cx3 - 9.5, z: -278, role: 'sniper' },
+        { x: cx3 - 4.5, z: -274, role: 'heavy' },
+        { x: cx3 + 4.8, z: -278, role: 'assault' },
+        { x: cx3, z: -288, role: 'leader' },
       ]);
-      this.hud.setObjective('3-BOSQICH: QUYOSH BOTISHI MAYDONCHASINI TOZALANG VA SAFDOSHLAR BILAN NAFAS ROSTLANG');
-      this.hud.setWaveCounter(`MAYDONCHA: ${this.spawner.remaining()}`);
-    } else if (sector === 4) {
-      const cx = getCanyonCenterX(-295);
-      this.spawner.spawnWave([
-        { x: cx - 5, z: -252, role: 'rusher' }, { x: cx + 5, z: -256, role: 'rusher' },
-        { x: cx - 6, z: -272, role: 'heavy' },  { x: cx + 6, z: -274, role: 'rpg' },
-        { x: cx - 7, z: -288, role: 'sniper' }, { x: cx + 7, z: -290, role: 'sniper' },
-        { x: cx - 4, z: -302, role: 'heavy' },  { x: cx + 4, z: -304, role: 'rpg' },
-        { x: cx - 2, z: -312, role: 'rifle' },  { x: cx + 3, z: -314, role: 'rifle' },
-      ]);
-      this.hud.setObjective('4-BOSQICH: DUSHMAN BOSH QARORGOHI OSTONASIDAGI BALANDLIKNI EGALLANG!');
-      this.hud.setWaveCounter(`SO'NGGI DOVON: ${this.spawner.remaining()}`);
+
+      this.hud.showToast('YUQORI QOYA YO‘LI · QARORGOH DARVOZASI');
+      this.hud.setObjective('QO‘RIQLOVNI YORIB AZAM KARTEL QARORGOHINI ANIQLANG', this.residenceGatePos);
     }
   }
 
-  _syncHud2() {
-    const rem = this.spawner.remaining() + this.vehicles.aliveEnemyVehicles().length;
-    this.hud.setWaveCounter(rem > 0 ? `BLOKPOST: ${rem}` : null);
-  }
-
   _checkSectorClear() {
-    if (this.sector === 1) {
-      const rem = this.spawner.remaining();
-      this.hud.setWaveCounter(rem > 0 ? `DUSHMAN: ${rem}` : null);
-      if (rem === 0) {
-        this.saveCheckpoint(2);
-        this.sector = 2;
-        this._onEnterSector(2);
-      }
-    } else if (this.sector === 2) {
-      this._syncHud2();
-      if (this.spawner.remaining() === 0 && this.vehicles.aliveEnemyVehicles().length === 0) {
-        this.saveCheckpoint(3);
-        this.sector = 3;
-        this._onEnterSector(3);
-      }
-    } else if (this.sector === 3) {
-      const rem = this.spawner.remaining();
-      this.hud.setWaveCounter(rem > 0 ? `MAYDONCHA: ${rem}` : null);
-      if (rem === 0 && !this.vowDone) {
-        this.hud.setObjective('GULXAN YONIDA SIROJ PO\'LATOV BILAN GAPLASHING [E] (Z=-220)');
-        this.addInteractable({
-          pos: this.vowCampPos,
-          radius: 4.4,
-          label: 'SIROJ PO\'LATOV BILAN SUHBATLASHISH',
-          onUse: () => {
-            this.vowDone = true;
-            this.hud.setObjective('DO\'STLIK VA\'DASI — SIROJ PO\'LATOV BILAN SAMIMIY SUHBAT...');
-            this.radio.play([
-              {
-                delay: 200,
-                speaker: "SIROJ PO'LATOV",
-                text: 'Meni ko‘p marta jang maydonida tashlab ketmaganing uchun rahmat. Sendan qarzdorman. Sening haqiqiy ismingni faqat men bilaman va hech kimga aytmaslikka so‘z beraman.',
-                dur: 7.4,
-              },
-              {
-                delay: 8000,
-                speaker: 'TARPEDA',
-                text: 'Oramizda qarz degan gap yo‘q, Po‘latov. Sen mening tug‘ishgan ukamdeksan — senga jonimni ham ishonaman. Bu urush tugashi bilan to‘yingda o‘zim bosh bo‘laman!',
-                dur: 6.4,
-              },
-              {
-                delay: 14800,
-                speaker: 'KAPITAN ALI',
-                text: 'Yigitlar, sizlardek safdoshlar bilan jangga kirish — sharaf! Qani, qurollarni oling, dovon ortida so‘nggi qal’a qoldi!',
-                dur: 5.2,
-              },
-            ]);
-            this.radio.after(20500, () => {
-              this.saveCheckpoint(4);
-              this.sector = 4;
-              this._onEnterSector(4);
-            });
-          },
-        });
-      }
-    } else if (this.sector === 4) {
-      const rem = this.spawner.remaining();
-      this.hud.setWaveCounter(rem > 0 ? `SO'NGGI DOVON: ${rem}` : null);
-      if (rem === 0 && this.victoryTimer < 0) {
-        sound.objectiveComplete();
-        this.hud.setObjective('11-QISM BAJARILDI — DUSHMAN BOSH QARORGOHI KO\'RINDI!');
-        this.radio.play([
-          { speaker: 'MAYOR AKROM (SHTAB)', text: 'OPER 707! Pastdagi vodiyda dushmanning so\'nggi markaziy tayanch bazasi turibdi. Tongda hal qiluvchi g\'alaba jangini boshlaymiz!', dur: 5.5 },
-        ]);
-        this.completeMission(6.5, 'OPER 707 SADOQATI', 'SO\'NGGI VA\'DA BERILDI');
-      }
+    if (this.sector === 1 && this.spawner.remaining() === 0 && !this._c1Added) {
+      this._c1Added = true;
+      sound.objectiveComplete();
+      this.hud.showToast('1-KO‘CHA TOZA — KARTEL FURGONINI TEKSHIRING [E]');
+      this.hud.setObjective('KARTEL FURGONIDAGI IZLARNI KO‘ZDAN KECHIRING [E]', this.clue1Pos);
+
+      this.addInteractable({
+        pos: this.clue1Pos,
+        radius: 4.5,
+        label: 'FURGON VA SHINA IZLARINI TEKSHIRISH',
+        onUse: () => {
+          sound.objectiveComplete();
+          this.hud.showRadio('SIROJ PO‘LATOV', '"Dvigatel hali issiq! Ular yuqori mahalla tomonga ko‘tarilgan, oldinga!"', 4.4);
+          this.saveCheckpoint(2);
+          this.startFromSector(2);
+        },
+      });
+      return;
+    }
+
+    if (this.sector === 2 && this.spawner.remaining() === 0 && !this._c2Added) {
+      this._c2Added = true;
+      sound.objectiveComplete();
+      this.hud.showToast('MAYDON TOZA — KARTEL RATSIYA NUQTASINI TEKSHIRING [E]');
+      this.hud.setObjective('QOLDIRILGAN RATSIYA STANSIYASINI TEKSHIRING [E]', this.clue2Pos);
+
+      this.addInteractable({
+        pos: this.clue2Pos,
+        radius: 4.5,
+        label: 'RATSIYA CHASTOTASI VA XARITANI TEKSHIRISH',
+        onUse: () => {
+          sound.objectiveComplete();
+          this.hud.showRadio('TARPEDA', '"Kapitan, ratsiyada qoya ustidagi qo‘rg‘on tilga olingan — Azam Kartel shundoq tepamizdagi qarorgohda!"', 4.8);
+          this.saveCheckpoint(3);
+          this.startFromSector(3);
+        },
+      });
+      return;
+    }
+
+    if (
+      this.sector === 3 &&
+      this.spawner.remaining() === 0 &&
+      this.vehicles.aliveEnemyVehicles().length === 0 &&
+      !this._c3Added
+    ) {
+      this._c3Added = true;
+      sound.objectiveComplete();
+      this.hud.showToast('AZAM KARTEL QARORGOHI TOPILDI!');
+      this.hud.setObjective('QARORGOH DARVOZASIGA BORIB YAKUNIY SHTURMGA TAYYORLANING [E]', this.residenceGatePos);
+
+      this.radio.play([
+        { delay: 300, speaker: 'KAPITAN ALI', text: '"Mayor Akrom, Azam Kartelning yashirin qarorgohini topdik! Ichkarida kuchli qo‘riqlov bor — so‘nggi operatsiyaga tayyormiz."', dur: 5.2 },
+        { delay: 5800, speaker: 'SIROJ PO‘LATOV', text: '"Tarpeda, do‘stim... Bu ishni bugun birga yakunlaymiz. Ehtiyot bo‘l."', dur: 4.6 },
+      ]);
+
+      this.addInteractable({
+        pos: this.residenceGatePos,
+        radius: 5.5,
+        label: 'AZAM KARTEL QARORGOHIGA KIRISH (SO‘NGGI OPERATSIYA)',
+        onUse: () => {
+          this.completeMission(0.6, 'TOPILGAN NISHON', 'AZAM KARTEL QARORGOHI — SHTURMGA SHAY');
+        },
+      });
     }
   }
 }

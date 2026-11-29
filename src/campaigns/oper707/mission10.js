@@ -1,308 +1,283 @@
 import * as THREE from 'three';
-import { setActiveTerrain, getTerrainHeight, makeBoxCollider } from '../../engine/physics.js';
+import { setActiveTerrain, makeBoxCollider } from '../../engine/physics.js';
 import { createMapHelpers } from '../../level/mapBuilder.js';
-import { buildSecretBunkerComplex } from './shared/worldKit.js';
 import { Oper707MissionBase } from './shared/oper707Shared.js';
+import {
+  buildUrbanBoulevard,
+  addCityBlockBuilding,
+  buildCompanyHQBuilding,
+} from './shared/worldKit.js';
 import { sound } from '../../audio/sound.js';
 
 /**
- * OPER 707 — 10-QISM: "MAXFIY BUNKER" (ID: 110)
- * Eng muhim va murakkab yer osti missiyasi (6 bosqich):
- *  1) Tog' darasidagi yashirin bunker kirishini topish
- *  2) Tashqi qo'riqchilar va RPG ustranmasini yengish
- *  3) Yer osti kazarmasi, qurolxona va boshqaruv markazini tozalash
- *  4) Mahbuslar kamerasini buzib Kapitan Alini qutqarish ([E] — Ali safga qo'shiladi!)
- *  5) Bunkerning 3 ta strategik nuqtasini C4 bilan minalash [E]
- *  6) 60 soniyalik taymer ostida portlayotgan bunkerdan kinematografik qochib chiqish!
+ * WALERON — 10-BOB: "KOMPANIYA" (ID: oper707_10)
+ *  - OPER 707 Kompaniya bosh binosiga qaytadi va kirish eshigini portlovchi zaryad (Breaching Charge) bilan kinematik tarzda portlatib ochadi!
+ *  - Ichkaridagi xonalarni taktik CQB jang bilan sobiq harbiy yollanma jangchilardan tozalash
+ *  - Rahbariyat kabinetini tintib ma’lumot yig‘ish [E] -> Azam Kartel chekka tog‘ qishlog‘iga yo‘l olgani fosh etiladi!
  */
 export class Oper707Mission10 extends Oper707MissionBase {
   constructor(ctx) {
     super(ctx, {
-      id: 110,
+      id: 'oper707_10',
       partNum: 10,
-      title: 'Maxfiy Bunker',
-      includeAliInSquad: false, // 4-bosqichda qutqarilgach safga qo'shiladi!
-      deployCaption: '◈ QORATOG\' MAXFIY YER OSTI BUNKERI · 02:10 — SHTURM VA OZOD ETISH...',
+      title: 'Kompaniya',
+      loadoutType: 'oper707',
+      includeAliInSquad: true,
+      deployCaption: '◈ 10-BOB: KOMPANIYA BOSH BINOSI · PORTLATIB KIRISH SHTURMI...',
       briefingLines: [
-        'OPER 707 — 10-QISM: "MAXFIY BUNKER"',
-        'Obyekt: Tog\' ostida joylashgan ko\'p bo\'lmali dushman yer osti majmuasi',
-        'Asosiy maqsad: Kapitan Alini mahbuslar kamerasidan tirik ozod qilish!',
-        'Yakuniy vazifa: Qurolxona, Server markazi va Reaktorga 3 ta C4 o\'rnatib bunkerni portlatish.',
+        '10-BOB: KOMPANIYA',
+        'Hudud: Kompaniya markaziy ma’muriy binosi va yopiq arxiv xonalari',
+        'Taktika: Temir darvozani portlovchi zaryad bilan ochish (Breaching) va CQB xona tozalash',
+        'Vazifa: Bino ichidagi sobiq harbiy jangchilarni yengib, Azam Kartelning yashirin manzilini aniqlang.',
       ],
       briefingDialogues: [
-        { speaker: 'MAYOR AKROM (SHTAB)', text: 'Tarpeda, Siroj! Yer ostida aloqa uzuq-yuluq bo\'ladi. Kapitan Alini qutqargach, bunkerning uchala yadrosini minalab, tezda tashqariga chiqing!', dur: 5.5 },
-        { speaker: "SIROJ PO'LATOV", text: 'Tarpeda, fonar va [N] tungi ko\'rishni tayyor tut. Bugun Kapitan Alini uyga qaytaramiz!', dur: 4.8 },
+        { speaker: 'KAPITAN ALI', text: '"OPER 707, bosh bino eshigi zirhlangan. Tarpeda — eshikka shturm zaryadini o‘rnat, portlash bilan ichkariga yorib kiramiz!"', dur: 5.0 },
+        { speaker: 'SIROJ PO‘LATOV', text: '"Yaqin masofali jang bo‘ladi! Eshik ochilishi bilan burchaklarni tez tozalaymiz."', dur: 4.2 },
       ],
     });
 
     setActiveTerrain({
-      minZ: -316,
-      maxZ: 28,
-      freeBounds: { minX: -12.4, maxX: 12.4, minZ: -312, maxZ: 25 },
-      centerX: () => 0,
-      halfWidth: (z) => (z > -64 ? 14 : 12.4),
-      height: (x, z) => (z <= -64 ? 0 : Math.sin(x * 0.2 + z * 0.15) * 0.12),
+      minZ: -225,
+      maxZ: -135,
+      freeBounds: { minX: -22, maxX: 22, minZ: -218, maxZ: -140 },
+      centerX() {
+        return 0;
+      },
+      halfWidth() {
+        return 20;
+      },
+      height() {
+        return 0;
+      },
     });
 
+    this.breached = false;
+    this.breachCountdown = -1;
+    this.intelSecured = false;
     this._buildEnvironment();
-    this.aliFreed = false;
-    this.c4Planted = 0;
-    this.escapeTimer = -1;
-    this.rumbleAcc = 0;
   }
 
   _buildEnvironment() {
-    // 10-QISM: Yer osti maxfiy bunkeri — ko'rinishi tiniq taktik oqshom + bunker yorug'ligi
-    this.scene.background = new THREE.Color(0x1a2840);
-    this.scene.fog = new THREE.FogExp2(0x23334c, 0.0072);
+    this.scene.background = new THREE.Color(0x0b1320);
+    this.scene.fog = new THREE.FogExp2(0x131e30, 0.0075);
 
-    const hemi = new THREE.HemisphereLight(0x88a8d4, 0x242c38, 1.32);
-    const moon = new THREE.DirectionalLight(0xaac8f4, 1.78);
-    moon.position.set(25, 58, 30);
+    const hemi = new THREE.HemisphereLight(0x7aa2d4, 0x1e2530, 1.25);
+    const moon = new THREE.DirectionalLight(0xa8ccf8, 1.8);
+    moon.position.set(35, 70, -120);
     moon.castShadow = true;
     this.root.add(hemi, moon);
 
     this.map = createMapHelpers(this.root, this.colliders, {
-      rockColor: 0x454d59,
-      cliffColor: 0x323942,
-      leafColor: 0x1e3625,
+      rockColor: 0x475569,
+      cliffColor: 0x334155,
     });
     this.barrels = this.map.barrels;
 
-    // Tashqi tog' darasi (z = 26 .. -65)
-    const extGeo = new THREE.PlaneGeometry(60, 100);
-    extGeo.rotateX(-Math.PI / 2);
-    extGeo.translate(0, 0, -20);
-    const extMesh = new THREE.Mesh(extGeo, new THREE.MeshStandardMaterial({ color: 0x373e47, roughness: 0.92 }));
-    extMesh.receiveShadow = true;
-    this.root.add(extMesh);
-    this.map.buildCanyonCliffs(24, -64, 7.5);
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(80, 120),
+      new THREE.MeshStandardMaterial({ color: 0x1f252e, roughness: 0.88 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, 0.01, -180);
+    ground.receiveShadow = true;
+    this.root.add(ground);
 
-    this.map.addSandbagWall(-5.5, -24, 3.8, 0.1);
-    this.map.addSandbagWall(5.5, -42, 3.8, -0.1);
-    this.map.addWatchtower(-8.5, -54, 4.8);
-    this.ammoCrates.addCrate(4.5, -22);
+    buildUrbanBoulevard(this.root, this.colliders, { zStart: -138, zEnd: -175, roadWidth: 14 });
+    addCityBlockBuilding(this.root, this.colliders, -26, -165, 12, 12, 22, 0x334155);
+    addCityBlockBuilding(this.root, this.colliders, 26, -165, 12, 12, 22, 0x334155);
 
-    // Katta Yer Osti Maxfiy Bunkeri (z = -66 .. -314)
-    this.bunker = buildSecretBunkerComplex(this.root, this.colliders, this.map);
-    this.ammoCrates.addCrate(8.5, -138, 0.02);
-    this.ammoCrates.addCrate(-8.5, -238, 0.02);
+    // Kompaniya Bosh Binosi (z = -195, D = 38 -> eshik z = -176 da!)
+    this.hq = buildCompanyHQBuilding(this.root, this.colliders, -195, { closedBreachDoor: true });
 
-    // 3 ta C4 o'rnatish nuqtasi uchun qizil indikatorlar
-    this.c4Meshes = this.bunker.c4Targets.map((pos) => {
-      const box = new THREE.Mesh(
-        new THREE.BoxGeometry(0.55, 0.35, 0.35),
-        new THREE.MeshBasicMaterial({ color: 0xf59e0b, wireframe: true })
-      );
-      box.position.set(pos.x, 1.1, pos.z);
-      this.root.add(box);
-      return box;
-    });
+    // Eshikka yopishtiriladigan portlovchi shturm paketi ko'rinishi
+    this.chargeMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.55, 0.12),
+      new THREE.MeshBasicMaterial({ color: 0xef4444 })
+    );
+    this.chargeMesh.position.set(0, 1.45, -175.75);
+    this.chargeMesh.visible = false;
+    this.root.add(this.chargeMesh);
+
+    // Rahbariyat stolidagi xarita va noutbuk
+    this.laptop = new THREE.Mesh(
+      new THREE.BoxGeometry(0.52, 0.34, 0.06),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    this.laptop.position.set(0, 1.25, -208.5);
+    this.root.add(this.laptop);
+
+    // Tashqi pana beton to'siqlar (portlash vaqtida panalanish uchun!)
+    for (const bx of [-4.2, 4.2]) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.2, 0.7), this.map.mats.concrete);
+      b.position.set(bx, 0.6, -169);
+      this.root.add(b);
+      this.colliders.push(makeBoxCollider(bx, 0.6, -169, 3.2, 1.2, 0.7, 'rock'));
+    }
+
+    this.ammoCrates.addCrate(-4.0, -167);
+    this.ammoCrates.addCrate(8.5, -192);
+  }
+
+  _openBreachDoorInstant() {
+    this.breached = true;
+    this.chargeMesh.visible = false;
+    if (this.hq.breachDoor) {
+      this.hq.breachDoor.mesh.visible = false;
+      if (this.hq.breachDoor.col) {
+        this.hq.breachDoor.col.noSolid = true;
+        this.hq.breachDoor.col.noShoot = true;
+      }
+    }
   }
 
   _onEnterSector(sector) {
     this.interactables = [];
-    this.escapeTimer = -1;
-    this.hud.setStopwatch(null);
 
     if (sector === 1) {
-      this.aliFreed = false;
-      this.c4Planted = 0;
-      this.bunker.cellDoorGroup.visible = true;
-      this.bunker.cellCollider.noSolid = false;
-      this.bunker.aliPrisoner.visible = true;
-
-      this.player.reset(new THREE.Vector3(0, getTerrainHeight(0, 20), 20), 0);
-      this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: false });
-      this.spawner.spawnWave([
-        { x: -4.5, z: -12, role: 'rifle' }, { x: 4.5, z: -18, role: 'rifle' },
-        { x: -5.5, z: -28, role: 'rusher' },{ x: 5.0, z: -32, role: 'sniper' },
-        { x: -3.5, z: -38, role: 'rifle' }, { x: 4.0, z: -40, role: 'heavy' },
-      ]);
-      this.hud.setObjective('1-BOSQICH: DARA BO\'YLAB MAXFIY BUNKER KIRISHINI TOPING VA ILG\'OR SOQCHILARNI YO\'QOTING');
-      this.hud.setWaveCounter(`SOQCHILAR: ${this.spawner.remaining()}`);
-      this.radio.play([
-        { speaker: "SIROJ PO'LATOV", text: 'Oldinda qoyaga o\'yilgan beton portal ko\'rinyapti! Tashqi soqchilarni tezda tinchitamiz, Tarpeda!', dur: 4.8 },
-      ]);
-    } else if (sector === 2) {
-      this.spawner.spawnWave([
-        { x: -6.5, z: -48, role: 'heavy' }, { x: 6.5, z: -50, role: 'rpg' },
-        { x: -3.0, z: -58, role: 'cqb' },   { x: 3.0, z: -58, role: 'cqb' },
-        { x: -5.0, z: -74, role: 'cqb' },   { x: 5.0, z: -76, role: 'rusher' },
-        { x: -2.5, z: -86, role: 'heavy' }, { x: 3.5, z: -88, role: 'cqb' },
-      ]);
-      this.hud.setObjective('2-BOSQICH: BUNKER DARVOZASI QO\'RIQCHILARINI YENGIB YER OSTIGA KIRING (Z=-66)');
-      this.hud.setWaveCounter(`PORTAL HIMOYASI: ${this.spawner.remaining()}`);
-    } else if (sector === 3) {
-      if (this.player.pos.z > -70) {
-        this.player.pos.set(0, 0, -78);
-        this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: false });
+      // 1-BOSQICH: Eshikka Shturm Zaryadini O'rnatish (Breaching Entry) va 1-Zalni Tozalash!
+      this.breached = false;
+      this.breachCountdown = -1;
+      this.intelSecured = false;
+      this.chargeMesh.visible = false;
+      if (this.hq.breachDoor) {
+        this.hq.breachDoor.mesh.visible = true;
+        if (this.hq.breachDoor.col) {
+          this.hq.breachDoor.col.noSolid = false;
+          this.hq.breachDoor.col.noShoot = false;
+        }
       }
-      this.spawner.spawnWave([
-        { x: -5, z: -115, role: 'cqb' },    { x: 6, z: -118, role: 'cqb' },
-        { x: -8, z: -132, role: 'heavy' },  { x: 5, z: -136, role: 'rusher' },
-        { x: -4, z: -158, role: 'cqb' },    { x: 6, z: -164, role: 'heavy' },
-        { x: -6, z: -178, role: 'rusher' }, { x: 4, z: -182, role: 'cqb' },
-        { x: -5, z: -208, role: 'cqb' },    { x: 5, z: -212, role: 'heavy' },
-        { x: -3, z: -228, role: 'cqb' },    { x: 4, z: -232, role: 'rifle' },
-      ]);
-      this.hud.setObjective('3-BOSQICH: YER OSTI KAZARMASI, QUROLXONA VA BOSHQARUV MARKAZINI TOZALANG');
-      this.hud.setWaveCounter(`BUNKER ICHKI GURUHI: ${this.spawner.remaining()}`);
-      sound.startGeneratorHum(new THREE.Vector3(0, 1, -220));
-      this.radio.play([
-        { speaker: 'TARPEDA', text: 'Yer osti labirintiga kirdik. Siroj, tor eshiklardan ehtiyot bo\'l — burchaklarda CQB jangarilari bor!', dur: 4.8 },
-      ]);
-    } else if (sector === 4) {
-      if (this.player.pos.z > -225) {
-        this.player.pos.set(0, 0, -238);
-        this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: false });
-      }
-      this.spawner.spawnWave([
-        { x: -6, z: -264, role: 'cqb' },   { x: 6, z: -264, role: 'heavy' },
-        { x: -8, z: -276, role: 'rusher' },{ x: 7, z: -278, role: 'cqb' },
-        { x: -2, z: -288, role: 'heavy' }, { x: 5, z: -290, role: 'cqb' },
-      ]);
-      this.hud.setObjective('4-BOSQICH: MAHBUSLAR BLOKINI TOZALANG VA KAPITAN ALINI KAMERADAN OZOD QILING!');
-      this.hud.setWaveCounter(`ZINDON SOQCHILARI: ${this.spawner.remaining()}`);
-      this.radio.play([
-        { speaker: "SIROJ PO'LATOV", text: 'Ana, chap burchakdagi temir panjara ortida Kapitan Ali!! Tezroq soqchilarni yiqitamiz!', dur: 4.7 },
-      ]);
-    } else if (sector === 5) {
-      this._ensureAliInSquad();
-      this.c4Planted = 0;
-      this.hud.setObjective('5-BOSQICH: REAKTOR (Z=-292), SERVER (Z=-222) VA QUROLXONAGA (Z=-172) 3 TA C4 O\'RNATING [E]!');
-      this.hud.setStopwatch('C4 MINALAR: 0 / 3');
 
-      const labels = [
-        'QUROL-ASLAHA OMBORIGA C4 O\'RNATISH',
-        'SERVER BOSHQARUV MARKAZIGA C4 O\'RNATISH',
-        'YOQILG\'I-REAKTOR GENERATORIGA C4 O\'RNATISH',
-      ];
-      this.bunker.c4Targets.forEach((pos, idx) => {
-        this.addInteractable({
-          pos,
-          radius: 3.8,
-          label: labels[idx],
-          onUse: () => {
-            this.c4Planted++;
-            this.c4Meshes[idx].material = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-            sound.c4Beep(true);
-            this.hud.setStopwatch(`C4 MINALAR: ${this.c4Planted} / 3`);
-            this.hud.showToast(`C4 O'RNATILDI (${this.c4Planted}/3)`);
-            if (this.c4Planted >= 3) {
-              this.saveCheckpoint(6);
-              this.sector = 6;
-              this._onEnterSector(6);
-            }
-          },
-        });
+      this.player.reset(new THREE.Vector3(0, 0, -164), 0);
+      this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
+      this.pickups.spawnDroppedWeapon({ weaponId: 'vityaz', pos: new THREE.Vector3(2.2, 0.2, -166), yaw: 0 });
+
+      this.hud.showToast('SHTURM POZITSIYASI · ZIRHLI KIRISH ESHIGI');
+      this.hud.setObjective('KIRISH ESHIGIGA PORTLOVCHI ZARYAD O‘RNATING [E]', this.hq.doorWorldPos);
+
+      this.addInteractable({
+        pos: this.hq.doorWorldPos,
+        radius: 3.8,
+        label: 'SHTURM PORTLOVCHI ZARYADINI O‘RNATISH (BREACH)',
+        onUse: () => {
+          this.chargeMesh.visible = true;
+          sound.breachChargePlant?.();
+          this.breachCountdown = 2.4;
+          this.cutsceneCamera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.1, 200);
+          this.hud.showToast('ZARYAD FAOL — ORQAGA CHEKINING!');
+          this.hud.setObjective('ESHIK PORTLATILMOQDA...');
+          this.radio.play([
+            { delay: 100, speaker: 'KAPITAN ALI', text: '"Zaryad o‘rnatildi — ikki qadam orqaga! Portlashdan so‘ng darhol ichkariga!"', dur: 2.3 },
+          ]);
+        },
       });
+      return;
+    }
+
+    if (sector === 2) {
+      // 2-BOSQICH: Ichki koridorlar va Rahbariyat kabinetini tozalab Azam Kartel manzilini topish!
+      this._openBreachDoorInstant();
+      if (this.player.pos.z > -176) {
+        this.player.reset(new THREE.Vector3(0, 0, -182), 0);
+      }
+      if (this.squad.members.length === 0) {
+        this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
+      }
 
       this.spawner.spawnWave([
-        { x: 0, z: -245, role: 'rusher' }, { x: 4, z: -205, role: 'cqb' },
-        { x: -4, z: -175, role: 'heavy' }, { x: 3, z: -155, role: 'rusher' },
+        { x: -7.5, z: -194, role: 'assault' },
+        { x: 7.5, z: -194, role: 'heavy' },
+        { x: -4.2, z: -202, role: 'assault' },
+        { x: 4.5, z: -204, role: 'sniper' },
+        { x: -6.5, z: -209, role: 'heavy' },
+        { x: 6.5, z: -209, role: 'assault' },
+        { x: 0, z: -210.5, role: 'leader' },
       ]);
-    } else if (sector === 6) {
-      this._ensureAliInSquad();
-      this.escapeTimer = 65.0;
-      sound.startBaseSiren();
-      this.spawner.spawnWave([
-        { x: -4, z: -130, role: 'rusher' }, { x: 4, z: -115, role: 'cqb' },
-        { x: -3, z: -92, role: 'rusher' },  { x: 3, z: -78, role: 'cqb' },
-      ]);
-      this.hud.setObjective('6-BOSQICH: BUNKER PORTLAMOQDA! 65 SONIYA ICHIDA TASHQARIGA (Z > -48) YUGURIB CHIQING!!');
-      this.radio.play([
-        { speaker: 'KAPITAN ALI', text: 'Taymer 65 soniyaga tushdi! Tarpeda, Siroj — ortga qaramay kirish darvozasi tomon yuguring!!', dur: 4.8 },
-        { speaker: "SIROJ PO'LATOV", text: 'Yo\'lni ochib ketyapman! Yugur, do\'stim, shift qulayapti!!', dur: 4.2 },
-      ]);
+
+      this.hud.showToast('RAHBARIYAT BLOKI · SOBIQ HARBIY ELITA QO‘RIQCHILARI');
+      this.hud.setObjective('BARCHA XONALARNI TOZALAB DIREKTOR KABINETINI TEKSHIRING', this.hq.officeIntelPos);
     }
   }
 
-  _ensureAliInSquad() {
-    this.bunker.cellDoorGroup.visible = false;
-    this.bunker.cellCollider.noSolid = true;
-    this.bunker.aliPrisoner.visible = false;
-    this.squad.joinOper707Member('ali', new THREE.Vector3(-3.0, 0, -282));
-  }
+  _triggerDoorBreach() {
+    this._openBreachDoorInstant();
+    this.cutsceneCamera = null;
+    const blastPos = new THREE.Vector3(0, 1.5, -176);
+    this.particles.spawnExplosion(blastPos, 2.2, 'rpg');
+    sound.doorBreachBlast ? sound.doorBreachBlast(blastPos) : sound.explosion(blastPos);
+    this.player.addShake(0.95);
 
-  _onUpdateMission(dt, _worldTime, enemyCallbacks) {
-    if (this.sector === 6 && this.escapeTimer > 0) {
-      this.escapeTimer -= dt;
-      this.hud.setStopwatch(`PORTLASHGACHA: ${this.escapeTimer.toFixed(1)}s`);
-      this.rumbleAcc += dt;
-      if (this.rumbleAcc > 1.2) {
-        this.rumbleAcc = 0;
-        sound.c4Beep(this.escapeTimer < 15);
-        this.player.addShake(0.28);
-      }
+    // 1-qabulxona va ombor zali dushmanlari
+    this.spawner.spawnWave([
+      { x: -4.8, z: -182, role: 'assault' },
+      { x: 4.8, z: -182, role: 'assault' },
+      { x: 0, z: -185, role: 'heavy' },
+      { x: -8.2, z: -186, role: 'assault' },
+      { x: 8.2, z: -186, role: 'leader' },
+    ]);
 
-      // O'yinchi yer osti darvozasidan tashqariga chiqdi (z > -48)!
-      if (this.player.pos.z > -48 && this.victoryTimer < 0) {
-        this.escapeTimer = -1;
-        this.hud.setStopwatch(null);
-        sound.stopBaseSiren();
-        sound.stopGeneratorHum();
-
-        const gateBlast = new THREE.Vector3(0, 2.2, -66);
-        sound.explosion(gateBlast);
-        this.particles.spawnExplosion(gateBlast, 3.8);
-        this.player.addShake(1.35);
-
-        this.hud.setObjective('10-QISM BAJARILDI — KAPITAN ALI QUTQARILDI VA MAXFIY BUNKER YAKSON QILINDI!');
-        this.radio.play([
-          { speaker: "SIROJ PO'LATOV", text: 'BOOOOOM!! Ko\'rdinglarmi, butun tog\' titradi! OPER 707 yana to\'liq tarkibda!!', dur: 4.8 },
-          { speaker: 'KAPITAN ALI', text: 'Tarpeda, Siroj... Hayotimni qutqardingiz. Bunkerda ularning asosiy qarorgohi qayerdaligini bilib oldim — endi yakuniy zarbani beramiz!', dur: 5.5 },
-        ]);
-        this.completeMission(7.5, 'MAXFIY BUNKER YAKSON QILINDI', 'KAPITAN ALI SAFGA QAYTDI');
-        return;
-      }
-
-      if (this.escapeTimer <= 0) {
-        this.escapeTimer = -1;
-        sound.explosion(this.player.pos);
-        enemyCallbacks?.onHitPlayer?.(999, this.player.pos);
-      }
-    }
+    this.hud.showToast('ESHIK OCHILDI — XONANI TOZALANG!');
+    this.hud.setObjective('QABULXONA ZALIDAGI YOLLANMA JANGCHILARNI YO‘Q QILING', new THREE.Vector3(0, 1, -184));
   }
 
   _checkSectorClear() {
-    const rem = this.spawner.remaining();
-    if (this.sector <= 4) {
-      this.hud.setWaveCounter(rem > 0 ? `DUSHMAN: ${rem}` : null);
-    }
-    if (rem > 0) return;
-
-    if (this.sector === 1) {
+    if (this.sector === 1 && this.breached && this.spawner.remaining() === 0) {
+      sound.objectiveComplete();
       this.saveCheckpoint(2);
-      this.sector = 2;
-      this._onEnterSector(2);
-    } else if (this.sector === 2) {
-      this.saveCheckpoint(3);
-      this.sector = 3;
-      this._onEnterSector(3);
-    } else if (this.sector === 3) {
-      this.saveCheckpoint(4);
-      this.sector = 4;
-      this._onEnterSector(4);
-    } else if (this.sector === 4 && !this.aliFreed) {
-      this.hud.setObjective('KAMERA PANJARASINI OCHIB KAPITAN ALINI OZOD QILING [E] (X=-4, Z=-285)');
+      this.startFromSector(2);
+      return;
+    }
+
+    if (this.sector === 2 && this.spawner.remaining() === 0 && !this.intelSecured && !this._officeReady) {
+      this._officeReady = true;
+      sound.objectiveComplete();
+      this.hud.showToast('BINO TOZALANDI — AZAM KARTEL STOLIDAGI MA’LUMOTNI OLING [E]');
+      this.hud.setObjective('RAHBARIYAT STOLIDAN YO‘NALISH MA’LUMOTINI OLING [E]', this.hq.officeIntelPos);
+
       this.addInteractable({
-        pos: this.bunker.cellPos,
-        radius: 3.8,
-        label: 'QULFNI BUZISH VA KAPITAN ALINI OZOD QILISH',
+        pos: this.hq.officeIntelPos,
+        radius: 4.0,
+        label: 'MAXFIY MARSHRUT VA ALOQA JURNALINI OLISH',
         onUse: () => {
-          this.aliFreed = true;
+          this.intelSecured = true;
+          this.laptop.visible = false;
           sound.objectiveComplete();
-          this._ensureAliInSquad();
+          this.hud.showToast('MANZIL ANIQLANDI: CHEKKA TOG‘ QISHLOG‘I!');
+          this.hud.setObjective('10-BOB YAKUNLANDI — TOG‘ QISHLOG‘IGA TAYYORGARLIK');
+
           this.radio.play([
-            { speaker: 'KAPITAN ALI', text: 'Kelishinglarni bilardim, ukalarim! Menga avtomat bering — bu bunkerni sog\' qoldirmaymiz!', dur: 5.0 },
-            { speaker: 'TARPEDA', text: 'Safga qaytganingiz bilan, komandir! Endi uchta C4 zaryadini o\'rnatib chiqamiz!', dur: 4.5 },
+            {
+              delay: 250,
+              speaker: 'TARPEDA',
+              text: '"Kapitan, shifrlangan marshrut topildi — Azam Kartel qurolli guruhi bilan chekka tog‘ qishlog‘idagi qarorgohiga ketayotgan ekan!"',
+              dur: 5.5,
+            },
+            {
+              delay: 6100,
+              speaker: 'MAYOR AKROM (SHTAB)',
+              text: '"Qabul qilindi, OPER 707! Bu uning oxirgi panohi. Zudlik bilan tog‘ qishlog‘iga yo‘l oling!"',
+              dur: 4.8,
+            },
           ]);
-          this.saveCheckpoint(5);
-          this.sector = 5;
-          this._onEnterSector(5);
+
+          this.completeMission(11.4, 'ANIQLANGAN MANZIL', 'CHEKKA TOG‘ QISHLOG‘I');
         },
       });
+    }
+  }
+
+  _onUpdateMission(dt) {
+    if (this.sector === 1 && this.breachCountdown > 0) {
+      this.breachCountdown -= dt;
+      if (this.cutsceneCamera) {
+        this.cutsceneCamera.aspect = window.innerWidth / window.innerHeight;
+        this.cutsceneCamera.updateProjectionMatrix();
+        this.cutsceneCamera.position.set(3.2, 1.75, -168.5);
+        this.cutsceneCamera.lookAt(0, 1.5, -176);
+      }
+      if (this.breachCountdown <= 0 || this.input.wasPressed('Space')) {
+        this.breachCountdown = -1;
+        this._triggerDoorBreach();
+      }
     }
   }
 }

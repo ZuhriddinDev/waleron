@@ -105,11 +105,12 @@ export class Oper707MissionBase {
   }) {
     this.id = normalizeOper707Id(id);
     this.partNum = partNum;
-    this.title = `${partNum}-QISM: ${title.toUpperCase()}`;
+    this.title = partNum === 0 ? `PROLOG: ${title.toUpperCase()}` : `${partNum}-BOB: ${title.toUpperCase()}`;
     this.loadoutType = loadoutType;
-    this.callsign = 'TARPEDA · OPER 707';
-    this.deathCallsign = '"Tarpeda (OPER 707)"';
+    this.callsign = partNum === 0 ? 'TARPEDA · MAXSUS GURUH' : 'TARPEDA · OPER 707';
+    this.deathCallsign = '"Tarpeda"';
     this.has3DBriefing = true;
+    this.modalOpen = false;
     this.includeAliInSquad = includeAliInSquad;
     this.briefingLines = briefingLines;
     this.briefingDialogues = briefingDialogues;
@@ -117,11 +118,12 @@ export class Oper707MissionBase {
 
     // Xarita muhitiga mos akustik aks-sado tanlash
     const envByPart = {
-      3: 'urban',
-      4: 'urban',
-      7: 'indoor',
+      4: 'bunker',
+      7: 'urban',
+      8: 'indoor',
       9: 'urban',
-      10: 'bunker',
+      10: 'indoor',
+      12: 'indoor',
     };
     this.acousticEnv = envByPart[partNum] || 'mountain';
     sound.setAcousticEnvironment(this.acousticEnv);
@@ -182,9 +184,11 @@ export class Oper707MissionBase {
     for (const e of this.enemies) e.holdFire = true;
 
     const meta = OPER707_MISSIONS.find((m) => m.id === this.id) || {};
-    const missionName = meta.title ? `${this.partNum}-QISM: ${meta.title.toUpperCase()}` : this.title;
+    const missionName = this.partNum === 0
+      ? `PROLOG: ${(meta.title || 'SARIOSIYO YO‘LI').toUpperCase()}`
+      : (meta.title ? `${this.partNum}-BOB: ${meta.title.toUpperCase()}` : this.title);
     const locationName = meta.region || this.briefingLines?.[0] || 'MAXSUS AMALIYOT HUDUDI';
-    const operationName = `OPER 707 // ${String(this.partNum).padStart(2, '0')}-AMALIYOT`;
+    const operationName = this.partNum === 0 ? 'YOZ 2000 // SARIOSIYO' : `OPER 707 // ${String(this.partNum).padStart(2, '0')}-BOB`;
     const primaryObj = this.hud?.el?.objText?.textContent || this.briefingLines?.[2] || this.briefingLines?.[1] || 'JANGOVAR VAZIFANI BAJARING';
     const squadNames = this.includeAliInSquad
       ? 'TARPEDA · KAPITAN ALI · SIROJ PO‘LATOV'
@@ -488,6 +492,7 @@ export class Oper707MissionBase {
           timeSec: this.elapsed,
           extraStatLabel: this.victoryExtra?.extraStatLabel,
           extraStatValue: this.victoryExtra?.extraStatValue,
+          isOper707Prologue: this.id === 'oper707_prologue' || this.partNum === 0,
           isOper707Finale: this.id === 'oper707_12' || this.partNum === 12,
         });
       }

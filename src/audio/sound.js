@@ -1169,6 +1169,67 @@ export class SoundEngine {
     this._tone(out, armed ? 1420 : 880, armed ? 1420 : 1240, 0.08, 0.4, 'sine');
   }
 
+  /** Prolog 1-sahna: 60 nafar askarning tog' bazasida gumburlagan "O'ZBEKISTON BUYUK!" hayqirig'i */
+  platoonRoar() {
+    if (!this.ctx) return;
+    const out = this._spatialOut(null, 0.92, 'voice');
+    // Ko'krak rezonansli ko'p ovozli xor qatlamlari ("O'-ZBE-KIS-TON — BU-YUK!")
+    const freqs = [108, 122, 136, 162, 184];
+    for (const f of freqs) {
+      this._tone(out, f * 0.96, f * 1.06, 0.48, 0.22, 'sawtooth', 0.0);
+      this._tone(out, f * 1.12, f * 0.92, 0.56, 0.26, 'sawtooth', 0.52);
+    }
+    this._burstNoise(out, 780, 1.4, 0.45, 0.42, 'bandpass', 0.02, 420);
+    this._burstNoise(out, 860, 1.3, 0.54, 0.48, 'bandpass', 0.52, 480);
+    // Tog' darasi aks-sadosi
+    this._burstNoise(out, 520, 1.1, 0.65, 0.20, 'bandpass', 1.02, 310);
+  }
+
+  /** Vertolyotdan arqon (fast-rope) orqali pastga sirg'alib tushish tovushi */
+  ropeRappel() {
+    if (!this.ctx) return;
+    const out = this._spatialOut(null, 0.55, 'sfx');
+    this._burstNoise(out, 1650, 2.2, 1.35, 0.36, 'bandpass', 0.0, 920);
+    this._tone(out, 320, 140, 1.25, 0.16, 'triangle', 0.05);
+  }
+
+  /** 10-bob: Eshikka portlovchi zaryad o'rnatish va kuchli shturm portlashi */
+  breachChargePlant() {
+    if (!this.ctx) return;
+    const out = this._spatialOut(null, 0.55, 'sfx');
+    this._burstNoise(out, 1200, 1.8, 0.14, 0.32, 'bandpass', 0);
+    this._tone(out, 980, 980, 0.07, 0.36, 'sine', 0.18);
+    this._tone(out, 1320, 1320, 0.07, 0.38, 'sine', 0.34);
+    this._tone(out, 1760, 1760, 0.12, 0.45, 'sine', 0.50);
+  }
+
+  doorBreachBlast(worldPos = null) {
+    if (!this.ctx) return;
+    const out = this._spatialOut(worldPos, 1.55, 'weapon', 1.0);
+    this._burstNoise(out, 1800, 0.65, 1.15, 1.38, 'lowpass', 0, 65, true);
+    this._tone(out, 128, 24, 0.78, 1.42, 'sine');
+    this._burstNoise(out, 3400, 1.5, 0.32, 0.58, 'bandpass', 0.06, 900);
+  }
+
+  /** 12-bob: Sirojning so'nggi kuchi bilan pichoq zarbasi */
+  knifeStrike(worldPos = null) {
+    if (!this.ctx) return;
+    const out = this._spatialOut(worldPos, 0.85, 'sfx');
+    this._tone(out, 2800, 1150, 0.11, 0.34, 'triangle', 0);
+    this._burstNoise(out, 3800, 2.4, 0.14, 0.48, 'bandpass', 0.02, 1200);
+    this._tone(out, 165, 58, 0.18, 0.52, 'sine', 0.04);
+  }
+
+  /** Qorong'u va salobatli WALERON logotipi chiqish zarbi */
+  logoImpact() {
+    if (!this.ctx) return;
+    const out = this._spatialOut(null, 1.15, 'music');
+    this._tone(out, 92, 28, 2.6, 0.92, 'sine', 0);
+    this._tone(out, 65.41, 65.41, 3.2, 0.36, 'sawtooth', 0.08);
+    this._tone(out, 130.81, 128.0, 2.9, 0.24, 'triangle', 0.12);
+    this._burstNoise(out, 420, 0.7, 1.8, 0.42, 'lowpass', 0, 95);
+  }
+
   /** 12-Qism Finali va Xotira Ekrani uchun Original Qayg'uli Orkestr Elegiyasi */
   playMemorialElegy() {
     if (!this.ctx || this.elegyTimer) return;

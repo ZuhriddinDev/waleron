@@ -51,6 +51,8 @@ const MISSION_LOADERS = {
   3: () => import('./missions/mission3.js').then((m) => m.Mission3),
   4: () => import('./missions/mission4.js').then((m) => m.Mission4),
   5: () => import('./missions/mission5.js').then((m) => m.Mission5),
+  oper707_prologue: () => import('./campaigns/oper707/prologue.js').then((m) => m.Oper707Prologue),
+  100: () => import('./campaigns/oper707/prologue.js').then((m) => m.Oper707Prologue),
 };
 OPER_LOADERS.forEach((fn, idx) => {
   const part = idx + 1;
@@ -207,6 +209,21 @@ function handleMissionVictory(result) {
     kills: player.stats.kills,
   });
 
+  if (result.isOper707Prologue) {
+    ui.showWaleronLogoReveal({
+      subtitle: 'SARIOSIYO VA UZUN · YOZ 2000',
+      durationMs: 4400,
+      onFinished: () => {
+        ui.playBlackFadeTransition(
+          650,
+          () => launchMission('oper707_01', { withColdOpen: true }),
+          '◈ 1-BOB: NOMA’LUM ASKAR...'
+        );
+      },
+    });
+    return;
+  }
+
   if (result.isOper707Finale) {
     ui.showOper707MemorialScreen({
       timeSec: result.timeSec,
@@ -355,7 +372,7 @@ window.addEventListener('mousedown', (e) => {
 
 input.onLockChange = (locked) => {
   if (state === 'PLAYING' && !locked) {
-    if (activeMission?.finaleActive) return;
+    if (activeMission?.finaleActive || activeMission?.cutsceneCamera || activeMission?.modalOpen) return;
     state = 'PAUSED';
     tacticalMap.setVisible(false);
     hud.show(false);

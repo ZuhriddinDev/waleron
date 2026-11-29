@@ -1,270 +1,300 @@
 import * as THREE from 'three';
-import { setActiveTerrain, getTerrainHeight, makeBoxCollider } from '../../engine/physics.js';
+import { setActiveTerrain, getTerrainHeight, getCanyonCenterX } from '../../engine/physics.js';
 import { createMapHelpers } from '../../level/mapBuilder.js';
 import { Oper707MissionBase } from './shared/oper707Shared.js';
+import { createStoryCharacter3D } from './shared/worldKit.js';
+import { buildMi8TransportMesh } from '../../entities/helicopter.js';
+import { updateSoldierAnimation } from '../../entities/characterRig.js';
 import { sound } from '../../audio/sound.js';
 
 /**
- * OPER 707 — 5-QISM: "TEMIR QALQON" (ID: 105)
- * Tog' dovonidagi "Temir Qalqon" qal'a-bazasidan SOS signali: tanklar va BTRlar qurshovi!
- * 4 bosqich: 1) Dovon yo'lidan bazaga yorib o'tish · 2) Buzilgan darvoza mudofaasini tiklash ·
- *            3) Ittifoqchi T-72 bilan birga dushman Tank va BTRlarini yakson qilish · 4) Qal'ani saqlab qolish.
+ * WALERON — 5-BOB: "O‘RMONDAN QOCHISH" (ID: oper707_05)
+ *  - OPER 707 maxfiy o‘rmon majmuasidan BTR-80AK zirhli mashinasida qochib chiqadi!
+ *  - O‘rmon va tog‘ yo‘llari bo‘ylab dushman BTRlari, RPG pistirmalari va dushman vertolyoti ta’qib qiladi
+ *  - Mayor Akrom kutib turgan harbiy bazaga yetib borilganda do‘stona tanklar, BTRlar, askarlar va vertolyotlar jangga qo‘shiladi
+ *  - Ta’qibchilar tor-mor etilgach, Tarpeda BTRdan tushib ARGIDONni Mayor Akromga topshiradi ("Vazifa bajarildi.") va vertolyotga chiqadi.
  */
 export class Oper707Mission5 extends Oper707MissionBase {
   constructor(ctx) {
     super(ctx, {
-      id: 105,
+      id: 'oper707_05',
       partNum: 5,
-      title: 'Temir Qalqon',
+      title: 'O‘rmondan qochish',
+      loadoutType: 'oper707',
       includeAliInSquad: true,
-      deployCaption: '◈ TOG\' DOVONI QAL\'ASI · 05:30 — SOS QUTQARUV AMALIYOTI...',
+      deployCaption: '◈ 5-BOB: O‘RMON TRASSASI · ZIRHLI BTR QOCHISH AMALIYOTI...',
       briefingLines: [
-        'OPER 707 — 5-QISM: "TEMIR QALQON"',
-        'Hudud: Strategik tog\' dovoni · Bazaga T-72 tanklar va BTRlar hujum qilmoqda',
-        'Vazifa: SOS signaliga javob bering, mudofaa chizig\'ini tiklang va zirhli hujumni sindiring!',
+        '5-BOB: O‘RMONDAN QOCHISH',
+        'Hudud: O‘rmon-tog‘ yo‘li va Mayor Akromning tayanch harbiy bazasi',
+        'Texnika: OPER 707 BTR-80AK (30mm avtopushka bilan jihozlangan)',
+        'Vazifa: BTRda ta’qibchilarni yorib o‘ting, bazada dushmanni tor-mor eting va ARGIDONni Mayor Akromga topshiring.',
       ],
       briefingDialogues: [
-        { speaker: 'MAYOR AKROM (SHTAB)', text: 'Yigitlar, «Temir Qalqon» dovon bazasi yiqilsa, butun vodiy ochilib qoladi! Har qanday holatda ham bazani saqlab qoling!', dur: 5.2 },
-        { speaker: 'KAPITAN ALI', text: 'Tarpeda, RPG-7 snaryadlarini tejang — oldinda og\'ir zirhli jang kutmoqda!', dur: 4.6 },
-        { speaker: "SIROJ PO'LATOV", text: 'Temir qalqonni teshishga ularning tishi o\'tmaydi, komandir! Qani, ketdik!', dur: 4.4 },
+        { speaker: 'KAPITAN ALI', text: '"Tarpeda, BTR-80AK ruliga va 30mm to‘piga o‘t! Dushman BTRlari va vertolyotlari ortimizdan tushdi!"', dur: 4.8 },
+        { speaker: 'MAYOR AKROM (ALOQA)', text: '"OPER 707, shimoliy tog‘ yo‘li bo‘ylab mening bazamga haydang! Tanklarimiz va Mi-35M vertolyotlarimiz sizlarni kutib oladi!"', dur: 5.2 },
       ],
     });
 
     setActiveTerrain({
-      minZ: -305,
-      maxZ: 28,
-      freeBounds: { minX: -46, maxX: 46, minZ: -298, maxZ: 25 },
+      minZ: -395,
+      maxZ: 34,
+      freeBounds: null,
       centerX(z) {
-        return z > -88 ? Math.sin(z * 0.035) * 4.5 : 0;
+        if (z < -310) return 0; // Mayor Akrom bazasi tekisligi
+        return Math.sin(z * 0.022) * 8.5;
       },
       halfWidth(z) {
-        return z > -88 ? 19 : 45;
+        if (z < -305) return 32;
+        return 17.5;
       },
       height(x, z) {
-        if (z <= -95) {
-          return 2.0 + Math.max(0, Math.abs(x) - 38) * 0.5 + Math.sin(x * 0.14 + z * 0.14) * 0.10;
-        }
-        const t = Math.max(0, Math.min(1, (-15 - z) / 80));
-        return t * 2.0 + Math.sin(x * 0.25 + z * 0.2) * 0.18;
+        if (z < -310) return 4.0;
+        const slope = Math.min(1, Math.max(0, -z) / 310) * 4.0;
+        return slope + Math.sin(x * 0.16 + z * 0.10) * 0.16;
       },
     });
 
+    this.playerBTR = null;
+    this.enemyHeliUnit = null;
+    this.handoverReady = false;
+    this.argidonHanded = false;
+
     this._buildEnvironment();
-    this.lineRestored = false;
   }
 
   _buildEnvironment() {
-    this.scene.background = new THREE.Color(0x363238);
-    this.scene.fog = new THREE.FogExp2(0x4f4645, 0.0072);
+    this.scene.background = new THREE.Color(0x6c8ca8);
+    this.scene.fog = new THREE.FogExp2(0x8fa8be, 0.0044);
 
-    const hemi = new THREE.HemisphereLight(0xd9c2a8, 0x262220, 1.15);
-    const sun = new THREE.DirectionalLight(0xffb56b, 2.25);
-    sun.position.set(55, 68, -25);
+    const hemi = new THREE.HemisphereLight(0xdcebf8, 0x3b483a, 1.4);
+    const sun = new THREE.DirectionalLight(0xffebd0, 2.55);
+    sun.position.set(50, 82, 35);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;
-    sc.left = -100; sc.right = 100; sc.top = 100; sc.bottom = -100; sc.near = 5; sc.far = 270;
+    sc.left = -105; sc.right = 105; sc.top = 105; sc.bottom = -105; sc.near = 5; sc.far = 290;
     this.root.add(hemi, sun);
 
     this.map = createMapHelpers(this.root, this.colliders, {
-      rockColor: 0x615953,
-      cliffColor: 0x47403c,
-      leafColor: 0x2a452c,
+      rockColor: 0x525b66,
+      cliffColor: 0x3a424d,
+      leafColor: 0x204029,
     });
     this.barrels = this.map.barrels;
 
     this.map.buildTerrainMesh({
-      width: 140,
-      length: 360,
-      zCenter: -142,
-      segX: 92,
-      segZ: 240,
-      groundColor: 0x5c5348,
-      cliffRise: 2.2,
+      width: 128,
+      length: 445,
+      zCenter: -180,
+      segX: 88,
+      segZ: 280,
+      groundColor: 0x485443,
+      cliffRise: 2.3,
     });
+    this.map.buildCanyonCliffs(26, -305, 8.0);
 
-    // Dovon yo'li qoyalari
-    for (let z = 12; z >= -82; z -= 16) {
-      this.map.addBoulder(-10, z, 2.0, 1.6, 1.8);
-      this.map.addBoulder(11, z - 5, 1.8, 1.5, 1.8);
+    // O'rmon yo'li archalari va barrikadalar (BTR bemalol o'tishi uchun yo'l o'rtasi keng qoldirilgan!)
+    for (let z = 10; z >= -295; z -= 15) {
+      const cx = getCanyonCenterX(z);
+      this.map.addTree(cx - 12.2, z, 1.15);
+      this.map.addTree(cx + 12.2, z - 4, 1.12);
+      this.map.addTree(cx - 15.5, z + 5, 1.0);
+      this.map.addTree(cx + 15.5, z - 7, 1.05);
+      if (z % 45 === 0) {
+        this.map.addBarrel(cx + 6.8, z);
+        this.map.addSandbagWall(cx - 7.5, z - 2, 3.8, 0.15);
+      }
     }
 
-    // Qal'a-baza beton devorlari va minoralari (z = -105)
-    this.map.addStoneWall(-22, -105, 24, 3.5, 1.2, 'concrete');
-    this.map.addStoneWall(22, -105, 24, 3.5, 1.2, 'concrete');
-    this.map.addWatchtower(-34, -110, 6.0);
-    this.map.addWatchtower(34, -110, 6.0);
+    // === MAYOR AKROMNING TAYANCH HARBIY BAZASI (z = -318 .. -378) ===
+    const baseY = getTerrainHeight(0, -352);
+    this.map.addBunker(0, -366);
+    this.map.addWatchtower(-22, -332, 6.0);
+    this.map.addWatchtower(22, -332, 6.0);
+    this.map.addSandbagWall(-9.5, -326, 5.0, 0.08);
+    this.map.addSandbagWall(9.5, -326, 5.0, -0.08);
+    this.ammoCrates.addCrate(-4.5, -348);
 
-    // Ichki mudofaa istehkomi (z = -135)
-    for (const sx of [-20, -8, 8, 20]) {
-      this.map.addSandbagWall(sx, -135, 5.0, 0);
-    }
-    this.ammoCrates.addCrate(-7, -131);
-    this.ammoCrates.addCrate(7, -131);
-    this.ammoCrates.addCrate(0, -172);
-    this.ammoCrates.addCrate(0, -238);
+    // Mayor Akrom (baza shtabi oldida OPER 707 ni kutib oladi!)
+    this.mayorActor = createStoryCharacter3D('mayor');
+    this.mayorPos = new THREE.Vector3(0, baseY, -356);
+    this.mayorActor.position.copy(this.mayorPos);
+    this.mayorActor.rotation.y = Math.PI;
+    this.root.add(this.mayorActor);
 
-    this.map.addBunker(-20, -168);
-    this.map.addBunker(20, -168);
-    this.map.addBunker(0, -252);
-    this.map.addWatchtower(0, -264, 6.2);
-
-    for (const [bx, bz] of [[-12, -148], [12, -152], [-15, -205], [15, -208], [-8, -235], [8, -235]]) {
-      this.map.addBarrel(bx, bz);
-      this.map.addCrate(bx + 2, bz - 1.5, 1.5, 1.2, 1.5, 0.2);
-    }
-
-    // Mudofaa generatori (z = -132, x = 0)
-    const gy = getTerrainHeight(0, -132);
-    const gen = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.2, 1.1), this.map.mats.steel);
-    gen.position.set(0, gy + 0.6, -132);
-    this.root.add(gen);
-    this.colliders.push(makeBoxCollider(0, gy + 0.6, -132, 1.8, 1.2, 1.1, 'metal'));
-    this.genPos = new THREE.Vector3(0, gy, -132);
+    // Shtabga qaytish uchun Mi-8 vertolyoti
+    this.rtbHeli = buildMi8TransportMesh('ally');
+    this.rtbHeliPos = new THREE.Vector3(15.5, baseY, -360);
+    this.rtbHeli.position.set(15.5, baseY + 1.35, -360);
+    this.root.add(this.rtbHeli);
   }
 
   _onEnterSector(sector) {
     this.interactables = [];
-    this.vehicles.clear();
+    this.vehicles.dispose();
+    this.helis.dispose();
 
     if (sector === 1) {
-      this.player.reset(new THREE.Vector3(0, getTerrainHeight(0, 20), 20), 0);
+      // 1-BOSQICH: BTR-80AK zirhli mashinasida o'rmon-tog' yo'lidan yorib o'tish!
+      this.handoverReady = false;
+      this.argidonHanded = false;
+
+      const sx = getCanyonCenterX(14);
+      this.player.reset(new THREE.Vector3(sx - 2.5, getTerrainHeight(sx, 14), 14), 0);
       this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
+
+      this.playerBTR = this.vehicles.addBTR({
+        x: sx,
+        z: 10,
+        ry: 0,
+        faction: 'ally',
+        playerMountable: true,
+      });
+
+      // O'yinchini darhol BTR-80AK ichiga o'tqazamiz (xohlasa [E] bilan tushib-chiqishi ham mumkin!)
+      this.vehicles.mountVehicle(this.playerBTR, this.player, this.squad, this.hud);
+
+      // Yo'l bo'ylab dushman BTR to'siqlari, RPG hisoblari va dushman vertolyoti!
+      const z1 = -95, z2 = -185, z3 = -255;
+      this.vehicles.addBTR({ x: getCanyonCenterX(z1) + 2.5, z: z1, ry: Math.PI, faction: 'enemy', patrolDist: 6 });
+      this.vehicles.addBTR({ x: getCanyonCenterX(z2) - 2.5, z: z2, ry: Math.PI, faction: 'enemy', patrolDist: 6 });
+
+      this.enemyHeliUnit = this.helis.spawnOrbitingGunship({
+        center: new THREE.Vector3(getCanyonCenterX(-165), getTerrainHeight(0, -165), -165),
+        radius: 36,
+        altitude: 22,
+        duration: 180,
+        faction: 'enemy',
+      });
+
       this.spawner.spawnWave([
-        { x: -5, z: -18, role: 'rifle' },  { x: 5, z: -24, role: 'rusher' },
-        { x: -6, z: -40, role: 'heavy' },  { x: 6, z: -48, role: 'rpg' },
-        { x: -4, z: -64, role: 'sniper' }, { x: 5, z: -72, role: 'rifle' },
-        { x: -7, z: -85, role: 'rusher' }, { x: 7, z: -92, role: 'heavy' },
-        { x: -3, z: -98, role: 'rifle' },  { x: 4, z: -100, role: 'rifle' },
+        { x: getCanyonCenterX(-75) - 6.5, z: -75, role: 'rpg' },
+        { x: getCanyonCenterX(-82) + 6.5, z: -82, role: 'assault' },
+        { x: getCanyonCenterX(-145) - 6.8, z: -145, role: 'rpg' },
+        { x: getCanyonCenterX(-152) + 6.5, z: -152, role: 'heavy' },
+        { x: getCanyonCenterX(-225) - 6.5, z: -225, role: 'rpg' },
+        { x: getCanyonCenterX(-232) + 6.5, z: -232, role: 'assault' },
       ]);
-      this.hud.setObjective('1-BOSQICH: DOVON YO\'LIDAN YORIB O\'TIB QAL\'A DARVOZASIGA YETIB BORING');
-      this.hud.setWaveCounter(`DOVON GURUHI: ${this.spawner.remaining()}`);
-      this.radio.play([
-        { speaker: 'QAL\'A KOMENDANTI (SOS)', text: 'OPER 707, shimoliy devor snaryaddan o\'pirildi! Tezroq yetib keling!', dur: 4.6 },
-        { speaker: 'TARPEDA', text: 'Yetyapmiz! Darvoza oldidagi dushman guruhini hoziroq tozalaymiz!', dur: 4.2 },
-      ]);
-    } else if (sector === 2) {
-      if (this.player.pos.z > -96) {
-        this.player.pos.set(0, getTerrainHeight(0, -102), -102);
+
+      this.hud.showToast('BTR-80AK QUROLLI QOCHISH · [W/A/S/D] HAYDASH · [SICHQONCHA] 30MM TO‘P');
+      this.hud.setObjective('DUSHMAN TA’QIBINI YORIB MAYOR AKROM BAZASIGA YETIB BORING!', new THREE.Vector3(0, 4, -318));
+      return;
+    }
+
+    if (sector === 2) {
+      // 2-BOSQICH: Mayor Akrom Bazasida Qo'shma Harbiy Jang (Tanklar + BTRlar + Vertolyotlar vs Ta'qibchilar!)
+      this.handoverReady = false;
+      this.argidonHanded = false;
+
+      if (this.player.pos.z > -285) {
+        this.player.reset(new THREE.Vector3(-3, getTerrainHeight(0, -322), -322), Math.PI);
+      }
+      if (this.squad.members.length === 0) {
         this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
       }
-      this.lineRestored = false;
-      this.spawner.spawnWave([
-        { x: -14, z: -126, role: 'rusher' }, { x: 14, z: -128, role: 'rusher' },
-        { x: -8, z: -140, role: 'heavy' },   { x: 8, z: -142, role: 'rpg' },
-        { x: -16, z: -156, role: 'rifle' },  { x: 16, z: -158, role: 'sniper' },
-        { x: -6, z: -165, role: 'rifle' },   { x: 6, z: -168, role: 'heavy' },
-        { x: -11, z: -175, role: 'rusher' }, { x: 11, z: -176, role: 'rifle' },
-      ]);
-      this.hud.setObjective('2-BOSQICH: BAZA ICHIGA SUQILIB KIRGAN GURUHNI YO\'QOTIB, MUDOFAA CHIZIG\'INI TIKLANG');
-      this.hud.setWaveCounter(`ICHKI MUDORAA: ${this.spawner.remaining()}`);
-    } else if (sector === 3) {
-      // Ittifoqchi T-72 tanki mudofaada yordam beradi, shuningdek o'yinchi xohlasa [E] bilan minishi mumkin!
-      this.vehicles.addTank({
-        x: -12, z: -144, ry: 0, faction: 'ally', driveable: true,
-        waypoints: [new THREE.Vector3(-12, 2.0, -162), new THREE.Vector3(-8, 2.0, -152)],
+
+      // Bizning bazadagi XM8 Tanklarimiz, BTR va Mi-35M zarba vertolyotimiz!
+      this.playerBTR = this.vehicles.addBTR({ x: 0, z: -324, ry: Math.PI, faction: 'ally', playerMountable: true });
+      this.vehicles.mountVehicle(this.playerBTR, this.player, this.squad, this.hud);
+
+      this.vehicles.addTank({ x: -13.5, z: -328, ry: Math.PI, faction: 'ally', holdPosition: true });
+      this.vehicles.addTank({ x: 13.5, z: -328, ry: Math.PI, faction: 'ally', holdPosition: true });
+      this.helis.spawnOrbitingGunship({
+        center: new THREE.Vector3(0, 4, -290),
+        radius: 44,
+        altitude: 25,
+        duration: 120,
+        faction: 'ally',
       });
 
-      // Dushman zirhli shturm kolonnasi (2 T-72 + 2 BTR-80)
-      this.vehicles.addBTR({
-        x: -16, z: -235, ry: 0, faction: 'enemy',
-        waypoints: [new THREE.Vector3(-15, 2.0, -195), new THREE.Vector3(-12, 2.0, -172)],
-      });
-      this.vehicles.addBTR({
-        x: 16, z: -242, ry: 0, faction: 'enemy',
-        waypoints: [new THREE.Vector3(15, 2.0, -198), new THREE.Vector3(12, 2.0, -175)],
-      });
-      this.vehicles.addTank({
-        x: -6, z: -268, ry: 0, faction: 'enemy',
-        waypoints: [new THREE.Vector3(-6, 2.0, -218), new THREE.Vector3(-4, 2.0, -188)],
-      });
-      this.vehicles.addTunguska({
-        x: 8, z: -278, ry: 0, faction: 'enemy',
-        waypoints: [new THREE.Vector3(8, 2.0, -225), new THREE.Vector3(5, 2.0, -192)],
-      });
+      // Orqadan bostirib kelgan dushman BTR, Type-10 tanki va jangarilari (z = -275 .. -245 -> bazaga qaragan!)
+      this.vehicles.addBTR({ x: -5.5, z: -278, ry: 0, faction: 'enemy', patrolDist: 6 });
+      this.vehicles.addTank({ x: 5.5, z: -272, ry: 0, faction: 'enemy', holdPosition: true });
 
       this.spawner.spawnWave([
-        { x: -18, z: -210, role: 'rifle' }, { x: 18, z: -212, role: 'rpg' },
-        { x: -8, z: -222, role: 'heavy' },  { x: 8, z: -224, role: 'rusher' },
-        { x: -14, z: -234, role: 'rifle' }, { x: 14, z: -236, role: 'sniper' },
-        { x: -4, z: -244, role: 'rpg' },    { x: 5, z: -246, role: 'rifle' },
+        { x: -7.5, z: -286, role: 'rpg' },
+        { x: 7.5, z: -286, role: 'rpg' },
+        { x: -3.5, z: -282, role: 'heavy' },
+        { x: 3.5, z: -282, role: 'assault' },
+        { x: 0, z: -276, role: 'leader' },
+        { x: -6.0, z: -268, role: 'assault' },
       ]);
 
-      this.hud.setObjective('3-BOSQICH: RPG-7 YOKI ITTIFOQCHI T-72 TANKI [E] YORDAMIDA ZIRHLI HUJUMNI YANCHING!');
-      this._syncHud3();
+      this.hud.showToast('MAYOR AKROM BAZASI · QO‘SHMA QARSHI ZARBA!');
+      this.hud.setObjective('TANK VA VERTOLYOTLARIMIZ BILAN TA’QIBCHILARNI YO‘Q QILING!', new THREE.Vector3(0, 4, -278));
+
       this.radio.play([
-        { speaker: "SIROJ PO'LATOV", text: 'Qoyil! Chap qanotda bizning T-72 tankimiz ham bor ekan! Tarpeda, xohlasang [E] bilan tankni boshqar yoki RPG-7 bilan ur!', dur: 5.4 },
-      ]);
-    } else if (sector === 4) {
-      if (this.vehicles.controlled) this.vehicles.dismountVehicle(this.player, this.squad);
-      this.spawner.spawnWave([
-        { x: -16, z: -260, role: 'rusher' }, { x: 16, z: -260, role: 'rusher' },
-        { x: -9, z: -270, role: 'heavy' },   { x: 9, z: -270, role: 'rpg' },
-        { x: -14, z: -280, role: 'sniper' }, { x: 14, z: -280, role: 'sniper' },
-        { x: -5, z: -286, role: 'heavy' },   { x: 5, z: -286, role: 'rifle' },
-        { x: -11, z: -292, role: 'rusher' }, { x: 11, z: -292, role: 'rpg' },
-      ]);
-      this.hud.setObjective('4-BOSQICH: QAL\'A QO\'MONDONLIK POSTINI SO\'NGGI SHTURMDAN HIMOYA QILING!');
-      this.hud.setWaveCounter(`SO'NGGI SHTURM: ${this.spawner.remaining()}`);
-      this.radio.play([
-        { speaker: 'KAPITAN ALI', text: 'Tanklar yonmoqda! Endi qal\'a markazini oxirgi guruhdan tozalaymiz — bo\'shashmang!', dur: 4.7 },
+        { delay: 250, speaker: 'MAYOR AKROM', text: '"OPER 707 bazaga yetib keldi! Barcha tank ekipajlari va Mi-35M — ta’qibchilarga ayovsiz o‘t oching!"', dur: 5.0 },
+        { delay: 5500, speaker: 'SIROJ PO‘LATOV', text: '"Mana buni yordam desa bo‘ladi! Tanklarimiz ularni kulini ko‘kka sovuryapti!"', dur: 4.2 },
       ]);
     }
   }
 
-  _syncHud3() {
-    const arm = this.vehicles.aliveEnemyVehicles().length;
-    const inf = this.spawner.remaining();
-    this.hud.setWaveCounter(arm + inf > 0 ? `DUSHMAN ZIRHI: ${arm} · PIYODA: ${inf}` : null);
+  _checkSectorClear() {
+    if (
+      this.sector === 2 &&
+      this.spawner.remaining() === 0 &&
+      this.vehicles.aliveEnemyVehicles().length === 0 &&
+      !this.handoverReady
+    ) {
+      this.handoverReady = true;
+      sound.objectiveComplete();
+
+      // O'yinchini BTRdan tushishga chaqiramiz (yoki avtomatik tushirib Mayor Akrom oldiga yo'naltiramiz)
+      if (this.vehicles.controlled) {
+        this.vehicles.dismountVehicle(this.player, this.squad);
+      }
+
+      this.hud.showToast('TA’QIBCHILAR YO‘Q QILINDI — ARGIDONNI MAYOR AKROMGA TOPSHIRING!');
+      this.hud.setObjective('MAYOR AKROM OLDIGA BORIB "ARGIDON"NI TOPSHIRING [E]', this.mayorPos);
+
+      this.radio.play([
+        { delay: 300, speaker: 'MAYOR AKROM', text: '"Dushman ta’qib guruhi butunlay tor-mor etildi! Tarpeda, menga yaqinlash."', dur: 4.5 },
+      ]);
+
+      this.addInteractable({
+        pos: this.mayorPos,
+        radius: 4.6,
+        label: '"ARGIDON"NI MAYOR AKROMGA TOPSHIRISH',
+        onUse: () => {
+          this.argidonHanded = true;
+          sound.objectiveComplete();
+          this.hud.showToast('TARPEDA: "VAZIFA BAJARILDI."');
+          this.hud.setObjective('MI-8 VERTOLYOTIGA CHIQING — SHTABGA QAYTISH [E]', this.rtbHeliPos);
+
+          this.radio.play([
+            { delay: 150, speaker: 'TARPEDA', text: '"Vazifa bajarildi."', dur: 2.6 },
+            { delay: 3100, speaker: 'MAYOR AKROM', text: '"Rahmat, Tarpeda! ARGIDON ishonchli qo‘llarda. Endi vertolyotga chiqing — asosiy bazaga qaytamiz."', dur: 5.0 },
+          ]);
+
+          this.addInteractable({
+            pos: this.rtbHeliPos,
+            radius: 5.8,
+            label: 'VERTOLYOTGA CHIQISH (ASOSIY BAZAGA QAYTISH)',
+            onUse: () => {
+              this.completeMission(0.8, 'ARGIDON TOPSHIRILDI', 'TARPEDA: "VAZIFA BAJARILDI."');
+            },
+          });
+        },
+      });
+    }
   }
 
-  _checkSectorClear() {
-    if (this.sector === 1) {
-      const rem = this.spawner.remaining();
-      this.hud.setWaveCounter(rem > 0 ? `DOVON GURUHI: ${rem}` : null);
-      if (rem === 0) {
-        this.saveCheckpoint(2);
-        this.sector = 2;
-        this._onEnterSector(2);
-      }
-    } else if (this.sector === 2) {
-      const rem = this.spawner.remaining();
-      this.hud.setWaveCounter(rem > 0 ? `ICHKI MUDOFAA: ${rem}` : null);
-      if (rem === 0 && !this.lineRestored) {
-        this.hud.setObjective('MUDOFAA GENERATORI VA ZIRHLI DARVOZA TIZIMINI YOQING [E]');
-        this.addInteractable({
-          pos: this.genPos,
-          radius: 3.6,
-          label: 'MUDOFAA TIZIMINI TIKLASH',
-          onUse: () => {
-            this.lineRestored = true;
-            sound.objectiveComplete();
-            this.saveCheckpoint(3);
-            this.sector = 3;
-            this._onEnterSector(3);
-          },
-        });
-      }
-    } else if (this.sector === 3) {
-      this._syncHud3();
-      if (this.vehicles.aliveEnemyVehicles().length === 0 && this.spawner.remaining() === 0) {
-        sound.objectiveComplete();
-        this.saveCheckpoint(4);
-        this.sector = 4;
-        this._onEnterSector(4);
-      }
-    } else if (this.sector === 4) {
-      const rem = this.spawner.remaining();
-      this.hud.setWaveCounter(rem > 0 ? `SO'NGGI SHTURM: ${rem}` : null);
-      if (rem === 0 && this.victoryTimer < 0) {
-        sound.objectiveComplete();
-        this.hud.setObjective('5-QISM BAJARILDI — «TEMIR QALQON» BAZASI QUTQARILDI!');
-        this.radio.play([
-          { speaker: 'MAYOR AKROM (SHTAB)', text: 'Ajoyib ish, OPER 707! Ammo razvedka vodiy etagida dushmanning butun armiyasi va vertolyotlari to\'planayotganini aniqladi...', dur: 5.5 },
-          { speaker: "SIROJ PO'LATOV", text: 'Demak, haqiqiy katta urush endi boshlanar ekan-da, Tarpeda. O\'q-dorini to\'ldirib olaylik!', dur: 4.8 },
-        ]);
-        this.completeMission(6.8, 'TEMIR QALQON', 'DOVON QAL\'ASI TO\'LIQ HIMOYALANDI');
-      }
+  _onUpdateMission(dt, worldTime) {
+    const spk = String(this.hud.activeSpeaker || '').toUpperCase();
+    updateSoldierAnimation(this.mayorActor.userData, { dt, speed: 0, talking: spk.includes('AKROM'), idleSeed: 0.7 });
+
+    if (this.rtbHeli?.userData?.mainRotor) {
+      this.rtbHeli.userData.mainRotor.rotation.y += dt * (this.argidonHanded ? 26 : 5);
+      this.rtbHeli.userData.tailRotor.rotation.x += dt * (this.argidonHanded ? 32 : 7);
+    }
+
+    // 1-bosqichda BTR (yoki o'yinchi) z < -305 ga yetib borganda 2-bosqich (Baza jangi) boshlanadi!
+    const curZ = this.vehicles.controlled ? this.vehicles.controlled.pos.z : this.player.pos.z;
+    if (this.sector === 1 && curZ < -302) {
+      this.spawner.clear();
+      this.saveCheckpoint(2);
+      this.startFromSector(2);
     }
   }
 }

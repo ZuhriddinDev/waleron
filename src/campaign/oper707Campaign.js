@@ -1,14 +1,17 @@
 const OPER707_STORAGE_KEY = 'waleron_oper707_progress';
 
-// Test va sinov uchun barcha 12 ta asosiy missiya qulfdan ochiq
+// Test va sinov uchun Prolog + barcha 12 ta asosiy bob qulfdan ochiq
 export const DEV_UNLOCK_ALL_OPER707 = true;
 
 export function formatOper707Id(partNum) {
-  const n = Math.max(1, Math.min(12, Number(partNum) || 1));
+  const num = Number(partNum);
+  if (num === 0) return 'oper707_prologue';
+  const n = Math.max(1, Math.min(12, num || 1));
   return `oper707_${String(n).padStart(2, '0')}`;
 }
 
 export function getOper707PartNum(id) {
+  if (id === 'oper707_prologue' || id === 'oper707_00' || id === 100 || id === '100') return 0;
   if (typeof id === 'string' && id.startsWith('oper707_')) {
     const n = Number(id.slice(8));
     if (n >= 1 && n <= 12) return n;
@@ -28,23 +31,43 @@ export function normalizeOper707Id(id) {
 }
 
 /**
- * WALERON — Yagona 12 Qismli Asosiy Kampaniya Ro'yxati.
- * Har bir karta faqat qisqa, ta'sirchan nom va o'ziga xos kinematografik artwork bilan ko'rsatiladi.
+ * WALERON — Alohida Kinematik Prolog + 12 Bobli Yagona Asosiy Kampaniya Ro'yxati.
+ * Prolog 1-bob hisoblanmaydi (partNum = 0, PROLOG). Asosiy kampaniya 01..12 boblardan iborat.
  */
 export const OPER707_CHAPTERS = [
   {
+    id: 0,
+    code: 'PROLOG',
+    title: 'SARIOSIYO YO‘LI',
+    subtitle: 'Iyun–Avgust 2000 · Harbiy tayyorgarlik va Sariosiyo tog‘ jangi',
+    missions: [
+      {
+        id: 'oper707_prologue',
+        legacyId: 100,
+        partNum: 0,
+        isPrologue: true,
+        title: 'Sariosiyo yo‘li',
+        region: 'Surxondaryo, Sariosiyo va Uzun · Yoz 2000',
+        time: '06:00',
+        theme: 'bootcamp',
+        previewId: 100,
+        playable: true,
+      },
+    ],
+  },
+  {
     id: 1,
-    code: 'I-BOB',
-    title: 'SARHAD VA SHAHAR',
-    subtitle: 'Sariosiyo va markaziy shahar operatsiyalari',
+    code: 'I-QISM',
+    title: 'CHEGARA VA ARGIDON',
+    subtitle: 'Sariosiyo chegarasi, Chimyon va maxfiy o‘rmon majmuasi',
     missions: [
       {
         id: 'oper707_01',
         legacyId: 101,
         partNum: 1,
-        title: 'Sariosiyo urushi',
-        region: 'Sariosiyo tog‘ darasi',
-        time: '08:30',
+        title: 'Noma’lum askar',
+        region: 'Harbiy kazarma va chegara posti',
+        time: '07:30',
         theme: 'morning-canyon',
         previewId: 101,
         playable: true,
@@ -53,8 +76,8 @@ export const OPER707_CHAPTERS = [
         id: 'oper707_02',
         legacyId: 102,
         partNum: 2,
-        title: 'So‘nggi signal',
-        region: 'Janubiy chegara garnizoni',
+        title: 'Chegara posti',
+        region: 'Chuqur chegara istehkomi',
         time: '10:45',
         theme: 'heli-strike',
         previewId: 102,
@@ -64,10 +87,10 @@ export const OPER707_CHAPTERS = [
         id: 'oper707_03',
         legacyId: 103,
         partNum: 3,
-        title: 'Qamal ostidagi shahar',
-        region: 'Markaziy prospekt · Vazirlik',
-        time: '15:20',
-        theme: 'urban-day',
+        title: 'Chimyon: Maxfiy xat',
+        region: 'Chimyon qorli tog‘lari',
+        time: '16:20',
+        theme: 'snow-pass',
         previewId: 103,
         playable: true,
       },
@@ -75,8 +98,8 @@ export const OPER707_CHAPTERS = [
         id: 'oper707_04',
         legacyId: 104,
         partNum: 4,
-        title: 'Chegara ortidagi tahdid',
-        region: 'Ma’muriy kvartal · Tungi reyd',
+        title: 'ARGIDON',
+        region: 'Yashirin o‘rmon harbiy bazasi va bunker',
         time: '22:15',
         theme: 'night-ops',
         previewId: 104,
@@ -86,18 +109,18 @@ export const OPER707_CHAPTERS = [
   },
   {
     id: 2,
-    code: 'II-BOB',
-    title: 'OLOV VA QOR',
-    subtitle: 'Tog‘ qal’asi, Chimyon va Forish poligoni',
+    code: 'II-QISM',
+    title: 'KOD 707 VA AEROPORT',
+    subtitle: 'Zirhli qochish, OPER 707 mashg‘uloti va Aeroport operatsiyasi',
     missions: [
       {
         id: 'oper707_05',
         legacyId: 105,
         partNum: 5,
-        title: "Tog‘dagi qal'a",
-        region: 'Baland dovon istehkomi',
-        time: '11:30',
-        theme: 'mist-fortress',
+        title: 'O‘rmondan qochish',
+        region: 'O‘rmon-tog‘ trassasi va Harbiy baza',
+        time: '06:15',
+        theme: 'convoy',
         previewId: 105,
         playable: true,
       },
@@ -105,10 +128,10 @@ export const OPER707_CHAPTERS = [
         id: 'oper707_06',
         legacyId: 106,
         partNum: 6,
-        title: 'Olov ichidagi baza',
-        region: 'Markaziy vodiy bazasi',
-        time: '17:10',
-        theme: 'golden-battle',
+        title: 'OPER 707 tayyorgarligi',
+        region: 'OPER 707 maxsus o‘quv bazasi',
+        time: '11:00',
+        theme: 'modern-base',
         previewId: 106,
         playable: true,
       },
@@ -116,10 +139,10 @@ export const OPER707_CHAPTERS = [
         id: 'oper707_07',
         legacyId: 107,
         partNum: 7,
-        title: 'Chimyon',
-        region: 'Chimyon tog‘ tibbiy bazasi',
-        time: '09:40',
-        theme: 'snow-pass',
+        title: 'Aeroport hujumi',
+        region: 'Xalqaro aeroport tashqi hududi',
+        time: '14:40',
+        theme: 'urban-day',
         previewId: 107,
         playable: true,
       },
@@ -127,10 +150,10 @@ export const OPER707_CHAPTERS = [
         id: 'oper707_08',
         legacyId: 108,
         partNum: 8,
-        title: 'Forish',
-        region: 'Forish harbiy poligoni',
-        time: '12:30',
-        theme: 'desert-storm',
+        title: 'Terminal ichida',
+        region: 'Aeroport yo‘lovchi terminali',
+        time: '15:15',
+        theme: 'hostage',
         previewId: 108,
         playable: true,
       },
@@ -138,18 +161,18 @@ export const OPER707_CHAPTERS = [
   },
   {
     id: 3,
-    code: 'III-BOB',
-    title: 'SADOQAT VA XOTIRA',
-    subtitle: 'Qutqaruv, maxfiy bunker va yakuniy jang',
+    code: 'III-QISM',
+    title: 'AZAM KARTEL IZIDAN',
+    subtitle: 'Kompaniya shturmi, tog‘ qishlog‘i va so‘nggi operatsiya',
     missions: [
       {
         id: 'oper707_09',
         legacyId: 109,
         partNum: 9,
-        title: 'Yo‘qolgan komandir',
-        region: 'Markaziy shahar shifoxonasi',
-        time: '20:45',
-        theme: 'rain-hospital',
+        title: 'Azam Kartel',
+        region: 'Shahar chekkasidagi yirik Kompaniya',
+        time: '19:30',
+        theme: 'night-ops',
         previewId: 109,
         playable: true,
       },
@@ -157,9 +180,9 @@ export const OPER707_CHAPTERS = [
         id: 'oper707_10',
         legacyId: 110,
         partNum: 10,
-        title: 'Maxfiy bunker',
-        region: 'Qoratog‘ yer osti majmuasi',
-        time: '01:40',
+        title: 'Kompaniya',
+        region: 'Kompaniya markaziy binosi (CQB)',
+        time: '21:10',
         theme: 'bunker',
         previewId: 110,
         playable: true,
@@ -168,9 +191,9 @@ export const OPER707_CHAPTERS = [
         id: 'oper707_11',
         legacyId: 111,
         partNum: 11,
-        title: "So‘nggi va'da",
-        region: 'Qizilqoya darasi',
-        time: '18:15',
+        title: 'Tog‘ qishlog‘i',
+        region: 'Chekka qoyali tog‘ qishlog‘i',
+        time: '17:50',
         theme: 'sunset-canyon',
         previewId: 111,
         playable: true,
@@ -179,9 +202,9 @@ export const OPER707_CHAPTERS = [
         id: 'oper707_12',
         legacyId: 112,
         partNum: 12,
-        title: 'Qahramonlar unutilmaydi',
-        region: 'Yakuniy harbiy qarorgoh',
-        time: '07:45',
+        title: 'So‘nggi operatsiya',
+        region: 'Azam Kartel tog‘ qarorgohi',
+        time: '05:45',
         theme: 'memorial-dawn',
         previewId: 112,
         playable: true,
@@ -205,9 +228,9 @@ export function loadOper707Progress() {
     const raw = localStorage.getItem(OPER707_STORAGE_KEY);
     if (!raw) {
       return {
-        unlockedPart: DEV_UNLOCK_ALL_OPER707 ? 12 : 1,
+        unlockedPart: DEV_UNLOCK_ALL_OPER707 ? 12 : 0,
         completed: {},
-        lastPlayedId: 'oper707_01',
+        lastPlayedId: 'oper707_prologue',
       };
     }
     const parsed = JSON.parse(raw);
@@ -220,18 +243,18 @@ export function loadOper707Progress() {
       }
     }
     const rawLast = parsed?.lastPlayedId;
-    const normLast = isOper707MissionId(rawLast) ? normalizeOper707Id(rawLast) : 'oper707_01';
+    const normLast = isOper707MissionId(rawLast) ? normalizeOper707Id(rawLast) : 'oper707_prologue';
 
     return {
-      unlockedPart: DEV_UNLOCK_ALL_OPER707 ? 12 : Math.max(1, Math.min(12, Number.isNaN(up) ? 1 : up)),
+      unlockedPart: DEV_UNLOCK_ALL_OPER707 ? 12 : Math.max(0, Math.min(12, Number.isNaN(up) ? 0 : up)),
       completed: migratedCompleted,
       lastPlayedId: normLast,
     };
   } catch {
     return {
-      unlockedPart: DEV_UNLOCK_ALL_OPER707 ? 12 : 1,
+      unlockedPart: DEV_UNLOCK_ALL_OPER707 ? 12 : 0,
       completed: {},
-      lastPlayedId: 'oper707_01',
+      lastPlayedId: 'oper707_prologue',
     };
   }
 }
@@ -250,7 +273,8 @@ export function markOper707Played(missionId) {
 
 export function completeOper707Mission(missionId, stats = {}) {
   const prog = loadOper707Progress();
-  const partNum = getOper707PartNum(missionId) || 1;
+  const rawPart = getOper707PartNum(missionId);
+  const partNum = rawPart === null ? 1 : rawPart;
   const key = formatOper707Id(partNum);
 
   prog.completed[key] = {
@@ -273,9 +297,9 @@ export function getOper707StatsSummary() {
   for (let p = 1; p <= 12; p++) {
     if (prog.completed[formatOper707Id(p)]) completedCount++;
   }
-  let continuePart = 1;
+  let continuePart = 0;
   const lastPart = getOper707PartNum(prog.lastPlayedId);
-  if (lastPart && lastPart >= 1 && lastPart <= prog.unlockedPart) {
+  if (lastPart !== null && lastPart >= 0 && lastPart <= prog.unlockedPart) {
     continuePart = lastPart;
   }
   return {
@@ -283,7 +307,7 @@ export function getOper707StatsSummary() {
     unlockedCount: prog.unlockedPart,
     totalCount: 12,
     percent: Math.round((completedCount / 12) * 100),
-    hasHistory: completedCount > 0 || prog.unlockedPart > 1,
+    hasHistory: completedCount > 0 || prog.unlockedPart > 0 || !!prog.completed['oper707_prologue'],
     continueId: formatOper707Id(continuePart),
   };
 }

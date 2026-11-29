@@ -36,6 +36,21 @@ const ROLE_PRESETS = {
     headgear: 'cap', masked: false, skullMask: false, visor: false, pack: false,
     epaulettes: true, mustache: true, bulk: 1.06, heightScale: 1.03, strideStyle: 0.88, patch: 0xeab308,
   },
+  general: {
+    uniform: 0x1b3022, pants: 0x142419, vest: 0x16291c, helmet: 0x183020,
+    headgear: 'cap', masked: false, skullMask: false, visor: false, pack: false,
+    epaulettes: true, mustache: true, coatSkirt: true, bulk: 1.09, heightScale: 1.05, strideStyle: 0.84, patch: 0xfacc15,
+  },
+  azam_kartel: {
+    uniform: 0x1c1917, pants: 0x111317, vest: 0x291518, helmet: 0x18181b,
+    headgear: 'hair', masked: false, skullMask: false, mustache: true, visor: false, pack: false,
+    coatSkirt: true, shoulderPads: true, bulk: 1.12, heightScale: 1.05, strideStyle: 0.94, patch: 0xdc2626,
+  },
+  civilian: {
+    uniform: 0x3b4d63, pants: 0x1e293b, vest: 0x475569, helmet: 0x27272a,
+    headgear: 'hair', masked: false, skullMask: false, visor: false, pack: false,
+    warmFace: true, bulk: 0.96, heightScale: 0.99, strideStyle: 1.02,
+  },
   medic: {
     uniform: 0x2f4636, pants: 0x26372a, vest: 0x213025, helmet: 0xf1f5f9,
     headgear: 'helmet', masked: false, visor: false, pack: true, medicCross: true,

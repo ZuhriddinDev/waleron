@@ -498,13 +498,14 @@ export class TacticalHelicopterSystem {
     this.rockets = [];
   }
 
-  spawnOrbitingGunship({ center, radius = 48, altitude = 28, height, duration = 60, onRocketImpact }) {
+  spawnOrbitingGunship({ center, radius = 48, altitude = 28, height, duration = 60, faction = 'ally', onRocketImpact }) {
     const alt = height ?? altitude;
-    const mesh = buildMi24Mesh('ally');
+    const mesh = buildMi24Mesh(faction);
     mesh.position.set(center.x + radius, center.y + alt, center.z + 60);
     this.scene.add(mesh);
     const unit = {
       kind: 'orbit-mi24',
+      faction,
       mesh,
       center: center.clone(),
       radius,
@@ -514,7 +515,7 @@ export class TacticalHelicopterSystem {
       fireCd: 2.8,
       gunCd: 0.4,
       onRocketImpact,
-      hp: 320,
+      hp: faction === 'enemy' ? 220 : 320,
       pitch: 0,
       roll: 0,
     };
@@ -666,7 +667,9 @@ export class TacticalHelicopterSystem {
         facePointNegZ(u.mesh, _hTangent);
 
         // Orbitaga tabiiy ichki qiyshayish (banking roll) va hujum burchagi
-        const target = enemyVehicles.find((v) => v.alive)?.pos || enemies.find((e) => e.alive)?.pos;
+        const target = u.faction === 'enemy'
+          ? null
+          : (enemyVehicles.find((v) => v.alive)?.pos || enemies.find((e) => e.alive)?.pos);
         const wantPitch = target ? -0.14 : -0.07;
         const wantRoll = -0.28;
         u.pitch += (wantPitch - u.pitch) * Math.min(1, dt * 4);

@@ -386,8 +386,8 @@ export class UIManager {
 
     const sum = getOper707StatsSummary();
     if (this.carouselIndex < 0 || this.carouselIndex >= OPER707_MISSIONS.length) {
-      const contPart = getOper707PartNum(sum.continueId) || 1;
-      this.carouselIndex = Math.max(0, Math.min(11, contPart - 1));
+      const foundIdx = OPER707_MISSIONS.findIndex((m) => m.id === sum.continueId);
+      this.carouselIndex = foundIdx >= 0 ? foundIdx : 0;
     }
 
     const activeMeta = OPER707_MISSIONS[this.carouselIndex] || OPER707_MISSIONS[0];
@@ -401,7 +401,7 @@ export class UIManager {
           <div class="cod-brand-row">
             <span class="cod-brand-logo">WALERON</span>
             <span class="cod-brand-sep"></span>
-            <span class="cod-brand-sub">CAMPAIGN</span>
+            <span class="cod-brand-sub">CAMPAIGN · PROLOG + 12 BOB</span>
           </div>
           <button class="tac-btn ghost small" data-action="back-main">[ESC] ORQAGA</button>
         </header>
@@ -412,7 +412,7 @@ export class UIManager {
             ${OPER707_MISSIONS.map((m, idx) => {
               const unlocked = isMissionUnlocked(m.id);
               const thumb = getMissionPreviewDataUrl(m);
-              const numStr = String(idx + 1).padStart(2, '0');
+              const numStr = (m.isPrologue || m.partNum === 0) ? 'PROLOG' : String(m.partNum).padStart(2, '0');
               return `
                 <article class="cod-card ${idx === this.carouselIndex ? 'is-center' : ''}"
                          data-card-idx="${idx}" data-mission-id="${m.id}">
@@ -437,8 +437,8 @@ export class UIManager {
 
         <footer class="cod-bottom-bar">
           <div class="cod-dots">
-            ${OPER707_MISSIONS.map((_, idx) => `
-              <button class="cod-dot ${idx === this.carouselIndex ? 'active' : ''}" data-dot-idx="${idx}" aria-label="${idx + 1}-qism"></button>
+            ${OPER707_MISSIONS.map((m, idx) => `
+              <button class="cod-dot ${idx === this.carouselIndex ? 'active' : ''}" data-dot-idx="${idx}" aria-label="${m.partNum === 0 ? 'Prolog' : `${m.partNum}-bob`}"></button>
             `).join('')}
           </div>
           <div class="cod-controls-hint">[← / →] TANLASH · [ENTER] BOSHLASH · [ESC] ORQAGA</div>
@@ -664,6 +664,106 @@ export class UIManager {
       onMidpoint?.();
       setTimeout(() => fade.classList.remove('visible'), 420);
     }, holdMs);
+  }
+
+  /** Prolog yakuni va 12-bob yakuni uchun qorong'u, salobatli WALERON logotip sahnasi */
+  showWaleronLogoReveal({ subtitle = '', quote = '', durationMs = 4600, onFinished } = {}) {
+    this.clearTimers();
+    this.activeView = 'LOGO_REVEAL';
+    sound.logoImpact?.();
+
+    this.root.innerHTML = `
+      <div class="screen anim-enter" style="background:radial-gradient(circle at 50% 46%, rgba(30,12,14,0.88) 0%, rgba(7,9,13,0.97) 58%, #020305 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;z-index:80;">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:16px;max-width:780px;">
+          <svg width="86" height="86" viewBox="0 0 64 64" fill="none" aria-hidden="true" style="filter:drop-shadow(0 0 24px rgba(220,38,38,0.45));">
+            <polygon points="32,3 59,15 54,45 32,61 10,45 5,15" stroke="#dc2626" stroke-width="2.6" fill="rgba(10,12,18,0.88)"/>
+            <polygon points="32,11 50,19 46,41 32,52 18,41 14,19" stroke="rgba(255,255,255,0.24)" stroke-width="1.2" fill="none"/>
+            <path d="M19 23 L25 41 L32 29 L39 41 L45 23" stroke="#f8fafc" stroke-width="3.8" stroke-linecap="square" stroke-linejoin="miter"/>
+            <rect x="27" y="45" width="10" height="3" fill="#dc2626"/>
+          </svg>
+          <h1 style="font-size:clamp(48px,7vw,92px);font-weight:900;letter-spacing:0.34em;margin:0 0 0 0.34em;color:#f8fafc;text-shadow:0 6px 38px rgba(0,0,0,0.95), 0 0 36px rgba(220,38,38,0.32);">WALERON</h1>
+          <div style="width:240px;height:2px;background:linear-gradient(90deg,transparent,#dc2626,transparent);"></div>
+          ${subtitle ? `<div style="font-size:14px;letter-spacing:0.28em;color:#94a3b8;text-transform:uppercase;margin-top:4px;">${subtitle}</div>` : ''}
+          ${quote ? `<div style="font-size:22px;letter-spacing:0.14em;color:#e2e8f0;font-weight:600;margin-top:14px;">${quote}</div>` : ''}
+        </div>
+        <button id="logo-skip-btn" class="wco-skip-btn" style="position:absolute;bottom:28px;right:32px;">[SPACE] DAVOM ETISH ›</button>
+      </div>
+    `;
+
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      this.clearTimers();
+      onFinished?.();
+    };
+    this.root.querySelector('#logo-skip-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      finish();
+    });
+    this._spaceHandler = (e) => {
+      if (e.code === 'Space' || e.code === 'Enter') {
+        e.preventDefault();
+        finish();
+      }
+    };
+    window.addEventListener('keydown', this._spaceHandler);
+    this._timers.push(setTimeout(finish, durationMs));
+  }
+
+  /** 3-Bob (Chimyon: Maxfiy xat) uchun Qora va Qizil rangdagi Maxfiy Xat hujjati oynasi */
+  showSecretLetterModal({ onClose } = {}) {
+    this.clearTimers();
+    this.activeView = 'SECRET_LETTER';
+    sound.uiClick();
+
+    this.root.innerHTML = `
+      <div class="screen overlay-screen anim-enter" style="background:rgba(4,5,8,0.86);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:24px;">
+        <div style="width:min(620px,94vw);background:linear-gradient(165deg,#09090c 0%,#140709 55%,#070709 100%);border:2px solid #dc2626;box-shadow:0 24px 70px rgba(0,0,0,0.92), inset 0 0 42px rgba(185,28,28,0.18);padding:34px 38px;color:#f1f5f9;position:relative;">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(220,38,38,0.45);padding-bottom:12px;margin-bottom:22px;">
+            <span style="color:#ef4444;font-weight:800;letter-spacing:0.22em;font-size:12px;">◈ MAXFIY HUJJAT // O‘TA MAXFIY</span>
+            <span style="background:#991b1b;color:#fff;font-size:11px;font-weight:700;padding:3px 9px;letter-spacing:0.14em;">CHIMYON SHELTER</span>
+          </div>
+
+          <div style="font-size:18px;line-height:1.78;color:#f8fafc;font-weight:500;letter-spacing:0.02em;padding:8px 4px;">
+            <p style="margin:0 0 16px 0;color:#fca5a5;font-weight:700;">"ARGIDON yaxshi saqlanmoqda.</p>
+            <p style="margin:0 0 16px 0;">Uni xavfsiz saqlash uchun bizga tanklar va BTRlar kerak bo‘ladi.</p>
+            <p style="margin:0 0 22px 0;">Sizlar bilan shartnoma tuzishga tayyormiz."</p>
+          </div>
+
+          <div style="background:rgba(127,29,29,0.22);border:1px solid rgba(239,68,68,0.55);padding:14px 16px;margin-bottom:24px;">
+            <div style="font-size:11px;letter-spacing:0.18em;color:#f87171;margin-bottom:6px;">SHIFRLANGAN KOORDINATA KODI:</div>
+            <div style="font-family:monospace;font-size:17px;font-weight:800;letter-spacing:0.12em;color:#fecaca;">45.12.89.175.00.13.56.89.12.56.89</div>
+          </div>
+
+          <div style="display:flex;justify-content:flex-end;">
+            <button id="close-secret-letter" class="tac-btn primary">[E / SPACE] XATNI OLISH VA DAVOM ETISH ›</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    let closed = false;
+    const finish = () => {
+      if (closed) return;
+      closed = true;
+      this.hideAll();
+      this.callbacks.onRequestPointerLock?.();
+      onClose?.();
+    };
+    this.root.querySelector('#close-secret-letter')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sound.uiClick();
+      finish();
+    });
+    this._spaceHandler = (e) => {
+      if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Escape') {
+        e.preventDefault();
+        sound.uiClick();
+        finish();
+      }
+    };
+    window.addEventListener('keydown', this._spaceHandler);
   }
 
   // =====================================================================
@@ -1271,7 +1371,7 @@ export class UIManager {
     let nextMeta = null;
     if (isOper707MissionId(missionId)) {
       const part = getOper707PartNum(missionId);
-      if (part && part < 12) nextMeta = getMissionMeta(formatOper707Id(part + 1));
+      if (part !== null && part < 12) nextMeta = getMissionMeta(formatOper707Id(part + 1));
     }
     const canPlayNext = !!(nextMeta && nextMeta.playable && nextMeta.id !== missionId);
 
@@ -1302,38 +1402,48 @@ export class UIManager {
     this.activeView = 'MEMORIAL';
 
     this.root.innerHTML = `
-      <div class="screen memorial-screen anim-enter">
+      <div class="screen memorial-screen anim-enter" style="background:#020305;">
         <div id="mem-solo" class="memorial-stage-solo">
           <canvas id="mem-solo-canvas" class="memorial-solo-canvas"></canvas>
           <h2 class="memorial-solo-name">SIROJ PO‘LATOV</h2>
-          <div class="memorial-solo-sub">MARDLIK VA SADOQAT TIMSOLI</div>
+          <div class="memorial-solo-sub">MARDLIK VA SADOQAT TIMSOLI · 2000</div>
         </div>
 
-        <div id="mem-poster" class="memorial-stage-poster hidden">
-          <canvas id="mem-poster-canvas" class="memorial-poster-canvas"></canvas>
-          <h1 class="memorial-headline">OPER 707</h1>
-          <div class="memorial-motto-1">BIR GURUH. BIR OILA. BIR SADOQAT.</div>
-          <div class="memorial-motto-2">QAHRAMONLAR UNUTILMAYDI.</div>
-          <div class="memorial-completed-tag" style="font-size:22px;letter-spacing:0.28em;color:#f8fafc;margin-top:10px;">WALERON</div>
-          <div class="memorial-completed-tag">${formatTime(timeSec)} · ${kills} ZARARSIZLANTIRILDI</div>
-          <div class="memorial-actions">
-            <button class="tac-btn primary" data-action="menu">MAIN MENU</button>
+        <div id="mem-poster" class="memorial-stage-poster hidden" style="text-align:center;">
+          <svg width="78" height="78" viewBox="0 0 64 64" fill="none" aria-hidden="true" style="margin:0 auto 12px;filter:drop-shadow(0 0 22px rgba(220,38,38,0.45));">
+            <polygon points="32,3 59,15 54,45 32,61 10,45 5,15" stroke="#dc2626" stroke-width="2.6" fill="rgba(10,12,18,0.88)"/>
+            <polygon points="32,11 50,19 46,41 32,52 18,41 14,19" stroke="rgba(255,255,255,0.24)" stroke-width="1.2" fill="none"/>
+            <path d="M19 23 L25 41 L32 29 L39 41 L45 23" stroke="#f8fafc" stroke-width="3.8" stroke-linecap="square" stroke-linejoin="miter"/>
+            <rect x="27" y="45" width="10" height="3" fill="#dc2626"/>
+          </svg>
+          <h1 class="memorial-headline" style="letter-spacing:0.32em;margin-left:0.32em;">WALERON</h1>
+          <div style="width:220px;height:2px;background:linear-gradient(90deg,transparent,#dc2626,transparent);margin:10px auto 18px;"></div>
+          <div class="memorial-motto-2" style="font-size:clamp(22px,3vw,32px);letter-spacing:0.12em;color:#f8fafc;">Qahramonlar unutilmaydi.</div>
+          <div class="memorial-motto-1" style="margin-top:10px;opacity:0.78;">OPER 707 · TARPEDA · SIROJ PO‘LATOV · KAPITAN ALI · MAYOR AKROM</div>
+          <div class="memorial-completed-tag" style="margin-top:14px;">KAMPANIYA YAKUNLANDI · ${formatTime(timeSec)} · ${kills} ZARARSIZLANTIRILDI</div>
+          <div class="memorial-actions" style="margin-top:22px;">
+            <button class="tac-btn primary" data-action="menu">ASOSIY MENYU</button>
           </div>
         </div>
       </div>
     `;
 
     drawSirojMemorialCanvas(this.root.querySelector('#mem-solo-canvas'));
-    drawOper707PosterCanvas(this.root.querySelector('#mem-poster-canvas'));
 
     this._timers.push(setTimeout(() => {
+      sound.logoImpact?.();
       const solo = this.root.querySelector('#mem-solo');
       const poster = this.root.querySelector('#mem-poster');
       if (solo && poster) {
         solo.classList.add('hidden');
         poster.classList.remove('hidden');
       }
-    }, 6200));
+    }, 5800));
+
+    // Hissiyotli musiqa sekin-asta so'nib sukutga cho'madi
+    this._timers.push(setTimeout(() => {
+      sound.stopMemorialElegy?.();
+    }, 18500));
   }
 
   // =====================================================================
