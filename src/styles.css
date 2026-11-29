@@ -2431,3 +2431,126 @@ html, body {
     transition: none;
   }
 }
+
+.operations-screen {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: stretch;
+  justify-content: stretch;
+  padding: clamp(16px, 3vw, 48px);
+  gap: 20px;
+  background: radial-gradient(ellipse at 72% 20%, #20272a, #0a0d10 72%);
+  color: #f2efe7;
+}
+.operations-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid #414747;
+}
+.operations-header strong {
+  font: 700 clamp(24px, 3vw, 38px)/1 var(--font-display);
+  letter-spacing: .16em;
+}
+.operations-header span {
+  margin-left: 16px;
+  padding-left: 16px;
+  border-left: 2px solid #e44336;
+  color: #bec5c3;
+  font: 700 12px var(--font-mono);
+  letter-spacing: .12em;
+}
+.operations-body {
+  display: grid;
+  grid-template-columns: minmax(200px, 26%) minmax(0, 1fr);
+  min-height: 0;
+  gap: 20px;
+}
+.operations-sidebar {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  border: 1px solid #343b3b;
+  background: #101515;
+}
+.operations-progress {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  padding: 15px;
+  color: #d3d7cb;
+  font: 700 12px var(--font-mono);
+}
+.operations-progress progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 6px;
+  accent-color: #ea5245;
+}
+.operations-list { position: relative; overflow: auto; }
+.operation-nav {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 40px 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-top: 1px solid #252d2d;
+  background: #131919;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.operation-nav:hover { background: #252e2d; }
+.operation-nav[aria-current="true"] { border-left-color: #f05b4d; background: #342524; }
+.operation-nav:focus-visible { outline: 2px solid #f4cfb0; outline-offset: -3px; }
+.operation-number { color: #b9c1b6; font: 700 19px var(--font-mono); }
+.operation-nav strong { display: block; font-size: 15px; }
+.operation-nav small { display: block; color: #b4beb7; font: 12px var(--font-mono); }
+.operation-detail {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: end;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid #414747;
+  background: #202729 url('/images/menu_banner.jpg') center 35% / cover;
+}
+.operation-art {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  background-position: center 38%;
+  background-size: cover;
+}
+.operation-detail::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(0deg, #0a0e10 0%, #0a0e10f0 20%, #0a0e1080 54%, transparent 82%);
+}
+.operation-info { padding: clamp(18px, 4vw, 58px); }
+.operation-kicker { display: flex; flex-wrap: wrap; gap: 9px; }
+.operation-kicker span { padding: 7px 9px; background: #101515e6; border: 1px solid #777a67; font: 700 12px var(--font-mono); }
+.operation-kicker span:first-child { border-color: #e15a4c; color: #ffc1aa; }
+.operation-info h1 { margin: 10px 0 20px; max-width: 18ch; font: 700 clamp(36px, 6.4vw, 100px)/.93 var(--font-display); text-transform: uppercase; }
+.operation-briefing { margin: 0 0 22px; max-width: 60ch; color: #e0dfd5; font-size: clamp(15px, 1.5vw, 19px); line-height: 1.45; }
+.operation-info dl { display: flex; flex-wrap: wrap; gap: 12px 30px; margin: 0 0 24px; }
+.operation-info dt { color: #c6c8b8; font: 700 11px var(--font-mono); letter-spacing: .1em; }
+.operation-info dd { margin: 3px 0 0; font-size: 16px; font-weight: 700; }
+.operation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; }
+.operation-actions span { color: #c5c7bd; font: 12px var(--font-mono); }
+.operation-actions button:disabled { opacity: .6; cursor: default; }
+@media (max-width: 700px) {
+  .operations-screen { overflow: auto; grid-template-rows: auto auto; }
+  .operations-header span { display: block; margin: 4px 0 0; padding: 0; border: 0; }
+  .operations-body { grid-template-columns: 1fr; }
+  .operations-sidebar { grid-template-rows: auto minmax(0, 150px); }
+  .operation-detail { min-height: 340px; }
+}
