@@ -290,7 +290,7 @@ export class Player {
       this.stepDist += hSpeed * dt;
       if (this.stepDist > (this.sprinting ? 2.35 : 1.95)) {
         this.stepDist = 0;
-        sound.footstep(this.sprinting);
+        sound.footstep(this.sprinting, this.footstepSurface || undefined);
       }
     }
 
@@ -357,9 +357,10 @@ export class Player {
         }
       }
     } else if (this.recoilAccum > 0) {
-      const rec = Math.min(this.recoilAccum, dt * 0.48);
+      const rec = this.recoilAccum * (1 - Math.exp(-11 * dt));
       this.pitch -= rec;
-      this.recoilAccum -= rec;
+      this.recoilAccum = Math.max(0, this.recoilAccum - rec);
+      if (this.recoilAccum < 0.0001) this.recoilAccum = 0;
     }
 
     // Kamera pozitsiyasi, Head Bob, Landing Dip va sozlanuvchi FOV

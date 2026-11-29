@@ -1,3 +1,4 @@
+import { CasingEffects } from './VFXManager.js';
 import * as THREE from 'three';
 import { getTerrainHeight } from './physics.js';
 
@@ -57,25 +58,7 @@ export class ParticleSystem {
     this.effectsMul = 1.0;
 
     // 3D Mis Gilza (Shell Ejection) hovuzi — otish paytida quroldan otilib chiquvchi patron gilzalari!
-    this.casings = [];
-    const casingGeo = new THREE.CylinderGeometry(0.006, 0.0065, 0.038, 6);
-    casingGeo.rotateX(Math.PI / 2);
-    const casingMat = new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: 0.88, roughness: 0.26 });
-    for (let i = 0; i < 28; i++) {
-      const cm = new THREE.Mesh(casingGeo, casingMat);
-      cm.visible = false;
-      cm.frustumCulled = false;
-      scene.add(cm);
-      this.casings.push({
-        mesh: cm,
-        life: 0,
-        pos: new THREE.Vector3(),
-        vel: new THREE.Vector3(),
-        rotVel: new THREE.Vector3(),
-        bounced: false,
-      });
-    }
-    this._casingCursor = 0;
+    this.casingEffects = new CasingEffects(scene);
 
     // 60 ta qayta ishlatiluvchi (Pooled) o'q teshigi/kuyish izlari (Bullet Impact Decals)
     this.decals = [];
@@ -122,16 +105,7 @@ export class ParticleSystem {
 
   spawnShellCasing(origin, rightVec, upVec) {
     if (this.effectsMul <= 0.5) return;
-    const c = this.casings[this._casingCursor];
-    this._casingCursor = (this._casingCursor + 1) % this.casings.length;
-    c.life = 1.6;
-    c.bounced = false;
-    c.pos.copy(origin);
-    c.vel.copy(rightVec).multiplyScalar(2.2 + Math.random() * 1.1)
-      .addScaledVector(upVec, 1.4 + Math.random() * 0.8);
-    c.rotVel.set(14 + Math.random() * 12, 10 + Math.random() * 14, 16 + Math.random() * 12);
-    c.mesh.position.copy(c.pos);
-    c.mesh.visible = true;
+    this.casingEffects.spawn(origin, rightVec, upVec);
   }
 
   spawnOne(opts) {
@@ -463,28 +437,7 @@ export class ParticleSystem {
       this.flashLight.intensity = 0;
     }
 
-    for (let i = 0; i < this.casings.length; i++) {
-      const c = this.casings[i];
-      if (c.life <= 0) continue;
-      c.life -= dt;
-      if (c.life <= 0) {
-        c.mesh.visible = false;
-        continue;
-      }
-      c.vel.y -= 18 * dt;
-      c.pos.addScaledVector(c.vel, dt);
-      const gy = getTerrainHeight(c.pos.x, c.pos.z) + 0.015;
-      if (c.pos.y <= gy) {
-        c.pos.y = gy;
-        c.vel.y = Math.abs(c.vel.y) * 0.35;
-        c.vel.x *= 0.55;
-        c.vel.z *= 0.55;
-      }
-      c.mesh.position.copy(c.pos);
-      c.mesh.rotation.x += c.rotVel.x * dt;
-      c.mesh.rotation.y += c.rotVel.y * dt;
-      c.mesh.rotation.z += c.rotVel.z * dt;
-    }
+    this.casingEffects.update(dt, this.onCasingImpact);
 
     // O'q izlari (decals) sekin so'nib yo'qoladi
     for (let i = 0; i < this.decals.length; i++) {
@@ -517,7 +470,7 @@ export class ParticleSystem {
   clear() {
     for (const p of this.items) p.alive = false;
     for (const t of this.tracers) { t.life = 0; t.mesh.visible = false; }
-    for (const c of this.casings) { c.life = 0; c.mesh.visible = false; }
+    this.casingEffects.clear();
     for (const dec of this.decals) { dec.life = 0; dec.mesh.visible = false; }
     for (const sw of this.shockwaves) { sw.life = 0; sw.mesh.visible = false; }
     this.flashLight.intensity = 0;

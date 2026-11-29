@@ -276,6 +276,7 @@ export class Oper707Mission3 extends Oper707MissionBase {
   _onUpdateMission(dt, worldTime) {
     const camPos = this.getActiveCamera().position;
     this.snow?.update(dt, worldTime, camPos);
+    if (this.player) this.player.footstepSurface = this.sector === 1 ? 'snow' : null;
 
     // 1-bosqichda o'yinchi boshpanaga yaqinlashsa ham (hatto soqchini chetlab o'tsa ham) muzokara sahnasini boshlaymiz!
     if (this.sector === 1 && this.player.pos.distanceTo(this.shelter.parleySpot) < 18) {

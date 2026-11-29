@@ -1,3 +1,4 @@
+import { raycastCharacter } from '../engine/BallisticsSystem.js';
 import * as THREE from 'three';
 import {
   moveBody,
@@ -305,25 +306,7 @@ export class Enemy {
 
   raycastHit(origin, dir, maxDist) {
     if (!this.alive || this.disposed) return null;
-    const headY = this.pos.y + (this.crouched ? 1.18 : 1.58);
-    const headR = this.role === 'sniper' ? 0.24 : 0.21;
-    const tHead = raySphere(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, this.pos.x, headY, this.pos.z, headR, maxDist);
-
-    const bodyTop = this.pos.y + (this.crouched ? 1.04 : 1.44);
-    const box = {
-      minx: this.pos.x - 0.30, maxx: this.pos.x + 0.30,
-      miny: this.pos.y + 0.05, maxy: bodyTop,
-      minz: this.pos.z - 0.30, maxz: this.pos.z + 0.30,
-    };
-    const tBody = rayAABB(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, box, maxDist);
-
-    if (tHead >= 0 && (tBody < 0 || tHead <= tBody + 0.12)) {
-      return { t: tHead, headshot: true };
-    }
-    if (tBody >= 0) {
-      return { t: tBody, headshot: false };
-    }
-    return null;
+    return raycastCharacter(origin, dir, maxDist, this.pos, this.crouched, this.role === 'sniper' ? 0.24 : 0.21);
   }
 
   takeDamage(amount, hitDir = null) {
@@ -936,8 +919,9 @@ export class Enemy {
         _endPt.copy(_rayStart).addScaledVector(_shotDir, tPlayerHit);
         const finalDmg = Math.max(1, Math.round(this.wepSpec.damage * ballistic.damageScale));
         callbacks?.onHitPlayer?.(finalDmg, this.pos);
-      } else if (!targetIsPlayer && p === 0) {
-        callbacks?.onSuppressSquad?.();
+      } else if (p === 0) {
+        sound.bulletWhiz(_rayStart, _endPt);
+        if (!targetIsPlayer) callbacks?.onSuppressSquad?.();
       }
 
       particles?.spawnTracer?.(_muzzle, _endPt, this.wepSpec.tracerColor, this.wepSpec.tracerSpeed, this.wepSpec.tracerWidth);

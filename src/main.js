@@ -1,3 +1,4 @@
+import { MarksmanShots } from './engine/BallisticsSystem.js';
 import * as THREE from 'three';
 import { Renderer } from './engine/renderer.js';
 import { ParticleSystem } from './engine/particles.js';
@@ -93,6 +94,8 @@ ui.getSavedCheckpointInfo = (missionId) => {
 const scene = new THREE.Scene();
 let menuBackdrop = buildCinematicMenuScene(scene);
 const particles = new ParticleSystem(scene);
+const marksmanShots = new MarksmanShots();
+particles.onCasingImpact = (position) => sound.shellCasingDrop(position);
 const weapons = new FirstPersonWeapons(scene);
 if (renderer.envMap) {
   scene.environment = renderer.envMap;
@@ -158,6 +161,8 @@ renderer.onResize = (w, h) => {
 };
 
 function clearActiveMission() {
+  player.footstepSurface = null;
+  marksmanShots.clear();
   sound.stopBaseSiren();
   sound.stopGeneratorHum();
   sound.stopVehicleEngine();
@@ -353,6 +358,7 @@ function continueFromCheckpoint() {
     launchMission(currentMissionId, { withColdOpen: false });
     return;
   }
+  marksmanShots.clear();
   const restored = checkpoints.restore({ player, squad });
   if (restored) {
     ui.hideAll();
@@ -512,7 +518,15 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     particles.spawnShellCasing(_ejectPos, _shotRight, _shotUp);
   }
 
-  const maxRange = (weapon.id === 'svd' || weapon.id === 'sniper') ? 320 : weapon.id === 'shotgun' ? 48 : 185;
+  const marksman = weapon.id === 'svd' || weapon.id === 'orsis' || weapon.id === 'sniper';
+  if (marksman) {
+    marksmanShots.fire(origin, dir, _muzzleWorld, weapon, isExtraPellet);
+  } else {
+    resolveShotSegment(origin, dir, weapon, isExtraPellet, weapon.id === 'shotgun' ? 48 : 185, true);
+  }
+}
+
+function resolveShotSegment(origin, dir, weapon, isExtraPellet, maxRange, last, muzzle = _muzzleWorld) {
   const ballisticPower = weapon.apRounds
     ? Math.max(3, getWeaponBallisticPower(weapon.id) + 1)
     : getWeaponBallisticPower(weapon.id);
@@ -545,7 +559,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
 
   if (allyHit && (!closestHit || allyHit.t < closestHit.t)) {
     if (!isExtraPellet) hud.showToast("O'z safdoshingizga o't ochmang!");
-    return;
+    return true;
   }
 
   // Har bir qurol turiga mos o'q tezligi, qalinligi va rangi (ulkan lazer chiziqlarsiz!)
@@ -561,8 +575,8 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
       sound.hitmarker(false);
     }
     particles.spawnImpact(targetHit.point, 'wood');
-    particles.spawnTracer(_muzzleWorld, targetHit.point, tracerColor, tracerSpeed, tracerWidth);
-    return;
+    particles.spawnTracer(muzzle, targetHit.point, tracerColor, tracerSpeed, tracerWidth);
+    return true;
   }
 
   const vehHit = activeMission.vehicles?.raycastEnemyVehicle?.(origin, dir, maxCheckDist);
@@ -575,14 +589,14 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
       else if (sound.apcArmorHit) sound.apcArmorHit(vehHit.point, canPen);
       else sound.bulletImpact(vehHit.point, 'metal');
     }
-    particles.spawnTracer(_muzzleWorld, vehHit.point, tracerColor, tracerSpeed, tracerWidth);
+    particles.spawnTracer(muzzle, vehHit.point, tracerColor, tracerSpeed, tracerWidth);
     if (canPen) {
       const dmgMul = weapon.id === 'orsis' ? 0.45 : weapon.apRounds ? 0.34 : 0.28;
       const destroyed = vehHit.vehicle.takeDamage(weapon.damage * dmgMul, false);
       hud.triggerHitmarker(false, destroyed);
       if (destroyed) activeMission._onVehicleDestroyed?.(vehHit.vehicle);
     }
-    return;
+    return true;
   }
 
   // Dushman vertolyotiga o't ochish (alohida dyuralyuminiy zirh ovozi + havoda urib tushirish!)
@@ -593,7 +607,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
       if (sound.heliArmorHit) sound.heliArmorHit(heliHit.point);
       else sound.bulletImpact(heliHit.point, 'metal');
     }
-    particles.spawnTracer(_muzzleWorld, heliHit.point, tracerColor, tracerSpeed, tracerWidth);
+    particles.spawnTracer(muzzle, heliHit.point, tracerColor, tracerSpeed, tracerWidth);
     const antiAirMul = (weapon.id === 'pkp' || weapon.id === 'pkm' || weapon.id === 'orsis' || weapon.id === 'svd' || weapon.apRounds) ? 1.15 : 0.65;
     const downed = activeMission.helis.damageHelicopter(heliHit.unit, weapon.damage * antiAirMul);
     hud.triggerHitmarker(false, downed);
@@ -602,7 +616,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
       sound.killConfirm(true);
       hud.showToast('✦ DUSHMAN VERTOLYOTI URIB TUSHIRILDI!');
     }
-    return;
+    return true;
   }
 
   if (closestEnemy && closestHit) {
@@ -612,7 +626,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
 
     const hitThroughCover = !!(ballistic.firstHit && closestHit.t > ballistic.firstHit.t + 0.05);
     const penScale = hitThroughCover ? Math.max(0.35, ballistic.damageScale || 0.5) : 1.0;
-    const dmg = (closestHit.headshot ? weapon.damage * 2.5 : weapon.damage) * penScale;
+    const dmg = (weapon.damage * closestHit.damageScale) * penScale;
     const killed = closestEnemy.takeDamage(dmg, dir);
 
     hud.triggerHitmarker(closestHit.headshot, killed);
@@ -625,7 +639,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
       }
     }
     particles.spawnBlood(hitPoint, closestHit.headshot);
-    particles.spawnTracer(_muzzleWorld, hitPoint, tracerColor, tracerSpeed, tracerWidth);
+    particles.spawnTracer(muzzle, hitPoint, tracerColor, tracerSpeed, tracerWidth);
 
     if (killed) {
       player.stats.kills++;
@@ -637,7 +651,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
   } else if (worldHit) {
     particles.spawnImpact(worldHit.point, worldHit.tag, worldHit.collider);
     if (!isExtraPellet) sound.bulletImpact(worldHit.point, worldHit.tag);
-    particles.spawnTracer(_muzzleWorld, worldHit.point, tracerColor, tracerSpeed, tracerWidth);
+    particles.spawnTracer(muzzle, worldHit.point, tracerColor, tracerSpeed, tracerWidth);
 
     if (worldHit.tag === 'barrel' && activeMission.barrels) {
       const barrel = activeMission.barrels.find((b) => b.col === worldHit.collider);
@@ -646,10 +660,11 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
         if (barrel.hp <= 0) detonateBarrel(barrel);
       }
     }
-  } else {
-    const farPoint = origin.clone().addScaledVector(dir, weapon.id === 'shotgun' ? 45 : 165);
-    particles.spawnTracer(_muzzleWorld, farPoint, tracerColor, tracerSpeed, tracerWidth);
+  } else if (last) {
+    const farPoint = origin.clone().addScaledVector(dir, maxRange);
+    particles.spawnTracer(muzzle, farPoint, tracerColor, tracerSpeed, tracerWidth);
   }
+  return !!(closestHit || worldHit);
 }
 
 const _blastOrigin = new THREE.Vector3();
@@ -801,6 +816,7 @@ function gameLoop(now) {
   const inCutscene = !!activeMission?.cutsceneCamera;
 
   if (state === 'PLAYING' && activeMission) {
+    marksmanShots.update(dt, resolveShotSegment);
     if (!inVehicle && !inCutscene) {
       player.update(dt, activeMission.colliders, {
         onPlayerShot: handlePlayerShot,
