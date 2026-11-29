@@ -277,21 +277,21 @@ export class SquadSystem {
 
       for (const e of activeEnemies) {
         const d = m.pos.distanceTo(e.pos);
-        if (d < maxScan) {
-          e.eyePos(_eEye);
-          if (hasLineOfSight(_aEye, _eEye, colliders)) {
-            let score = d;
-            if (m.role === 'sniper') {
-              const eRole = String(e.role || e.weaponId || '').toLowerCase();
-              if (eRole.includes('sniper') || eRole.includes('orsis') || eRole.includes('svd')) score -= 95;
-              else if (eRole.includes('rpg')) score -= 75;
-              else if (e.pos.y > player.pos.y + 1.8) score -= 35;
-            }
-            if (score < bestScore) {
-              bestScore = score;
-              targetEnemy = e;
-            }
-          }
+        if (d >= maxScan) continue;
+
+        let score = d;
+        if (m.role === 'sniper') {
+          const eRole = String(e.role || e.weaponId || '').toLowerCase();
+          if (eRole.includes('sniper') || eRole.includes('orsis') || eRole.includes('svd')) score -= 95;
+          else if (eRole.includes('rpg')) score -= 75;
+          else if (e.pos.y > player.pos.y + 1.8) score -= 35;
+        }
+        if (score >= bestScore) continue;
+
+        e.eyePos(_eEye);
+        if (hasLineOfSight(_aEye, _eEye, colliders)) {
+          bestScore = score;
+          targetEnemy = e;
         }
       }
 

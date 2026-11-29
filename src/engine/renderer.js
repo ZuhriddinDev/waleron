@@ -77,11 +77,11 @@ const CinematicGradeShader = {
       }
 
       // Did bilan juda kam Film Grain + Kinematografik Color Grading + Vinyetka
-      float grain = (hash12(vUv * 920.0 + fract(uTime) * 47.0) - 0.5) * 0.016;
+      float grain = (hash12(vUv * 920.0 + fract(uTime) * 47.0) - 0.5) * mix(0.003, 0.009, uDoF);
       col.rgb = pow(max(vec3(0.0), col.rgb), vec3(1.03)) * 1.03 + grain;
 
       vec2 d = vUv - 0.5;
-      float vig = 1.0 - dot(d, d) * 0.38;
+      float vig = 1.0 - dot(d, d) * mix(0.18, 0.36, uDoF);
       col.rgb *= clamp(vig, 0.60, 1.0);
 
       gl_FragColor = vec4(col.rgb, col.a);
@@ -230,8 +230,9 @@ export class Renderer {
     if (this.composer) {
       this.composer.setPixelRatio(pr);
       this.composer.setSize(w, h);
-      // UnrealBloom yarim o'lchamda 4 barobar tez ishlaydi va yanada yumshoq kino nuri beradi
-      this.bloomPass.resolution.set(Math.max(1, Math.round(w * pr * 0.5)), Math.max(1, Math.round(h * pr * 0.5)));
+      // UnrealBloomPass halves its input size internally. Reduce its budget further on Medium.
+      const bloomScale = this.gfx.effectsQuality === 'MEDIUM' ? 0.65 : 1;
+      this.bloomPass.setSize(Math.max(2, Math.round(w * pr * bloomScale)), Math.max(2, Math.round(h * pr * bloomScale)));
       if (this.fxaaPass?.material?.uniforms?.resolution) {
         this.fxaaPass.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
       }

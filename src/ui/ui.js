@@ -326,7 +326,7 @@ export class UIManager {
 
     // Banner jonli parallax effekti (sichqoncha harakatiga silliq moslashuv)
     const bannerEl = this.root.querySelector('#waleron-menu-banner');
-    if (bannerEl) {
+    if (bannerEl && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const onMove = (ev) => {
         const nx = (ev.clientX / Math.max(1, window.innerWidth)) - 0.5;
         const ny = (ev.clientY / Math.max(1, window.innerHeight)) - 0.5;
@@ -356,6 +356,7 @@ export class UIManager {
           e.preventDefault();
           this._stepCarousel(1);
         } else if (e.code === 'Enter' || e.code === 'Space') {
+          if (e.target instanceof HTMLButtonElement) return;
           e.preventDefault();
           const m = OPER707_MISSIONS[this.carouselIndex];
           if (m && isMissionUnlocked(m.id)) {
@@ -432,7 +433,7 @@ export class UIManager {
           <div class="cod-brand-row">
             <span class="cod-brand-logo">WALERON</span>
             <span class="cod-brand-sep"></span>
-            <span class="cod-brand-sub">CAMPAIGN · PROLOG + 12 BOB</span>
+            <span class="cod-brand-sub">KAMPANIYA · ${sum.completedCount}/${sum.totalCount} BOB YAKUNLANGAN</span>
           </div>
           <button class="tac-btn ghost small" data-action="back-main">[ESC] ORQAGA</button>
         </header>
@@ -442,12 +443,11 @@ export class UIManager {
           <div class="cod-track" id="cod-track">
             ${OPER707_MISSIONS.map((m, idx) => {
               const unlocked = isMissionUnlocked(m.id);
-              const thumb = getMissionPreviewDataUrl(m);
               const numStr = (m.isPrologue || m.partNum === 0) ? 'PROLOG' : String(m.partNum).padStart(2, '0');
               return `
                 <article class="cod-card ${idx === this.carouselIndex ? 'is-center' : ''}"
                          data-card-idx="${idx}" data-mission-id="${m.id}">
-                  <div class="cod-card-art" style="background-image:url('${thumb}')"></div>
+                  <div class="cod-card-art"></div>
                   <canvas class="cod-card-live"></canvas>
                   <div class="cod-card-shade"></div>
                   <span class="cod-card-status ${!unlocked ? 'locked' : idx === this.carouselIndex ? 'selected' : ''}">
@@ -472,7 +472,7 @@ export class UIManager {
               <button class="cod-dot ${idx === this.carouselIndex ? 'active' : ''}" data-dot-idx="${idx}" aria-label="${m.partNum === 0 ? 'Prolog' : `${m.partNum}-bob`}"></button>
             `).join('')}
           </div>
-          <div class="cod-controls-hint">[← / →] TANLASH · [ENTER] BOSHLASH · [ESC] ORQAGA</div>
+          <button class="tac-btn primary" data-launch="${activeMeta.id}">MISSIYANI BOSHLASH</button>
         </footer>
       </div>
     `;
@@ -507,13 +507,23 @@ export class UIManager {
     const activeMeta = OPER707_MISSIONS[this.carouselIndex];
     if (screen && activeMeta) {
       screen.style.setProperty('--hero-bg', `url('${getMissionPreviewDataUrl(activeMeta)}')`);
+      const launch = screen.querySelector('[data-launch]');
+      const unlocked = isMissionUnlocked(activeMeta.id);
+      launch.dataset.launch = activeMeta.id;
+      launch.disabled = !unlocked;
+      launch.textContent = unlocked ? 'MISSIYANI BOSHLASH' : 'MISSIYA YOPIQ';
     }
 
     cards.forEach((card, idx) => {
       const diff = idx - this.carouselIndex;
       const abs = Math.abs(diff);
       const isCenter = diff === 0;
-      const unlocked = isMissionUnlocked(OPER707_MISSIONS[idx].id);
+      const mission = OPER707_MISSIONS[idx];
+      const unlocked = isMissionUnlocked(mission.id);
+      const art = card.querySelector('.cod-card-art');
+      if (abs <= 1 && art && !art.style.backgroundImage) {
+        art.style.backgroundImage = `url('${getMissionPreviewDataUrl(mission)}')`;
+      }
 
       card.classList.toggle('is-center', isCenter);
       const statusEl = card.querySelector('.cod-card-status');

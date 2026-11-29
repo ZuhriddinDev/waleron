@@ -1,7 +1,7 @@
 const OPER707_STORAGE_KEY = 'waleron_oper707_progress';
 
 // Test va sinov uchun Prolog + barcha 12 ta asosiy bob qulfdan ochiq
-export const DEV_UNLOCK_ALL_OPER707 = true;
+export const DEV_UNLOCK_ALL_OPER707 = import.meta.env?.DEV === true && import.meta.env.VITE_UNLOCK_OPER707 === 'true';
 
 export function formatOper707Id(partNum) {
   const num = Number(partNum);
@@ -260,6 +260,7 @@ export function loadOper707Progress() {
 }
 
 export function saveOper707Progress(prog) {
+  if (DEV_UNLOCK_ALL_OPER707) return;
   try {
     localStorage.setItem(OPER707_STORAGE_KEY, JSON.stringify(prog));
   } catch {}
@@ -307,7 +308,7 @@ export function getOper707StatsSummary() {
     unlockedCount: prog.unlockedPart,
     totalCount: 12,
     percent: Math.round((completedCount / 12) * 100),
-    hasHistory: completedCount > 0 || prog.unlockedPart > 0 || !!prog.completed['oper707_prologue'],
+    hasHistory: completedCount > 0 || lastPart > 0 || !!prog.completed['oper707_prologue'],
     continueId: formatOper707Id(continuePart),
   };
 }

@@ -771,6 +771,8 @@ function gameLoop(now) {
     return;
   }
 
+  if (state === 'MENU' && ui.activeView === 'CAMPAIGN') return;
+
   if (state === 'MENU' || state === 'INTRO') {
     renderer.setMotionBlurVector(0, 0);
     if (menuBackdrop) menuBackdrop.update(dt, worldTime, particles, menuCamera);
