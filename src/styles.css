@@ -2519,15 +2519,17 @@ html, body {
   min-height: 0;
   overflow: auto;
   border: 1px solid #414747;
-  background: #202729 url('/images/menu_banner.jpg') center 35% / cover;
+  background: #202729;
 }
 .operation-art {
   position: absolute;
   z-index: -2;
   inset: 0;
-  background-position: center 38%;
-  background-size: cover;
+  background: #202729 url('/images/menu_banner.jpg') center 38% / cover;
 }
+.operation-art[data-chapter="1"] { background-position: 64% center; filter: saturate(.85); }
+.operation-art[data-chapter="2"] { background-image: url('/images/oper707_squad.jpg'); }
+.operation-art[data-chapter="3"] { background-position: 77% center; filter: saturate(.68) contrast(1.12); }
 .operation-detail::after {
   content: '';
   position: absolute;

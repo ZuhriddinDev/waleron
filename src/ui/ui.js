@@ -11,7 +11,6 @@ import {
 } from '../campaign/missions.js';
 import { settings, formatKeyCode } from '../settings/settings.js';
 import { sound } from '../audio/sound.js';
-import { getMissionPreviewDataUrl } from './missionPreview.js';
 import { gunsmith, GUNSMITH_WEAPONS, GUNSMITH_CATEGORIES, GUNSMITH_OPTIONS } from '../weapons/gunsmith.js';
 
 function formatTime(sec) {
@@ -470,7 +469,7 @@ export class UIManager {
     const chapter = mission.partNum ? `${mission.chapterCode} / ${mission.partNum}-BOB` : 'PROLOG';
     const status = completed ? 'BAJARILGAN' : unlocked ? 'OCHIQ' : 'YOPIQ';
     detail.innerHTML = `
-      <div class="operation-art"></div>
+      <div class="operation-art" data-chapter="${mission.chapterId}" aria-hidden="true"></div>
       <div class="operation-info">
         <div class="operation-kicker"><span>${chapter}</span><span>${status}</span></div>
         <h1>${mission.title}</h1>
@@ -487,12 +486,6 @@ export class UIManager {
           <span>↑ ↓ &nbsp; TANLASH</span>
         </div>
       </div>`;
-    try {
-      const preview = getMissionPreviewDataUrl(mission);
-      if (preview?.length > 100) detail.querySelector('.operation-art').style.backgroundImage = `url("${preview}")`;
-    } catch {
-      // The bundled campaign artwork remains available if WebGL preview generation fails.
-    }
     const rows = this.root.querySelectorAll('[data-operation-index]');
     rows.forEach((row, index) => row.setAttribute('aria-current', String(index === this.carouselIndex)));
     const selected = rows[this.carouselIndex];
