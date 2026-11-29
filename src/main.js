@@ -635,7 +635,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
       activeMission.triggerAlarm?.();
     }
   } else if (worldHit) {
-    particles.spawnImpact(worldHit.point, worldHit.tag);
+    particles.spawnImpact(worldHit.point, worldHit.tag, worldHit.collider);
     if (!isExtraPellet) sound.bulletImpact(worldHit.point, worldHit.tag);
     particles.spawnTracer(_muzzleWorld, worldHit.point, tracerColor, tracerSpeed, tracerWidth);
 
