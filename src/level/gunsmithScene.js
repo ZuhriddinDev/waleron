@@ -34,21 +34,21 @@ export function buildGunsmithStudioScene(scene) {
   scene.add(root);
 
   // 1. Professional 3-Nuqtali Qurol Studiyasi Yoritilishi
-  const hemi = new THREE.HemisphereLight(0x9ec5ff, 0x151922, 1.35);
-  const keySpot = new THREE.SpotLight(0xfff1dc, 42, 14, Math.PI * 0.34, 0.55, 1.4);
-  keySpot.position.set(1.2, 2.75, 2.1);
+  const hemi = new THREE.HemisphereLight(0xd1e4ef, 0x30323a, 1.65);
+  const keySpot = new THREE.SpotLight(0xffeed9, 55, 14, Math.PI * 0.34, 0.55, 1.4);
+  keySpot.position.set(1.2, 2.45, 2.5);
   keySpot.target.position.set(0, 1.05, 0);
   keySpot.castShadow = true;
   keySpot.shadow.mapSize.set(1024, 1024);
   keySpot.shadow.bias = -0.0003;
 
-  const rimCyan = new THREE.DirectionalLight(0x5ba8ff, 1.45);
+  const rimCyan = new THREE.DirectionalLight(0x96cfff, 1.28);
   rimCyan.position.set(-2.4, 1.8, -2.2);
 
-  const rimCrimson = new THREE.PointLight(0xdc2626, 2.6, 5.5);
+  const rimCrimson = new THREE.PointLight(0xf16b53, 1.55, 5.5);
   rimCrimson.position.set(1.55, 1.18, -1.35);
 
-  const underFill = new THREE.DirectionalLight(0xdbeafe, 0.65);
+  const underFill = new THREE.DirectionalLight(0xdbeafe, 1.28);
   underFill.position.set(0.4, 0.3, 2.2);
 
   const flashLight = new THREE.PointLight(0xffaa3b, 0, 5.5);
@@ -249,7 +249,7 @@ export function buildGunsmithStudioScene(scene) {
 
   let activeWeaponId = gunsmith.state.primarySlot || 'ak74';
   // Yon-profil + engil burchak (stvol chap-oldinga qaragan klassik Gunsmith rakursi)
-  let targetYaw = Math.PI * 0.40;
+  let targetYaw = Math.PI * 0.22;
   let curYaw = targetYaw;
   let targetPitch = 0.08;
   let curPitch = targetPitch;
@@ -360,7 +360,7 @@ export function buildGunsmithStudioScene(scene) {
 
     resetView() {
       autoSpin = false;
-      targetYaw = Math.PI * 0.40;
+      targetYaw = Math.PI * 0.22;
       targetPitch = 0.08;
       targetZoom = activeWeaponId === 'pm' ? 0.68 : 0.96;
       focusOffset.set(0, 0, 0);
@@ -493,8 +493,12 @@ export function buildGunsmithStudioScene(scene) {
       if (camera) {
         const sx = (Math.random() - 0.5) * camShake;
         const sy = (Math.random() - 0.5) * camShake;
-        camera.fov = 42;
-        camera.updateProjectionMatrix();
+        const fit = Math.min(1, camera.aspect / 1.2);
+        const fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(21)) / fit));
+        if (camera.fov !== fov) {
+          camera.fov = fov;
+          camera.updateProjectionMatrix();
+        }
         camera.position.set(curFocus.x + sx, 1.13 + curFocus.y * 0.5 + sy, 0.02 + curZoom * 1.26);
         camera.lookAt(curFocus.x, 1.07 + curFocus.y, 0.02);
       }
