@@ -1,6 +1,7 @@
 node_modules/
 dist/
 modellar/
+dushman/
 .DS_Store
 *.log
 .env

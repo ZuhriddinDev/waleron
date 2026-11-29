@@ -20,12 +20,28 @@ class AssetRegistry {
     this.audioUrls = new Map();    // key -> '/audio/...'
     this.voiceUrls = new Map();    // dialogueId -> '/audio/voices/...'
 
-    // public/models/ ichidagi qurol va texnika GLB modellarini ro'yxatdan o'tkazish
+    // 1. OPER 707 Qurollari va Harbiy Texnikalari (modellar/ -> public/models/)
     this.registerModel('weapon_ak74', '/models/ak74.glb');
     this.registerModel('weapon_svd', '/models/svd.glb');
     this.registerModel('weapon_pkm', '/models/pkm.glb');
+    this.registerModel('weapon_pkp', '/models/pkp.glb');
+    this.registerModel('weapon_vityaz', '/models/vityaz.glb');
+    this.registerModel('weapon_sr3m', '/models/sr3m.glb');
     this.registerModel('weapon_rpg', '/models/rpg7.glb');
     this.registerModel('vehicle_btr80', '/models/btr80.glb');
+    this.registerModel('vehicle_btr80ak', '/models/btr80ak.glb');
+    this.registerModel('vehicle_mrap', '/models/mrap.glb');
+    this.registerModel('vehicle_xm8_tank', '/models/xm8_tank.glb');
+    this.registerModel('aircraft_mi35m', '/models/mi35m.glb');
+
+    // 2. Dushman Qurollari, F-1 Granatasi va Og'ir Zirhli Texnikalari (dushman/ -> public/models/)
+    this.registerModel('weapon_enemy_aksu', '/models/enemy_aksu.glb');
+    this.registerModel('weapon_orsis', '/models/orsis_t5000.glb');
+    this.registerModel('weapon_lebedev', '/models/lebedev_pistol.glb');
+    this.registerModel('weapon_enemy_rpg', '/models/enemy_rpg7.glb');
+    this.registerModel('proj_f1_grenade', '/models/f1_grenade.glb');
+    this.registerModel('vehicle_enemy_tank', '/models/enemy_type10_tank.glb');
+    this.registerModel('vehicle_enemy_tunguska', '/models/enemy_tunguska.glb');
   }
 
   /** 3D GLB model manzilini ro'yxatdan o'tkazish */

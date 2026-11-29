@@ -597,29 +597,68 @@ export function createRPG7Mesh() {
   });
 }
 
-/** 3-shaxs askarlari va Yerdan Qurol Olish (Weapon Pickup) tizimi uchun mos 3D model generatori */
+const WORLD_GLB_SPECS = {
+  aksu:   { key: 'weapon_enemy_aksu', targetLength: 0.72, rotY: 0,       offset: { x: 0, y: -0.015, z: -0.22 } },
+  orsis:  { key: 'weapon_orsis',      targetLength: 1.15, rotY: 0,       offset: { x: 0, y: -0.010, z: -0.32 } },
+  sniper: { key: 'weapon_orsis',      targetLength: 1.15, rotY: 0,       offset: { x: 0, y: -0.010, z: -0.32 } },
+  rpg:    { key: 'weapon_enemy_rpg',  targetLength: 0.98, rotY: 0,       offset: { x: 0, y: -0.010, z: -0.22 } },
+  pm:     { key: 'weapon_lebedev',    targetLength: 0.22, rotY: 0,       offset: { x: 0, y: -0.010, z: -0.05 } },
+  sr3m:   { key: 'weapon_sr3m',       targetLength: 0.76, rotY: 0,       offset: { x: 0, y: -0.018, z: -0.22 } },
+  vityaz: { key: 'weapon_vityaz',     targetLength: 0.70, rotY: 0,       offset: { x: 0, y: -0.015, z: -0.20 } },
+  pkp:    { key: 'weapon_pkp',        targetLength: 1.06, rotY: Math.PI, offset: { x: 0, y: -0.020, z: -0.26 } },
+  ak74:   { key: 'weapon_ak74',       targetLength: 0.86, rotY: 0,       offset: { x: 0, y: -0.020, z: -0.24 } },
+  svd:    { key: 'weapon_svd',        targetLength: 1.08, rotY: Math.PI, offset: { x: 0, y: -0.015, z: -0.28 } },
+  pkm:    { key: 'weapon_pkm',        targetLength: 1.02, rotY: 0,       offset: { x: 0, y: -0.020, z: -0.24 } },
+};
+
+/** 3-shaxs askarlari va Yerdan Qurol Olish (Weapon Pickup) tizimi uchun mos 3D model generatori (real GLB bilan!) */
 export function createWorldWeaponMesh(weaponId = 'ak74') {
-  if (weaponId === 'akm') return createAKMMesh(true);
-  if (weaponId === 'm4') return createM4Mesh(true);
-  if (weaponId === 'shotgun') return createShotgunMesh(true);
-  if (weaponId === 'svd') return createSVDMesh(true, false);
-  if (weaponId === 'sniper') return createSVDMesh(true, true);
-  if (weaponId === 'pkm') return createPKMMesh();
-  if (weaponId === 'rpg') return createRPG7Mesh();
-  if (weaponId === 'pm') return createMakarovMesh(false);
-  return createAK74Mesh(true, false);
+  let base;
+  if (weaponId === 'akm') base = createAKMMesh(true);
+  else if (weaponId === 'm4' || weaponId === 'vityaz') base = createM4Mesh(true);
+  else if (weaponId === 'sr3m') base = createAK74Mesh(true, true);
+  else if (weaponId === 'aksu') base = createAK74Mesh(true, false);
+  else if (weaponId === 'shotgun') base = createShotgunMesh(true);
+  else if (weaponId === 'svd') base = createSVDMesh(true, false);
+  else if (weaponId === 'sniper' || weaponId === 'orsis') base = createSVDMesh(true, true);
+  else if (weaponId === 'pkm' || weaponId === 'pkp') base = createPKMMesh();
+  else if (weaponId === 'rpg') base = createRPG7Mesh();
+  else if (weaponId === 'pm') base = createMakarovMesh(false);
+  else base = createAK74Mesh(true, false);
+
+  const spec = WORLD_GLB_SPECS[weaponId];
+  if (spec) {
+    assets.attachWhenReady(
+      spec.key,
+      { mode: 'weapon', targetLength: spec.targetLength, rotY: spec.rotY, offset: spec.offset },
+      (glb) => {
+        const muzzle = base.userData?.muzzle;
+        for (const ch of base.children) {
+          if (ch === muzzle) continue;
+          ch.visible = false;
+        }
+        base.add(glb);
+      }
+    );
+  }
+  return base;
 }
 
 export const WEAPON_CATALOG = {
-  ak74:    { name: 'AK-74',          caliber: '5.45×39MM', defaultMag: 30, defaultRes: 120 },
-  akm:     { name: 'AKM 7.62',       caliber: '7.62×39MM', defaultMag: 30, defaultRes: 90 },
-  m4:      { name: 'M4A1 KARBIN',    caliber: '5.56×45MM', defaultMag: 30, defaultRes: 120 },
-  shotgun: { name: 'M590 DROBOVIK',  caliber: '12-KALIBR', defaultMag: 8,  defaultRes: 32 },
-  svd:     { name: 'SVD DRAGUNOV',   caliber: '7.62×54R',  defaultMag: 10, defaultRes: 40 },
-  sniper:  { name: 'SV-98 MERGAN',   caliber: '7.62×54R',  defaultMag: 10, defaultRes: 30 },
-  pkm:     { name: 'PKM PULEMYOT',   caliber: '7.62×54R',  defaultMag: 100, defaultRes: 200 },
-  rpg:     { name: 'RPG-7',          caliber: '40MM PG-7V', defaultMag: 1, defaultRes: 3 },
-  pm:      { name: 'PM MAKAROV',     caliber: '9×18MM',    defaultMag: 8,  defaultRes: 32 },
+  ak74:    { name: 'AK-74',           caliber: '5.45×39MM',  defaultMag: 30,  defaultRes: 120 },
+  aksu:    { name: 'AKS-74U',         caliber: '5.45×39MM',  defaultMag: 30,  defaultRes: 120 },
+  sr3m:    { name: 'SR-3M VIKHR',     caliber: '9×39MM SP-6', defaultMag: 30, defaultRes: 150 },
+  vityaz:  { name: 'PP-19 VITYAZ',    caliber: '9×19MM',     defaultMag: 30,  defaultRes: 150 },
+  akm:     { name: 'AKM 7.62',        caliber: '7.62×39MM',  defaultMag: 30,  defaultRes: 90 },
+  m4:      { name: 'M4A1 KARBIN',     caliber: '5.56×45MM',  defaultMag: 30,  defaultRes: 120 },
+  shotgun: { name: 'M590 DROBOVIK',   caliber: '12-KALIBR',  defaultMag: 8,   defaultRes: 32 },
+  svd:     { name: 'SVD DRAGUNOV',    caliber: '7.62×54R',   defaultMag: 10,  defaultRes: 40 },
+  orsis:   { name: 'ORSIS T-5000M',   caliber: '.338 LAPUA', defaultMag: 5,   defaultRes: 25 },
+  sniper:  { name: 'ORSIS T-5000M',   caliber: '.338 LAPUA', defaultMag: 5,   defaultRes: 25 },
+  pkp:     { name: 'PKP PECHENEG',    caliber: '7.62×54R',   defaultMag: 100, defaultRes: 200 },
+  pkm:     { name: 'PKM PULEMYOT',    caliber: '7.62×54R',   defaultMag: 100, defaultRes: 200 },
+  rpg:     { name: 'RPG-7',           caliber: '40MM PG-7V', defaultMag: 1,   defaultRes: 3 },
+  pm:      { name: 'PL-15 LEBEDEV',   caliber: '9×19MM',     defaultMag: 14,  defaultRes: 42 },
 };
 
 function buildTacticalHand(isLeft, gloveMat, guardMat, skinMat, watchFaceMat) {
@@ -782,29 +821,40 @@ export class FirstPersonWeapons {
     this.worldFlashLight = new THREE.PointLight(0xffa43b, 0, 16);
     this.worldScene.add(this.worldFlashLight);
 
-    // Barcha qurollar 1-shaxs ko'rinishi modellari
+    // Barcha qurollar 1-shaxs ko'rinishi modellari (OPER 707 + Dushman trofey qurollari)
     this.meshes = {
       ak74: createAK74Mesh(false, false),
+      aksu: createAK74Mesh(false, false),
+      sr3m: createAK74Mesh(false, true),
+      vityaz: createM4Mesh(false),
       akm: createAKMMesh(false),
       m4: createM4Mesh(false),
       shotgun: createShotgunMesh(false),
       svd: createSVDMesh(false, false),
+      orsis: createSVDMesh(false, true),
       sniper: createSVDMesh(false, true),
       pm: createMakarovMesh(false),
+      pkp: createPKMMesh(),
       pkm: createPKMMesh(),
       rpg: createRPG7Mesh(),
     };
     for (const m of Object.values(this.meshes)) this.holder.add(m);
 
-    // Real GLB qurol modellarini faqat qo'lga olinganda (lazy on-demand) yuklash — 50MB bir vaqtda qotishini yo'qotadi!
+    // Real GLB qurol modellarini faqat qo'lga olinganda (lazy on-demand) yuklash!
     this._glbSpecs = {
-      ak74:   { key: 'weapon_ak74', targetLength: 0.86, rotY: 0,        offset: { x: 0, y: -0.025, z: -0.22 } },
-      akm:    { key: 'weapon_ak74', targetLength: 0.88, rotY: 0,        offset: { x: 0, y: -0.025, z: -0.22 } },
-      svd:    { key: 'weapon_svd',  targetLength: 1.08, rotY: Math.PI,  offset: { x: 0, y: -0.020, z: -0.25 } },
-      sniper: { key: 'weapon_svd',  targetLength: 1.12, rotY: Math.PI,  offset: { x: 0, y: -0.020, z: -0.25 } },
-      pkm:    { key: 'weapon_pkm',  targetLength: 1.02, rotY: 0,        offset: { x: 0, y: -0.025, z: -0.22 } },
+      ak74:   { key: 'weapon_ak74',       targetLength: 0.86, rotY: 0,        offset: { x: 0, y: -0.025, z: -0.22 } },
+      aksu:   { key: 'weapon_enemy_aksu', targetLength: 0.72, rotY: 0,        offset: { x: 0, y: -0.020, z: -0.19 } },
+      sr3m:   { key: 'weapon_sr3m',       targetLength: 0.80, rotY: 0,        offset: { x: 0, y: -0.022, z: -0.21 } },
+      vityaz: { key: 'weapon_vityaz',     targetLength: 0.74, rotY: 0,        offset: { x: 0, y: -0.020, z: -0.19 } },
+      akm:    { key: 'weapon_ak74',       targetLength: 0.88, rotY: 0,        offset: { x: 0, y: -0.025, z: -0.22 } },
+      svd:    { key: 'weapon_svd',        targetLength: 1.08, rotY: Math.PI,  offset: { x: 0, y: -0.020, z: -0.25 } },
+      orsis:  { key: 'weapon_orsis',      targetLength: 1.14, rotY: 0,        offset: { x: 0, y: -0.018, z: -0.26 } },
+      sniper: { key: 'weapon_orsis',      targetLength: 1.14, rotY: 0,        offset: { x: 0, y: -0.018, z: -0.26 } },
+      pkp:    { key: 'weapon_pkp',        targetLength: 1.04, rotY: Math.PI,  offset: { x: 0, y: -0.022, z: -0.23 } },
+      pkm:    { key: 'weapon_pkm',        targetLength: 1.02, rotY: 0,        offset: { x: 0, y: -0.025, z: -0.22 } },
+      pm:     { key: 'weapon_lebedev',    targetLength: 0.22, rotY: 0,        offset: { x: 0, y: -0.008, z: -0.06 } },
       // MUHIM TUZATISH: rpg7.glb da Ojiva (jangovar kallak) -X da joylashgan -> rotY: Math.PI uni aniq -Z (oldinga) qaratadi!
-      rpg:    { key: 'weapon_rpg',  targetLength: 1.05, rotY: Math.PI,  offset: { x: 0, y: -0.020, z: -0.20 } },
+      rpg:    { key: 'weapon_rpg',        targetLength: 1.05, rotY: Math.PI,  offset: { x: 0, y: -0.020, z: -0.20 } },
     };
     this._glbRequested = new Set();
 
@@ -860,7 +910,37 @@ export class FirstPersonWeapons {
     const alignY = (mesh, fallback) => -(mesh?.userData?.sightY || fallback);
     let spec;
 
-    if (id === 'akm') {
+    if (id === 'sr3m') {
+      spec = {
+        id: 'sr3m', name: 'SR-3M VIKHR', caliber: '9×39MM SP-6', suppressed: true, scoped: false,
+        adsFov: 48, auto: true, rpm: 780, damage: 43, pellets: 1,
+        mag: 30, magMax: 30, reserve: 150, reserveMax: 210, reloadTime: 1.95,
+        hipSpread: 0.016, adsSpread: 0.0014, recoilUp: 0.015, recoilSide: 0.005,
+        hipPos: new THREE.Vector3(0.195, -0.188, -0.35),
+        adsPos: new THREE.Vector3(0, alignY(this.meshes.sr3m, 0.066), -0.25),
+        mesh: this.meshes.sr3m,
+      };
+    } else if (id === 'vityaz') {
+      spec = {
+        id: 'vityaz', name: 'PP-19 VITYAZ', caliber: '9×19MM 7N21', suppressed: false, scoped: false,
+        adsFov: 52, auto: true, rpm: 820, damage: 34, pellets: 1,
+        mag: 30, magMax: 30, reserve: 150, reserveMax: 210, reloadTime: 1.75,
+        hipSpread: 0.014, adsSpread: 0.0016, recoilUp: 0.013, recoilSide: 0.0045,
+        hipPos: new THREE.Vector3(0.192, -0.186, -0.34),
+        adsPos: new THREE.Vector3(0, alignY(this.meshes.vityaz, 0.072), -0.24),
+        mesh: this.meshes.vityaz,
+      };
+    } else if (id === 'aksu') {
+      spec = {
+        id: 'aksu', name: 'AKS-74U', caliber: '5.45×39MM', suppressed: false, scoped: false,
+        adsFov: 52, auto: true, rpm: 700, damage: 36, pellets: 1,
+        mag: 30, magMax: 30, reserve: 150, reserveMax: 210, reloadTime: 2.00,
+        hipSpread: 0.022, adsSpread: 0.0022, recoilUp: 0.021, recoilSide: 0.0085,
+        hipPos: new THREE.Vector3(0.198, -0.190, -0.35),
+        adsPos: new THREE.Vector3(0, alignY(this.meshes.aksu, 0.066), -0.25),
+        mesh: this.meshes.aksu,
+      };
+    } else if (id === 'akm') {
       spec = {
         id: 'akm', name: 'AKM 7.62', caliber: '7.62×39MM', suppressed: false, scoped: false,
         adsFov: 50, auto: true, rpm: 560, damage: 46, pellets: 1,
@@ -890,30 +970,32 @@ export class FirstPersonWeapons {
         adsPos: new THREE.Vector3(0, alignY(this.meshes.shotgun, 0.052), -0.26),
         mesh: this.meshes.shotgun,
       };
-    } else if (id === 'svd' || id === 'sniper') {
-      const isSV98 = id === 'sniper';
-      const mesh = isSV98 ? this.meshes.sniper : this.meshes.svd;
+    } else if (id === 'svd' || id === 'orsis' || id === 'sniper') {
+      const isOrsis = id === 'orsis' || id === 'sniper';
+      const mesh = id === 'orsis' ? this.meshes.orsis : isOrsis ? this.meshes.sniper : this.meshes.svd;
       spec = {
-        id, name: isSV98 ? 'SV-98 MERGAN' : 'SVD DRAGUNOV', caliber: '7.62×54R',
+        id, name: isOrsis ? 'ORSIS T-5000M' : 'SVD DRAGUNOV', caliber: isOrsis ? '.338 LAPUA' : '7.62×54R',
         suppressed: false, scoped: true,
-        // Haqiqiy mergan miltig'i ritmi, yuqori aniqlik va ishonchli zarba kuchi
-        adsFov: isSV98 ? 15 : 19, auto: false, rpm: isSV98 ? 52 : 88, damage: isSV98 ? 175 : 135, pellets: 1,
-        mag: 10, magMax: 10, reserve: 50, reserveMax: 70, reloadTime: 2.65,
-        hipSpread: 0.018, adsSpread: 0.00008, recoilUp: 0.064, recoilSide: 0.006,
-        tracerSpeed: 420, tracerWidth: 0.022, tracerColor: 0xffe8a3,
+        adsFov: isOrsis ? 14 : 19, auto: false, rpm: isOrsis ? 48 : 88, damage: isOrsis ? 185 : 135, pellets: 1,
+        mag: isOrsis ? 5 : 10, magMax: isOrsis ? 5 : 10, reserve: isOrsis ? 30 : 50, reserveMax: isOrsis ? 45 : 70,
+        reloadTime: isOrsis ? 2.75 : 2.65,
+        hipSpread: 0.018, adsSpread: 0.00006, recoilUp: isOrsis ? 0.082 : 0.064, recoilSide: 0.006,
+        tracerSpeed: isOrsis ? 480 : 420, tracerWidth: 0.024, tracerColor: 0xffe8a3,
         hipPos: new THREE.Vector3(0.215, -0.205, -0.39),
         adsPos: new THREE.Vector3(0, alignY(mesh, 0.078), -0.22),
         mesh,
       };
-    } else if (id === 'pkm') {
+    } else if (id === 'pkp' || id === 'pkm') {
+      const isPkp = id === 'pkp';
+      const mesh = isPkp ? this.meshes.pkp : this.meshes.pkm;
       spec = {
-        id: 'pkm', name: 'PKM PULEMYOT', caliber: '7.62×54R', suppressed: false, scoped: false,
-        adsFov: 52, auto: true, rpm: 650, damage: 44, pellets: 1,
-        mag: 100, magMax: 100, reserve: 200, reserveMax: 300, reloadTime: 3.45,
-        hipSpread: 0.030, adsSpread: 0.0040, recoilUp: 0.021, recoilSide: 0.010,
+        id, name: isPkp ? 'PKP PECHENEG' : 'PKM PULEMYOT', caliber: '7.62×54R', suppressed: false, scoped: false,
+        adsFov: 51, auto: true, rpm: 650, damage: isPkp ? 48 : 44, pellets: 1,
+        mag: 100, magMax: 100, reserve: 200, reserveMax: 300, reloadTime: 3.35,
+        hipSpread: isPkp ? 0.025 : 0.030, adsSpread: isPkp ? 0.0028 : 0.0040, recoilUp: isPkp ? 0.018 : 0.021, recoilSide: 0.0085,
         hipPos: new THREE.Vector3(0.225, -0.215, -0.39),
-        adsPos: new THREE.Vector3(0, alignY(this.meshes.pkm, 0.074), -0.28),
-        mesh: this.meshes.pkm,
+        adsPos: new THREE.Vector3(0, alignY(mesh, 0.074), -0.28),
+        mesh,
       };
     } else if (id === 'rpg') {
       spec = {
@@ -927,10 +1009,10 @@ export class FirstPersonWeapons {
       };
     } else if (id === 'pm') {
       spec = {
-        id: 'pm', name: suppressed ? 'PM (GLUSHITEL)' : 'PM MAKAROV', caliber: '9×18MM',
-        suppressed, scoped: false, adsFov: 55, auto: false, rpm: 340, damage: 34, pellets: 1,
-        mag: 8, magMax: 8, reserve: 40, reserveMax: 64, reloadTime: 1.55,
-        hipSpread: 0.017, adsSpread: 0.0024, recoilUp: 0.022, recoilSide: 0.0055,
+        id: 'pm', name: suppressed ? 'PL-15 (GLUSHITEL)' : 'PL-15 LEBEDEV', caliber: '9×19MM',
+        suppressed, scoped: false, adsFov: 55, auto: false, rpm: 360, damage: 36, pellets: 1,
+        mag: 14, magMax: 14, reserve: 56, reserveMax: 84, reloadTime: 1.50,
+        hipSpread: 0.016, adsSpread: 0.0022, recoilUp: 0.020, recoilSide: 0.005,
         hipPos: new THREE.Vector3(0.165, -0.168, -0.33),
         adsPos: new THREE.Vector3(0, alignY(this.meshes.pm, 0.047), -0.25),
         mesh: this.meshes.pm,
@@ -957,9 +1039,9 @@ export class FirstPersonWeapons {
     const sSlot = gunsmith.state.secondarySlot || 'svd';
 
     if (type === 'oper707') {
-      // O'yinchining Ustaxonada tanlagan 1- va 2-qurollari + og'ir madad (PKM va RPG-7 takrorlanmasdan!)
+      // OPER 707 maxsus arsenali: O'yinchining 1- va 2-qurollari + PKP Pecheneg va RPG-7!
       const order = [];
-      for (const wid of [pSlot, sSlot, 'pkm', 'rpg', 'ak74', 'svd']) {
+      for (const wid of [pSlot, sSlot, 'pkp', 'rpg', 'sr3m', 'svd']) {
         if (!order.includes(wid) && order.length < 4) order.push(wid);
       }
       this.weapons = order.map((wid) => this._buildWeaponSpec(wid, false));
@@ -1252,12 +1334,20 @@ export class FirstPersonWeapons {
       }
     } else if (w.id === 'pm') {
       sound.pistolShot(w.suppressed);
+    } else if (w.id === 'sr3m') {
+      sound.sr3mShot ? sound.sr3mShot(null, false) : sound.suppressedShot(null, false);
     } else if (w.suppressed) {
       sound.suppressedShot(null, false);
-    } else if (w.id === 'svd' || w.id === 'sniper') {
+    } else if (w.id === 'orsis' || w.id === 'sniper') {
+      sound.orsisShot ? sound.orsisShot(null, false) : sound.svdShot(null, false);
+    } else if (w.id === 'svd') {
       sound.svdShot(null, false);
-    } else if (w.id === 'pkm') {
+    } else if (w.id === 'pkp' || w.id === 'pkm') {
       sound.pkmShot(null, false);
+    } else if (w.id === 'vityaz') {
+      sound.vityazShot ? sound.vityazShot(null, false) : sound.m4Shot(null, false);
+    } else if (w.id === 'aksu') {
+      sound.aksuShot ? sound.aksuShot(null, false) : sound.ak74Shot(null, false);
     } else if (w.id === 'akm') {
       sound.akmShot(null, false);
     } else if (w.id === 'm4') {

@@ -251,21 +251,32 @@ export class ParticleSystem {
    *  6) Yuqoriga ko'tariluvchi qora tutun ustuni (Smoke Plume)
    */
   spawnExplosion(pos, scale = 1, kind = 'grenade') {
-    const power = kind === 'rpg' ? Math.max(scale, 1.85) : scale;
-    this.flashLight.position.set(pos.x, pos.y + 1.6, pos.z);
-    this.flashLight.intensity = 68 * power;
-    this.flashTimer = 0.36;
+    const isTank = kind === 'tank';
+    const isApc = kind === 'apc';
+    const isHeli = kind === 'heli';
+    const power = isTank ? Math.max(scale, 2.75)
+      : isHeli ? Math.max(scale, 2.55)
+      : isApc ? Math.max(scale, 2.20)
+      : kind === 'rpg' ? Math.max(scale, 1.85)
+      : scale;
 
-    // 1. Kuygan yer izi (Pooled Crater Decal — doimiy to'planib qolmaydi!)
-    if (this.decals.length > 0) {
+    const groundY = getTerrainHeight(pos.x, pos.z);
+    const isMidAir = (pos.y - groundY) > 4.2;
+
+    this.flashLight.position.set(pos.x, pos.y + 1.6, pos.z);
+    this.flashLight.intensity = (isTank ? 95 : 68) * power;
+    this.flashTimer = isTank ? 0.52 : 0.36;
+
+    // 1. Kuygan yer izi (faqat yerga yaqin portlashlarda!)
+    if (!isMidAir && this.decals.length > 0) {
       const dec = this.decals[this._decalCursor];
       this._decalCursor = (this._decalCursor + 1) % this.decals.length;
-      dec.life = 18.0;
-      dec.mesh.position.set(pos.x, getTerrainHeight(pos.x, pos.z) + 0.04, pos.z);
+      dec.life = 22.0;
+      dec.mesh.position.set(pos.x, groundY + 0.04, pos.z);
       dec.mesh.rotation.set(-Math.PI / 2, 0, Math.random() * Math.PI);
       dec.mesh.scale.setScalar(10.5 * power);
       dec.mesh.material.color.setHex(0x0c0e11);
-      dec.mesh.material.opacity = 0.72;
+      dec.mesh.material.opacity = 0.78;
       dec.mesh.visible = true;
     }
 
@@ -273,41 +284,46 @@ export class ParticleSystem {
     if (this.shockwaves.length > 0) {
       const sw = this.shockwaves[this._shockCursor];
       this._shockCursor = (this._shockCursor + 1) % this.shockwaves.length;
-      sw.life = sw.maxLife = 0.38 + power * 0.08;
-      sw.maxScale = 8.5 * power;
+      sw.life = sw.maxLife = 0.40 + power * 0.09;
+      sw.maxScale = (isTank ? 11.5 : 8.5) * power;
       sw.mesh.position.set(pos.x, pos.y + 0.24, pos.z);
       sw.mesh.scale.setScalar(0.5);
-      sw.mesh.material.opacity = 0.90;
+      sw.mesh.material.opacity = 0.92;
       sw.mesh.visible = true;
     }
 
     // 3. Dastlabki oq-sariq chaqnash yadrosi
-    for (let c = 0; c < 4; c++) {
+    for (let c = 0; c < (isTank ? 7 : 4); c++) {
       this.spawnOne({
         pos: new THREE.Vector3(pos.x, pos.y + 0.35, pos.z),
-        vel: new THREE.Vector3((Math.random() - 0.5) * 3, 1.5 + Math.random() * 2, (Math.random() - 0.5) * 3),
-        life: 0.11 + Math.random() * 0.06,
-        size: (0.65 + Math.random() * 0.35) * power,
-        grow: 2.2,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 4, (isTank ? 4.5 : 1.5) + Math.random() * 3, (Math.random() - 0.5) * 4),
+        life: 0.14 + Math.random() * 0.08,
+        size: (0.72 + Math.random() * 0.42) * power,
+        grow: 2.4,
         grav: 0,
         color: 0xffffff,
       });
     }
 
-    const fireCnt = Math.max(8, Math.round(28 * power * this.effectsMul));
-    const sparkCnt = Math.max(6, Math.round(18 * power * this.effectsMul));
-    const debrisCnt = Math.max(4, Math.round(12 * power * this.effectsMul));
-    const smokeCnt = Math.max(8, Math.round(24 * power * this.effectsMul));
+    const fireCnt = Math.max(8, Math.round((isTank ? 38 : isHeli ? 34 : 28) * power * this.effectsMul));
+    const sparkCnt = Math.max(6, Math.round((isApc || isTank ? 28 : 18) * power * this.effectsMul));
+    const debrisCnt = Math.max(4, Math.round((isTank || isApc || isHeli ? 20 : 12) * power * this.effectsMul));
+    const smokeCnt = Math.max(8, Math.round((isTank ? 32 : 24) * power * this.effectsMul));
 
-    // 4. Kengayuvchi olov shari
+    // 4. Kengayuvchi olov shari (Tankda boyekomplekt ustuni tik osmonga otiladi, Vertolyotda 360° havoda tarqaladi!)
     for (let i = 0; i < fireCnt; i++) {
+      const vy = isTank
+        ? (Math.random() * 16 * power * 0.55 + 3.5)
+        : isMidAir
+          ? ((Math.random() - 0.45) * 14 * power * 0.65)
+          : (Math.random() * 10 * power + 1.8);
       this.spawnOne({
         pos,
-        vel: new THREE.Vector3((Math.random() - 0.5) * 13 * power, Math.random() * 10 * power + 1.8, (Math.random() - 0.5) * 13 * power),
-        life: 0.34 + Math.random() * 0.46,
-        size: (0.28 + Math.random() * 0.38) * power,
-        grow: 1.85,
-        grav: 3.5,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 13 * power, vy, (Math.random() - 0.5) * 13 * power),
+        life: 0.38 + Math.random() * 0.55,
+        size: (0.30 + Math.random() * 0.40) * power,
+        grow: 1.9,
+        grav: isMidAir ? 1.5 : 3.5,
         color: i % 4 === 0 ? 0xfff3b0 : i % 2 === 0 ? 0xff7b1c : 0xc81e1e,
       });
     }

@@ -192,14 +192,19 @@ export function buildGunsmithStudioScene(scene) {
   flashGroup.add(fp1, fp2, fp3);
   flashGroup.visible = false;
 
-  // Barcha 8 ta qurolning 3D modellarini ustaxona uchun mustaqil nusxada tayyorlash
+  // Barcha OPER 707 va Trofey qurollarning 3D modellarini ustaxona uchun mustaqil nusxada tayyorlash
   const meshes = {
     ak74: createAK74Mesh(false, false),
+    aksu: createAK74Mesh(false, false),
+    sr3m: createAK74Mesh(false, true),
+    vityaz: createM4Mesh(false),
     akm: createAKMMesh(false),
     m4: createM4Mesh(false),
     shotgun: createShotgunMesh(false),
     svd: createSVDMesh(false, false),
+    orsis: createSVDMesh(false, true),
     pm: createMakarovMesh(false),
+    pkp: createPKMMesh(),
     pkm: createPKMMesh(),
     rpg: createRPG7Mesh(),
   };
@@ -207,21 +212,32 @@ export function buildGunsmithStudioScene(scene) {
   // Har bir qurol o'z og'irlik markazida chiroyli aylanishi uchun Z bo'yicha markazlashtirish
   const centerShiftZ = {
     ak74: 0.18,
+    aksu: 0.15,
+    sr3m: 0.16,
+    vityaz: 0.14,
     akm: 0.18,
     m4: 0.14,
     shotgun: 0.16,
     svd: 0.25,
+    orsis: 0.26,
     pm: 0.04,
+    pkp: 0.21,
     pkm: 0.20,
     rpg: 0.18,
   };
 
   const glbSpecs = {
-    ak74: { key: 'weapon_ak74', targetLength: 0.86, rotY: 0, offset: { x: 0, y: -0.025, z: -0.22 } },
-    akm:  { key: 'weapon_ak74', targetLength: 0.88, rotY: 0, offset: { x: 0, y: -0.025, z: -0.22 } },
-    svd:  { key: 'weapon_svd',  targetLength: 1.08, rotY: Math.PI, offset: { x: 0, y: -0.020, z: -0.25 } },
-    pkm:  { key: 'weapon_pkm',  targetLength: 1.02, rotY: 0, offset: { x: 0, y: -0.025, z: -0.22 } },
-    rpg:  { key: 'weapon_rpg',  targetLength: 1.05, rotY: Math.PI, offset: { x: 0, y: -0.020, z: -0.20 } },
+    ak74:   { key: 'weapon_ak74',       targetLength: 0.86, rotY: 0,       offset: { x: 0, y: -0.025, z: -0.22 } },
+    aksu:   { key: 'weapon_enemy_aksu', targetLength: 0.72, rotY: 0,       offset: { x: 0, y: -0.020, z: -0.19 } },
+    sr3m:   { key: 'weapon_sr3m',       targetLength: 0.80, rotY: 0,       offset: { x: 0, y: -0.022, z: -0.21 } },
+    vityaz: { key: 'weapon_vityaz',     targetLength: 0.74, rotY: 0,       offset: { x: 0, y: -0.020, z: -0.19 } },
+    akm:    { key: 'weapon_ak74',       targetLength: 0.88, rotY: 0,       offset: { x: 0, y: -0.025, z: -0.22 } },
+    svd:    { key: 'weapon_svd',        targetLength: 1.08, rotY: Math.PI, offset: { x: 0, y: -0.020, z: -0.25 } },
+    orsis:  { key: 'weapon_orsis',      targetLength: 1.14, rotY: 0,       offset: { x: 0, y: -0.018, z: -0.26 } },
+    pkp:    { key: 'weapon_pkp',        targetLength: 1.04, rotY: Math.PI, offset: { x: 0, y: -0.022, z: -0.23 } },
+    pkm:    { key: 'weapon_pkm',        targetLength: 1.02, rotY: 0,       offset: { x: 0, y: -0.025, z: -0.22 } },
+    pm:     { key: 'weapon_lebedev',    targetLength: 0.22, rotY: 0,       offset: { x: 0, y: -0.008, z: -0.06 } },
+    rpg:    { key: 'weapon_rpg',        targetLength: 1.05, rotY: Math.PI, offset: { x: 0, y: -0.020, z: -0.20 } },
   };
   const glbLoaded = new Set();
 
@@ -364,11 +380,11 @@ export function buildGunsmithStudioScene(scene) {
       sound.init();
 
       const cfg = gunsmith.getConfig(activeWeaponId);
-      const isSuppressed = cfg.muzzle === 'suppressor';
+      const isSuppressed = activeWeaponId === 'sr3m' || cfg.muzzle === 'suppressor';
       const recoilMul = cfg.muzzle === 'compensator' ? 0.68 : isSuppressed ? 0.85 : 1.0;
 
-      kickBack = Math.min(0.095, (activeWeaponId === 'svd' || activeWeaponId === 'shotgun' || activeWeaponId === 'rpg' ? 0.072 : 0.038) * recoilMul);
-      kickUp = Math.min(0.18, (activeWeaponId === 'svd' || activeWeaponId === 'shotgun' ? 0.095 : 0.046) * recoilMul);
+      kickBack = Math.min(0.095, (activeWeaponId === 'svd' || activeWeaponId === 'orsis' || activeWeaponId === 'shotgun' || activeWeaponId === 'rpg' ? 0.075 : 0.038) * recoilMul);
+      kickUp = Math.min(0.18, (activeWeaponId === 'svd' || activeWeaponId === 'orsis' || activeWeaponId === 'shotgun' ? 0.095 : 0.046) * recoilMul);
       camShake = activeWeaponId === 'rpg' ? 0.025 : 0.011;
 
       if (activeMesh.userData?.muzzle) {
@@ -397,12 +413,23 @@ export function buildGunsmithStudioScene(scene) {
         particles?.spawnShellCasing?.(ejectPos, _worldRight, _worldUp);
       }
 
-      if (activeWeaponId === 'svd') {
+      if (activeWeaponId === 'sr3m') {
+        sound.sr3mShot ? sound.sr3mShot(null, false) : sound.suppressedShot(null, false);
+      } else if (activeWeaponId === 'orsis') {
+        if (isSuppressed) sound.suppressedShot(null, false);
+        else sound.orsisShot ? sound.orsisShot(null, false) : sound.svdShot(null, false);
+      } else if (activeWeaponId === 'svd') {
         if (isSuppressed) sound.suppressedShot(null, false);
         else sound.svdShot(null, false);
-      } else if (activeWeaponId === 'pkm') {
+      } else if (activeWeaponId === 'pkp' || activeWeaponId === 'pkm') {
         if (isSuppressed) sound.suppressedShot(null, false);
         else sound.pkmShot(null, false);
+      } else if (activeWeaponId === 'vityaz') {
+        if (isSuppressed) sound.suppressedShot(null, false);
+        else sound.vityazShot ? sound.vityazShot(null, false) : sound.m4Shot(null, false);
+      } else if (activeWeaponId === 'aksu') {
+        if (isSuppressed) sound.suppressedShot(null, false);
+        else sound.aksuShot ? sound.aksuShot(null, false) : sound.ak74Shot(null, false);
       } else if (activeWeaponId === 'akm') {
         if (isSuppressed) sound.suppressedShot(null, false);
         else sound.akmShot(null, false);

@@ -32,8 +32,22 @@ export class VehicleManager {
     return t;
   }
 
+  addTunguska(opts) {
+    const t = new T72Tank(this.scene, this.particles, { ...opts, faction: 'enemy', variant: 'tunguska' });
+    this.vehicles.push(t);
+    this.colliders.push(t.collider);
+    return t;
+  }
+
   addBTR(opts) {
     const b = new BTR80(this.scene, this.particles, opts);
+    this.vehicles.push(b);
+    this.colliders.push(b.collider);
+    return b;
+  }
+
+  addMRAP(opts) {
+    const b = new BTR80(this.scene, this.particles, { ...opts, faction: opts?.faction || 'ally', variant: 'mrap' });
     this.vehicles.push(b);
     this.colliders.push(b.collider);
     return b;

@@ -13,8 +13,9 @@ import { sound } from '../../audio/sound.js';
  *  - Konussimon BPU-1 minora + 14.5mm KPVT va 7.62mm PKT stvollari + projektor.
  *  - Relyef, burilish kreni (body roll) va tormozlanishga mos 8x8 Osma (Suspension) fizikasi!
  */
-export function buildBTR80Mesh(faction = 'ally') {
-  return assets.create(`btr80_${faction}`, () => {
+export function buildBTR80Mesh(faction = 'ally', variant = null) {
+  const resolvedVariant = variant || (faction === 'ally' ? 'btr80ak' : 'btr80');
+  return assets.create(`btr_${faction}_${resolvedVariant}`, () => {
     const root = new THREE.Group();
     const mTex = pbr.gunmetalTextures();
 
@@ -150,12 +151,21 @@ export function buildBTR80Mesh(faction = 'ally') {
     hull.add(turret);
 
     const glbWheelSpinners = [];
-    root.userData = { hull, turret, gunPivot, muzzle, wheels, hullMat, glbWheelSpinners, glbTurretPivot: null };
+    root.userData = { hull, turret, gunPivot, muzzle, wheels, hullMat, glbWheelSpinners, glbTurretPivot: null, variant: resolvedVariant };
 
-    // Real btr80.glb modeli yuklanganda korpus, aylanuvchi BPU-1 minora va 8 ta aylanuvchi g'ildiraklarni bog'laymiz!
+    // Faksiya va model turiga mos real GLB ulash:
+    //  - OPER 707 ('ally'): BTR-80AK (btr80ak.glb) yoki MRAP (mrap.glb)
+    //  - Dushman ('enemy'): BTR-80 (btr80.glb)
+    const glbKey = resolvedVariant === 'mrap'
+      ? 'vehicle_mrap'
+      : resolvedVariant === 'btr80ak'
+        ? 'vehicle_btr80ak'
+        : 'vehicle_btr80';
+    const targetLen = resolvedVariant === 'mrap' ? 6.85 : 7.65;
+
     assets.attachWhenReady(
-      'vehicle_btr80',
-      { mode: 'vehicle', targetLength: 7.65, rotY: 0 },
+      glbKey,
+      { mode: 'vehicle', targetLength: targetLen, rotY: 0 },
       (glb) => {
         for (const ch of hull.children) {
           if (ch === turret) {
@@ -164,21 +174,32 @@ export function buildBTR80Mesh(faction = 'ally') {
             ch.visible = false;
           }
         }
-        glb.name = 'glb_btr80';
+        glb.name = `glb_${resolvedVariant}`;
         hull.add(glb);
         hull.updateMatrixWorld(true);
 
-        // GLB ichidagi haqiqiy g'ildiraklar (wheel..wheel8) va minorani (turret/searchlight) jonlantirish
+        // Dushman BTR-80 sini to'q qum-kulrang tusga keltirish
+        if (faction === 'enemy') {
+          glb.traverse((n) => {
+            if (n.isMesh && n.material && !Array.isArray(n.material) && n.material.color) {
+              n.material = n.material.clone();
+              n.material.color.multiplyScalar(0.76);
+            }
+          });
+        }
+
+        // GLB ichidagi haqiqiy g'ildiraklar va minorani (turret/weapon/searchlight) jonlantirish
         const wheelMeshes = [];
         const turretMeshes = [];
         glb.traverse((n) => {
           if (!n.isMesh) return;
           const nm = (n.name || '').toLowerCase();
-          if (nm.startsWith('wheel')) wheelMeshes.push(n);
-          else if (nm.includes('turret') || nm.includes('searchlight')) turretMeshes.push(n);
+          if (nm.includes('wheel')) wheelMeshes.push(n);
+          else if (nm.includes('turret') || nm.includes('searchlight') || nm.includes('weapon') || nm.includes('gun_point')) {
+            turretMeshes.push(n);
+          }
         });
 
-        // Har bir GLB g'ildirakni glb (dunyo o'qi) saviyasida o'z markazi atrofida aylantiramiz (+X = g'ildirak o'qi!)
         const tmpBox = new THREE.Box3();
         const worldCenter = new THREE.Vector3();
         for (const wm of wheelMeshes) {
@@ -194,8 +215,7 @@ export function buildBTR80Mesh(faction = 'ally') {
           glbWheelSpinners.push(spinPivot);
         }
 
-        // GLB minorasini glb saviyasida haqiqiy +Y vertikal o'qi bo'ylab turretYaw ga ulaymiz!
-        if (turretMeshes.length > 0) {
+        if (turretMeshes.length > 0 && resolvedVariant !== 'mrap') {
           tmpBox.makeEmpty();
           for (const tm of turretMeshes) tmpBox.expandByObject(tm);
           tmpBox.getCenter(worldCenter);
@@ -218,12 +238,17 @@ export function buildBTR80Mesh(faction = 'ally') {
 
 export class BTR80 {
   constructor(scene, particles, {
-    x = 0, z = 0, ry = 0, yaw = null, faction = 'ally', waypoints = [], driveable = false,
+    x = 0, z = 0, ry = 0, yaw = null, faction = 'ally', variant = null, waypoints = [], driveable = false,
   } = {}) {
     this.scene = scene;
     this.particles = particles;
     this.type = 'btr';
-    this.label = 'BTR-80 ZIRHLI TRANSPORTYOR';
+    this.variant = variant || (faction === 'ally' ? 'btr80ak' : 'btr80');
+    this.label = this.variant === 'mrap'
+      ? 'MRAP TAKTIK ZIRHLI AVTOMOBIL (OPER 707)'
+      : this.variant === 'btr80ak'
+        ? 'BTR-80AK 30MM (OPER 707)'
+        : 'DUSHMAN BTR-80';
     this.faction = faction;
     this.driveable = driveable;
     this.playerControlled = false;
@@ -255,7 +280,7 @@ export class BTR80 {
     this.waypoints = waypoints.map((p) => (p.isVector3 ? p.clone() : new THREE.Vector3(p.x, 0, p.z)));
     this.wpIdx = 0;
 
-    this.mesh = buildBTR80Mesh(faction);
+    this.mesh = buildBTR80Mesh(faction, this.variant);
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.y = this.yaw;
     this.scene.add(this.mesh);
@@ -354,8 +379,14 @@ export class BTR80 {
     if (this.hp <= 0) {
       this.alive = false;
       this.mesh.userData.hullMat.color.setHex(0x18191c);
-      this.particles.spawnExplosion(this.pos.clone().setY(this.pos.y + 1.5), 2.25);
-      sound.explosion(this.pos);
+      this.mesh.traverse((n) => {
+        if (n.isMesh && n.material && !Array.isArray(n.material) && n.material.color) {
+          n.material = n.material.clone();
+          n.material.color.multiplyScalar(0.28);
+        }
+      });
+      this.particles.spawnExplosion(this.pos.clone().setY(this.pos.y + 1.5), 2.35, 'apc');
+      sound.apcExplosion ? sound.apcExplosion(this.pos) : sound.explosion(this.pos);
       this.syncCollider();
       return true;
     }
@@ -380,7 +411,11 @@ export class BTR80 {
       -Math.cos(worldTurretYaw) * cp + (Math.random() - 0.5) * 0.012
     ).normalize();
 
-    sound.btrAutocannon(this.playerControlled ? null : muzzlePos);
+    if (this.variant === 'mrap') {
+      sound.mrapHeavyMG ? sound.mrapHeavyMG(this.playerControlled ? null : muzzlePos) : sound.btrAutocannon(this.playerControlled ? null : muzzlePos);
+    } else {
+      sound.btrAutocannon(this.playerControlled ? null : muzzlePos);
+    }
     spawnShellFn?.({
       origin: muzzlePos,
       dir,

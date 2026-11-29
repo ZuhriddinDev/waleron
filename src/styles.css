@@ -1938,14 +1938,16 @@ html, body {
 .gs-weapon-strip {
   position: relative;
   z-index: 3;
-  display: grid;
-  grid-template-columns: repeat(8, minmax(98px, 1fr));
+  display: flex;
+  flex-wrap: nowrap;
   gap: 8px;
   margin-top: 10px;
   overflow-x: auto;
-  padding-bottom: 4px;
+  padding-bottom: 6px;
 }
 .gs-wep-tab {
+  flex: 0 0 auto;
+  min-width: 118px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;

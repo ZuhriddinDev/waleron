@@ -109,11 +109,16 @@ export function buildCinematicMenuScene(scene) {
   stopLine.position.set(2.5, 0.016, -4.4);
   root.add(stopLine);
 
-  // 4. BIRINCHI PLAN QAHRAMONI: Real `btr80.glb` Zirhli Transportyori
-  const heroBtr = buildBTR80Mesh('ally');
+  // 4. BIRINCHI PLAN QAHRAMONI: Real `btr80ak.glb` Zirhli Transportyori + yon qanotda `mrap.glb`
+  const heroBtr = buildBTR80Mesh('ally', 'btr80ak');
   heroBtr.position.set(2.6, 0.01, -9.8);
   heroBtr.rotation.y = -0.62;
   root.add(heroBtr);
+
+  const flankMrap = buildBTR80Mesh('ally', 'mrap');
+  flankMrap.position.set(11.4, 0.01, -18.5);
+  flankMrap.rotation.y = -0.44;
+  root.add(flankMrap);
 
   // Taktik beton Jersey barrikadalari, harbiy o'q-dori yashiklari va projektor ustuni
   const barrierMat = new THREE.MeshStandardMaterial({ color: 0x73777c, map: cTex.map, roughness: 0.88 });
@@ -198,8 +203,9 @@ export function buildCinematicMenuScene(scene) {
   return {
     root,
     update(dt, time, particles, camera) {
-      // Mi-24 hujum vertolyoti osmon bo'ylab salobatli parvozda
+      // Mi-35M hujum vertolyoti osmon bo'ylab salobatli parvozda
       if (patrolHeli.userData?.mainRotor) patrolHeli.userData.mainRotor.rotation.y += dt * 28;
+      if (patrolHeli.userData?.glbMainRotorPivot) patrolHeli.userData.glbMainRotorPivot.rotation.y += dt * 28;
       if (patrolHeli.userData?.tailRotor) patrolHeli.userData.tailRotor.rotation.x += dt * 34;
       const hx = ((time * 5.2 + 52) % 108) - 54;
       patrolHeli.position.set(hx, 15.8 + Math.sin(time * 0.85) * 0.65, -62 + Math.cos(time * 0.4) * 5.0);

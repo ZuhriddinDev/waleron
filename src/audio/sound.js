@@ -421,7 +421,7 @@ export class SoundEngine {
     this._burstNoise(out, 480, 0.5, 1.05, 0.25, 'lowpass', 0.38, 90);
   }
 
-  /** PKM 7.62x54R Pulemyot — og'ir zarba + patron lentasi jaranggi */
+  /** PKM / PKP Pecheneg 7.62x54R Pulemyot — og'ir zarba + patron lentasi jaranggi */
   pkmShot(worldPos = null, isRemote = false) {
     if (!this.ctx || !this._canTrigger('pkm_shot', 22)) return;
     const pv = 0.92 + Math.random() * 0.12;
@@ -435,6 +435,53 @@ export class SoundEngine {
       this._tone(out, 3600 * pv, 2900, 0.032, 0.24, 'triangle', 0.02); // Zanjir lenta ovozi
     }
     this._burstNoise(out, 820, 0.55, 0.65, 0.32, 'lowpass', 0.09, 145);
+  }
+
+  /** SR-3M Vikhr 9x39mm SP-6 (OPER 707 maxsus tovushsiz avtomati — bo'g'iq gaz + og'ir zatvor) */
+  sr3mShot(worldPos = null, isRemote = false) {
+    if (!this.ctx || !this._canTrigger('sr3m_shot', 24)) return;
+    const pv = 0.96 + Math.random() * 0.08;
+    const out = this._spatialOut(worldPos, isRemote ? 0.55 : 0.92, 'weapon', 0.28);
+    this._burstNoise(out, 1550 * pv, 1.6, 0.075, 0.78, 'bandpass', 0, 420);
+    this._tone(out, 185 * pv, 58, 0.085, 0.88, 'sine');
+    this._tone(out, 2650 * pv, 1820, 0.028, 0.35, 'triangle', 0.012); // Zatvor metall jaranggi
+  }
+
+  /** PP-19-01 Vityaz-SN 9x19mm (OPER 707 tezkor taktik SMG) */
+  vityazShot(worldPos = null, isRemote = false) {
+    if (!this.ctx || !this._canTrigger('vityaz_shot', 22)) return;
+    const pv = 0.96 + Math.random() * 0.10;
+    const out = this._spatialOut(worldPos, isRemote ? 0.78 : 1.12, 'weapon', 0.52);
+    this._burstNoise(out, 4200 * pv, 1.0, 0.12, 0.95, 'lowpass', 0, 380, true);
+    this._tone(out, 215 * pv, 56, 0.10, 0.90, 'sine');
+    this._burstNoise(out, 1150, 0.7, 0.28, 0.22, 'lowpass', 0.05, 220);
+  }
+
+  /** AKS-74U ("Ksyuxa") qisqa stvolli keskin dushman avtomati */
+  aksuShot(worldPos = null, isRemote = false) {
+    if (!this.ctx || !this._canTrigger('aksu_shot', 24)) return;
+    const pv = 0.95 + Math.random() * 0.12;
+    const out = this._spatialOut(worldPos, isRemote ? 0.90 : 1.26, 'weapon', 0.78);
+    this._burstNoise(out, 3850 * pv, 0.82, 0.19, 1.18, 'lowpass', 0, 290, true);
+    this._tone(out, 178 * pv, 46, 0.14, 1.05, 'sawtooth');
+    this._burstNoise(out, 980, 0.6, 0.45, 0.28, 'lowpass', 0.07, 170);
+  }
+
+  /** ORSIS T-5000M .338 Lapua Magnum og'ir mergan miltig'i + zatvor qayta tortilishi */
+  orsisShot(worldPos = null, isRemote = false) {
+    if (!this.ctx || !this._canTrigger('orsis_shot', 90)) return;
+    const pv = 0.94 + Math.random() * 0.08;
+    const out = this._spatialOut(worldPos, isRemote ? 1.28 : 1.62, 'weapon', 1.08);
+    this._burstNoise(out, 5200 * pv, 0.75, 0.06, 1.15, 'highpass', 0, null, true);
+    this._burstNoise(out, 2100 * pv, 0.58, 0.44, 1.48, 'lowpass', 0, 120, true);
+    this._tone(out, 126 * pv, 26, 0.38, 1.45, 'sine');
+    this._burstNoise(out, 680, 0.5, 1.45, 0.48, 'lowpass', 0.14, 95);
+    if (!isRemote) {
+      // Bolt-action: 0.36s dan keyin silliq metall zatvor tortilishi!
+      this._burstNoise(out, 3200, 2.6, 0.055, 0.42, 'bandpass', 0.36);
+      this._tone(out, 1180, 820, 0.04, 0.32, 'triangle', 0.38);
+      this._burstNoise(out, 2900, 2.5, 0.065, 0.46, 'bandpass', 0.50);
+    }
   }
 
   pistolShot(suppressed = false) {
@@ -590,12 +637,106 @@ export class SoundEngine {
     }
   }
 
+  /** 1) BTR / MRAP / Tunguska o'rta po'lat zirhiga o'q tegishi (bo'shliq po'lat zarbi + uchqun) */
+  apcArmorHit(worldPos, penetrated = false) {
+    if (!this.ctx || !this._canTrigger('apc_hit', 28)) return;
+    const pv = 0.92 + Math.random() * 0.16;
+    const out = this._spatialOut(worldPos, 0.85, 'sfx', 0.35);
+    this._tone(out, 1480 * pv, 540, 0.16, 0.62, 'triangle');
+    this._tone(out, 310 * pv, 115, 0.11, 0.58, 'sine');
+    this._burstNoise(out, 4400, 2.4, 0.05, 0.48, 'highpass');
+    if (penetrated) {
+      // Zirhteshuvchi o'q zirhni teshib kirganidagi keskin "CRACK"
+      this._tone(out, 2400 * pv, 920, 0.09, 0.55, 'sawtooth', 0.015);
+    }
+  }
+
+  /** 2) Tank qalin kompozit zirhiga o'q tegishi (og'ir cho'yan zarbi + kinematografik rikoshet hushtagi!) */
+  tankArmorHit(worldPos, penetrated = false) {
+    if (!this.ctx || !this._canTrigger('tank_hit', 35)) return;
+    const pv = 0.90 + Math.random() * 0.20;
+    const out = this._spatialOut(worldPos, 0.96, 'sfx', 0.45);
+    // Qalin 60 tonnalik zirh "DO'Q" zarbi
+    this._tone(out, 240 * pv, 68, 0.16, 0.85, 'sine');
+    this._burstNoise(out, 5200, 3.0, 0.04, 0.52, 'highpass');
+    if (penetrated) {
+      this._tone(out, 1850 * pv, 620, 0.18, 0.68, 'sawtooth', 0.01);
+    } else {
+      // Haqiqiy rikoshet chiyillashi (o'q zirhdan qaytib havoni kesib ketadi!)
+      this._tone(out, 2650 * pv, 4950 * pv, 0.08, 0.44, 'sine', 0.01);
+      this._tone(out, 4950 * pv, 1520 * pv, 0.22, 0.38, 'sine', 0.085);
+    }
+  }
+
+  /** 3) Vertolyot dyuralyuminiy korpusi va parraklariga o'q tegishi */
+  heliArmorHit(worldPos) {
+    if (!this.ctx || !this._canTrigger('heli_hit', 30)) return;
+    const pv = 0.94 + Math.random() * 0.14;
+    const out = this._spatialOut(worldPos, 0.90, 'sfx', 0.35);
+    this._tone(out, 980 * pv, 410, 0.14, 0.60, 'triangle');
+    this._burstNoise(out, 3800 * pv, 2.2, 0.075, 0.55, 'bandpass');
+    this._tone(out, 3300 * pv, 2100, 0.09, 0.34, 'sine', 0.02);
+  }
+
   explosion(worldPos = null) {
     if (!this.ctx) return;
     const out = this._spatialOut(worldPos, 1.65, 'sfx', 1.1);
     this._burstNoise(out, 1200, 0.5, 1.5, 1.38, 'lowpass', 0, 50, true);
     this._tone(out, 98, 22, 1.0, 1.42, 'sine');
     this._burstNoise(out, 520, 0.5, 1.9, 0.54, 'lowpass', 0.20, 85);
+  }
+
+  /** BTR / MRAP / Tunguska portlashi: asosiy portlash + ichki o'q-dori paqillashi (cook-off) + temir parchalari */
+  apcExplosion(worldPos = null) {
+    if (!this.ctx) return;
+    const out = this._spatialOut(worldPos, 1.85, 'sfx', 1.25);
+    this._burstNoise(out, 1450, 0.55, 1.65, 1.48, 'lowpass', 0, 52, true);
+    this._tone(out, 108, 24, 1.15, 1.50, 'sine');
+    this._tone(out, 620, 210, 0.28, 0.55, 'sawtooth', 0.02); // Zirh yorilishi
+    // Ikkilamchi patronlar qutisi ketma-ket portlashi (pop-pop-bang!)
+    for (const [delay, freq] of [[0.18, 2400], [0.33, 2850], [0.51, 2150]]) {
+      this._burstNoise(out, freq, 1.4, 0.14, 0.68, 'bandpass', delay, 260, true);
+      this._tone(out, 185, 48, 0.12, 0.62, 'sine', delay);
+    }
+    // Shina/gidravlika pishillashi va temir tushishi
+    this._burstNoise(out, 3400, 1.8, 0.65, 0.34, 'highpass', 0.42);
+    this._tone(out, 1680, 740, 0.18, 0.32, 'triangle', 0.82);
+  }
+
+  /** Tank halokatli portlashi: ichki zarba -> o'q-dori alangasi -> ULKAN 120mm/125mm DETONATSIYA + uchgan minora gumburlashi! */
+  tankExplosion(worldPos = null) {
+    if (!this.ctx) return;
+    const out = this._spatialOut(worldPos, 2.10, 'sfx', 1.45);
+    // 1. Korpus ichidan bo'g'iq zarba va o'q-dori vijillashi
+    this._tone(out, 72, 28, 0.24, 1.15, 'sine', 0);
+    this._burstNoise(out, 3600, 2.0, 0.20, 0.52, 'bandpass', 0.05);
+    // 2. Asosiy boyekomplekt portlashi (minora osmonga otiladi!)
+    this._burstNoise(out, 1100, 0.45, 2.35, 1.72, 'lowpass', 0.18, 38, true);
+    this._tone(out, 88, 17, 1.85, 1.75, 'sine', 0.18);
+    this._tone(out, 740, 260, 0.45, 0.62, 'sawtooth', 0.20); // Po'lat minora uzilish jaranggi
+    this._burstNoise(out, 460, 0.48, 2.6, 0.68, 'lowpass', 0.48, 65);
+    // 3. Otilgan og'ir minora yerga qulashi (1.08s)
+    this._tone(out, 135, 32, 0.36, 0.78, 'sine', 1.08);
+    this._tone(out, 980, 420, 0.22, 0.42, 'triangle', 1.08);
+  }
+
+  /** Vertolyot urib tushirilganda turbina chiyillab aylanib qulashi (Mayday Tailspin) */
+  heliMaydaySiren(worldPos = null) {
+    if (!this.ctx) return;
+    const out = this._spatialOut(worldPos, 1.55, 'sfx', 0.95);
+    this._tone(out, 2350, 340, 1.25, 0.72, 'sawtooth', 0);
+    this._tone(out, 1680, 240, 1.25, 0.55, 'triangle', 0.04);
+    this._burstNoise(out, 1900, 1.6, 0.24, 0.85, 'bandpass', 0, 320, true); // Dum rotori sinishi
+  }
+
+  /** Vertolyot havoda aviakerosin alangasi bilan portlashi */
+  heliExplosion(worldPos = null) {
+    if (!this.ctx) return;
+    const out = this._spatialOut(worldPos, 1.95, 'sfx', 1.35);
+    this._burstNoise(out, 1350, 0.52, 1.95, 1.58, 'lowpass', 0, 46, true);
+    this._tone(out, 102, 21, 1.45, 1.55, 'sine');
+    this._tone(out, 1450, 390, 0.55, 0.48, 'sawtooth', 0.04); // Turbina va parraklar parchalanishi
+    this._burstNoise(out, 620, 0.5, 2.2, 0.58, 'lowpass', 0.28, 82);
   }
 
   /**
@@ -924,24 +1065,60 @@ export class SoundEngine {
     this._tone(out, 880.00, 880.00, 0.28, 0.42, 'triangle', 0.12);
   }
 
-  /** T-72 125mm tank to'pi gumburlashi */
-  tankCannon(worldPos = null) {
+  /** Tank to'pi gumburlashi (XM8 105mm keskin yuqori impulsli vs Type-10/T-72 120-125mm yer titratuvchi zarba!) */
+  tankCannon(worldPos = null, isLightXM8 = false) {
     if (!this.ctx) return;
-    const out = this._spatialOut(worldPos, 1.65, 'weapon', 1.1);
-    this._burstNoise(out, 1500, 0.55, 1.35, 1.45, 'lowpass', 0, 58, true);
-    this._tone(out, 122, 20, 0.90, 1.48, 'sine');
-    this._tone(out, 860, 410, 0.16, 0.38, 'triangle', 0.05);
-    this._burstNoise(out, 560, 0.5, 1.75, 0.48, 'lowpass', 0.20, 80);
+    const out = this._spatialOut(worldPos, 1.72, 'weapon', 1.15);
+    if (isLightXM8) {
+      this._burstNoise(out, 2400, 0.65, 1.05, 1.45, 'lowpass', 0, 75, true);
+      this._tone(out, 145, 26, 0.72, 1.42, 'sine');
+      this._tone(out, 1180, 540, 0.14, 0.44, 'triangle', 0.04); // Avto-yuklagich metall jaranggi
+      this._burstNoise(out, 680, 0.5, 1.45, 0.46, 'lowpass', 0.18, 95);
+    } else {
+      this._burstNoise(out, 1500, 0.52, 1.45, 1.52, 'lowpass', 0, 52, true);
+      this._tone(out, 118, 19, 0.98, 1.55, 'sine');
+      this._tone(out, 860, 410, 0.16, 0.38, 'triangle', 0.05);
+      this._burstNoise(out, 540, 0.5, 1.85, 0.52, 'lowpass', 0.22, 78);
+    }
   }
 
-  /** BTR-80 14.5mm KPVT yirik kalibrli avtopushka zarbi */
+  /** BTR-80 / BTR-80AK 14.5mm–30mm 2A72 avtopushka zarbi */
   btrAutocannon(worldPos = null) {
     if (!this.ctx || !this._canTrigger('btr_kpvt', 50)) return;
     const pv = 0.94 + Math.random() * 0.12;
-    const out = this._spatialOut(worldPos, 1.22, 'weapon', 0.85);
-    this._burstNoise(out, 2750 * pv, 0.7, 0.21, 1.18, 'lowpass', 0, 180, true);
-    this._tone(out, 116 * pv, 30, 0.18, 1.18, 'sawtooth');
+    const out = this._spatialOut(worldPos, 1.25, 'weapon', 0.88);
+    this._burstNoise(out, 2750 * pv, 0.7, 0.21, 1.20, 'lowpass', 0, 175, true);
+    this._tone(out, 112 * pv, 28, 0.18, 1.22, 'sawtooth');
     this._burstNoise(out, 4600, 1.2, 0.04, 0.62, 'highpass');
+  }
+
+  /** MRAP 12.7mm Kord / .50 BMG yirik kalibrli pulemyoti */
+  mrapHeavyMG(worldPos = null) {
+    if (!this.ctx || !this._canTrigger('mrap_mg', 48)) return;
+    const pv = 0.95 + Math.random() * 0.10;
+    const out = this._spatialOut(worldPos, 1.18, 'weapon', 0.80);
+    this._burstNoise(out, 3200 * pv, 0.75, 0.17, 1.12, 'lowpass', 0, 210, true);
+    this._tone(out, 134 * pv, 34, 0.15, 1.10, 'sine');
+    this._tone(out, 3800 * pv, 2900, 0.03, 0.28, 'triangle', 0.02);
+  }
+
+  /** Dushman 2K22 Tunguska qo'shaloq 30mm 2A38M zenit-avtopushkasi ("BRRRRRRT!" dahshatli arra ovozi!) */
+  tunguskaAutocannon(worldPos = null) {
+    if (!this.ctx || !this._canTrigger('tunguska_30mm', 38)) return;
+    const pv = 0.96 + Math.random() * 0.08;
+    const out = this._spatialOut(worldPos, 1.42, 'weapon', 0.96);
+    this._tone(out, 84 * pv, 68 * pv, 0.14, 1.18, 'sawtooth'); // Guvillovchi qo'sh stvol rezonansi
+    this._burstNoise(out, 3400 * pv, 0.85, 0.15, 1.25, 'bandpass', 0, 260, true);
+    this._burstNoise(out, 5200, 1.3, 0.035, 0.72, 'highpass');
+  }
+
+  /** Mi-35M / Hujum vertolyoti 23mm GSh-23L qo'sh stvolli aviatsiya pushkasi */
+  heliAutocannon(worldPos = null) {
+    if (!this.ctx || !this._canTrigger('heli_23mm', 45)) return;
+    const pv = 0.95 + Math.random() * 0.10;
+    const out = this._spatialOut(worldPos, 1.28, 'weapon', 0.85);
+    this._burstNoise(out, 3100 * pv, 0.8, 0.16, 1.15, 'bandpass', 0, 290, true);
+    this._tone(out, 148 * pv, 42, 0.12, 0.95, 'sawtooth');
   }
 
   startVehicleEngine(isTank = false) {

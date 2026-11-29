@@ -178,7 +178,7 @@ export class Oper707Mission5 extends Oper707MissionBase {
         x: -6, z: -268, ry: 0, faction: 'enemy',
         waypoints: [new THREE.Vector3(-6, 2.0, -218), new THREE.Vector3(-4, 2.0, -188)],
       });
-      this.vehicles.addTank({
+      this.vehicles.addTunguska({
         x: 8, z: -278, ry: 0, faction: 'enemy',
         waypoints: [new THREE.Vector3(8, 2.0, -225), new THREE.Vector3(5, 2.0, -192)],
       });

@@ -6,14 +6,14 @@ import { buildAnatomicalSoldier, updateSoldierAnimation } from '../entities/char
 /** Maxsus kuchlar ("OPER 707" va "Burgut") safdoshi anatomik 3D modeli */
 function buildAllyModel(memberId = 'temur', role = 'leader', suppressed = false) {
   if (memberId === 'ali') {
-    return buildAnatomicalSoldier({ role: 'ali', weaponId: 'm4', cacheKey: 'waleron_v2_ally_ali' });
+    return buildAnatomicalSoldier({ role: 'ali', weaponId: 'sr3m', cacheKey: 'waleron_v3_ally_ali' });
   }
   if (memberId === 'siroj') {
-    return buildAnatomicalSoldier({ role: 'siroj', weaponId: 'pkm', cacheKey: 'waleron_v2_ally_siroj' });
+    return buildAnatomicalSoldier({ role: 'siroj', weaponId: 'pkp', cacheKey: 'waleron_v3_ally_siroj' });
   }
   const rigRole = role === 'heavy' ? 'ally_heavy' : role === 'leader' ? 'ally_leader' : 'ally_assault';
-  const wep = role === 'heavy' ? 'pkm' : suppressed ? 'ak74' : 'm4';
-  return buildAnatomicalSoldier({ role: rigRole, weaponId: wep, cacheKey: `waleron_v2_${rigRole}_${wep}` });
+  const wep = role === 'heavy' ? 'pkp' : suppressed ? 'sr3m' : 'ak74';
+  return buildAnatomicalSoldier({ role: rigRole, weaponId: wep, cacheKey: `waleron_v3_${rigRole}_${wep}` });
 }
 
 const _aEye = new THREE.Vector3();

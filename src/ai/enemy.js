@@ -39,6 +39,21 @@ export const ENEMY_WEAPON_PROFILES = {
     burstMin: 3, burstMax: 5, burstPauseMin: 0.62, burstPauseMax: 1.15,
     damage: 11, spread: 0.030, range: 92, tracerColor: 0xff5a36, tracerSpeed: 205, tracerWidth: 0.034,
   },
+  aksu: {
+    id: 'aksu', magSize: 30, reloadSec: 1.95, shotInterval: 0.088,
+    burstMin: 4, burstMax: 7, burstPauseMin: 0.52, burstPauseMax: 0.95,
+    damage: 10, spread: 0.033, range: 82, tracerColor: 0xff7043, tracerSpeed: 215, tracerWidth: 0.033,
+  },
+  pm: {
+    id: 'pm', magSize: 14, reloadSec: 1.55, shotInterval: 0.22,
+    burstMin: 2, burstMax: 4, burstPauseMin: 0.60, burstPauseMax: 1.05,
+    damage: 9, spread: 0.028, range: 62, tracerColor: 0xffb36b, tracerSpeed: 185, tracerWidth: 0.028,
+  },
+  orsis: {
+    id: 'orsis', magSize: 5, reloadSec: 2.8, shotInterval: 1.65,
+    burstMin: 1, burstMax: 1, burstPauseMin: 2.5, burstPauseMax: 3.4,
+    damage: 42, spread: 0.008, range: 195, tracerColor: 0xffbe55, tracerSpeed: 325, tracerWidth: 0.052,
+  },
   akm: {
     id: 'akm', magSize: 30, reloadSec: 2.35, shotInterval: 0.13,
     burstMin: 2, burstMax: 4, burstPauseMin: 0.72, burstPauseMax: 1.25,
@@ -77,15 +92,15 @@ export const ENEMY_WEAPON_PROFILES = {
 };
 
 function pickEnemyWeapon(role, variant) {
-  if (role === 'sniper') return variant % 2 === 0 ? 'svd' : 'sniper';
+  if (role === 'sniper') return 'orsis';
   if (role === 'heavy') return 'pkm';
   if (role === 'rpg') return 'rpg';
-  if (role === 'commander') return 'm4';
-  if (role === 'recon') return variant % 2 === 0 ? 'm4' : 'shotgun';
-  if (role === 'medic') return 'ak74';
-  if (role === 'cqb') return variant % 2 === 0 ? 'shotgun' : 'm4';
-  if (role === 'rusher') return variant % 3 === 0 ? 'shotgun' : 'akm';
-  return ['ak74', 'akm', 'm4'][variant % 3];
+  if (role === 'commander') return variant % 2 === 0 ? 'aksu' : 'pm';
+  if (role === 'recon') return variant % 2 === 0 ? 'aksu' : 'pm';
+  if (role === 'medic') return 'aksu';
+  if (role === 'cqb') return variant % 2 === 0 ? 'shotgun' : 'aksu';
+  if (role === 'rusher') return variant % 3 === 0 ? 'shotgun' : 'aksu';
+  return ['aksu', 'akm', 'ak74'][variant % 3];
 }
 
 function buildEnemyModel(variant = 0, role = 'rifle', weaponId = 'ak74') {
@@ -849,9 +864,12 @@ export class Enemy {
 
   _playWeaponFireSound() {
     if (this.weaponId === 'pkm') sound.pkmShot(this.pos, true);
+    else if (this.weaponId === 'aksu') (sound.aksuShot ? sound.aksuShot(this.pos, true) : sound.ak74Shot(this.pos, true));
+    else if (this.weaponId === 'pm') sound.pistolShot(false);
     else if (this.weaponId === 'akm') sound.akmShot(this.pos, true);
     else if (this.weaponId === 'm4') sound.m4Shot(this.pos, true);
     else if (this.weaponId === 'shotgun') sound.shotgunShot(this.pos, true);
+    else if (this.weaponId === 'orsis') (sound.orsisShot ? sound.orsisShot(this.pos, true) : sound.svdShot(this.pos, true));
     else if (this.weaponId === 'svd' || this.weaponId === 'sniper') sound.svdShot(this.pos, true);
     else sound.ak74Shot(this.pos, true);
   }
@@ -926,7 +944,7 @@ export class Enemy {
     this.flashTimer = 0.075;
     this.shootKick = 1.15;
     this.detectedOnMapTimer = 14.0;
-    sound.svdShot(this.pos, true);
+    this._playWeaponFireSound();
 
     _muzzle.set(0.16, 1.46, -0.92)
       .applyAxisAngle(_yAxis, this.yaw)

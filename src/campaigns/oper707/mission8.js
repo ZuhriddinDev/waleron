@@ -206,6 +206,9 @@ export class Oper707Mission8 extends Oper707MissionBase {
       if (!this.forishBtr) {
         this.forishBtr = this.vehicles.addBTR({ x: -12, z: 2, ry: 0, faction: 'ally', driveable: true });
       }
+      if (!this.forishMrap) {
+        this.forishMrap = this.vehicles.addMRAP({ x: 11, z: 2, ry: 0, faction: 'ally', driveable: true });
+      }
       if (!this.forishTank) {
         this.forishTank = this.vehicles.addTank({ x: 14, z: -128, ry: 0, faction: 'ally', driveable: false });
       }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { assets } from '../engine/assets.js';
 import { getTerrainHeight, getCanyonCenterX, getCanyonHalfWidth, getActiveTerrainConfig, raycastWorld } from '../engine/physics.js';
 import { sound } from '../audio/sound.js';
 
@@ -81,10 +82,23 @@ export class GrenadeSystem {
     sound.grenadePin();
 
     const mesh = new THREE.Group();
-    mesh.add(new THREE.Mesh(this.bodyGeo, this.bodyMat));
+    const fallbackBody = new THREE.Mesh(this.bodyGeo, this.bodyMat);
+    mesh.add(fallbackBody);
     const led = new THREE.Mesh(this.ledGeo, this.ledMat);
     led.position.y = 0.08;
     mesh.add(led);
+
+    // Real 3D F-1 "Limonka" qo'l granatasi modelini ulash (f1_grenade.glb)
+    assets.attachWhenReady(
+      'proj_f1_grenade',
+      { mode: 'character', targetHeight: 0.145, rotY: 0 },
+      (glb) => {
+        fallbackBody.visible = false;
+        glb.position.y = -0.072;
+        mesh.add(glb);
+      }
+    );
+
     mesh.position.copy(origin).addScaledVector(dir, 0.65);
     this.scene.add(mesh);
 

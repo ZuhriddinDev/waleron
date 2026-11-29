@@ -14,8 +14,9 @@ import { sound } from '../../audio/sound.js';
  *  - 12 ta tayanch g'ildirak + old yo'naltiruvchi + orqa yetakchi yulduzcha + harakatlanuvchi zanjir.
  *  - Relyef qiyaligi, gaz/tormoz va 125mm to'p otilish zarbasiga javob beruvchi prujinali Osma (Pitch/Roll) fizikasi!
  */
-export function buildT72Mesh(faction = 'ally') {
-  return assets.create(`t72_${faction}`, () => {
+export function buildT72Mesh(faction = 'ally', variant = null) {
+  const resolvedVariant = variant || (faction === 'ally' ? 'xm8' : 'type10');
+  return assets.create(`tank_${faction}_${resolvedVariant}`, () => {
     const root = new THREE.Group();
     const mTex = pbr.gunmetalTextures();
     const wTex = pbr.woodTextures(1, 1);
@@ -216,19 +217,100 @@ export function buildT72Mesh(faction = 'ally') {
     turret.add(gunPivot);
     hull.add(turret);
 
-    root.userData = { hull, turret, gunPivot, gunRecoilGroup, muzzle, wheels, treads, armorMat };
+    root.userData = {
+      hull, turret, gunPivot, gunRecoilGroup, muzzle, wheels, treads, armorMat,
+      glbTurretPivot: null, glbRadarSpinner: null, variant: resolvedVariant,
+    };
+
+    // Haqiqiy GLB tank / ZPRK modellarini faksiyaga qarab ulash:
+    //  - OPER 707 ('ally'): XM8 AGS (xm8_tank.glb, rotY: 0)
+    //  - Dushman ('enemy'): Type-10 MBT (enemy_type10_tank.glb, rotY: Math.PI) yoki 2K22 Tunguska (enemy_tunguska.glb, rotY: Math.PI)
+    const glbCfg = resolvedVariant === 'xm8'
+      ? { key: 'vehicle_xm8_tank', targetLength: 8.6, rotY: 0 }
+      : resolvedVariant === 'tunguska'
+        ? { key: 'vehicle_enemy_tunguska', targetLength: 7.75, rotY: Math.PI }
+        : { key: 'vehicle_enemy_tank', targetLength: 8.45, rotY: Math.PI };
+
+    assets.attachWhenReady(
+      glbCfg.key,
+      { mode: 'vehicle', targetLength: glbCfg.targetLength, rotY: glbCfg.rotY },
+      (glb) => {
+        for (const ch of hull.children) {
+          if (ch === turret) {
+            ch.traverse((o) => { if (o.isMesh) o.visible = false; });
+          } else {
+            ch.visible = false;
+          }
+        }
+        glb.name = `glb_${resolvedVariant}`;
+        hull.add(glb);
+        hull.updateMatrixWorld(true);
+
+        // XM8 va 2K22 Tunguska minora va radar bo'g'inlarini jonlantirish
+        const turretMeshes = [];
+        const radarMeshes = [];
+        glb.traverse((n) => {
+          if (!n.isMesh) return;
+          const nm = (n.name || '').toLowerCase();
+          if (resolvedVariant === 'tunguska') {
+            if (nm.includes('radar2')) radarMeshes.push(n);
+            else if (nm.includes('turret') || nm.includes('gun1') || nm.includes('gun2') || nm.includes('radar1')) {
+              if (!nm.includes('tracks')) turretMeshes.push(n);
+            }
+          } else if (resolvedVariant === 'xm8') {
+            if (nm.includes('turret') || nm.includes('cannon') || nm.includes('antenna')) {
+              turretMeshes.push(n);
+            }
+          }
+        });
+
+        const tmpBox = new THREE.Box3();
+        const wCenter = new THREE.Vector3();
+
+        if (turretMeshes.length > 0) {
+          tmpBox.makeEmpty();
+          for (const tm of turretMeshes) tmpBox.expandByObject(tm);
+          tmpBox.getCenter(wCenter);
+          const tPivot = new THREE.Group();
+          tPivot.position.copy(wCenter);
+          glb.worldToLocal(tPivot.position);
+          glb.add(tPivot);
+          for (const tm of turretMeshes) tPivot.attach(tm);
+          root.userData.glbTurretPivot = tPivot;
+
+          // Tunguska ustki radar2 minoraga birikkan holda 360° uzluksiz aylanadi!
+          if (radarMeshes.length > 0) {
+            tmpBox.makeEmpty();
+            for (const rm of radarMeshes) tmpBox.expandByObject(rm);
+            tmpBox.getCenter(wCenter);
+            const rPivot = new THREE.Group();
+            rPivot.position.copy(wCenter);
+            tPivot.worldToLocal(rPivot.position);
+            tPivot.add(rPivot);
+            for (const rm of radarMeshes) rPivot.attach(rm);
+            root.userData.glbRadarSpinner = rPivot;
+          }
+        }
+      }
+    );
+
     return root;
   });
 }
 
 export class T72Tank {
   constructor(scene, particles, {
-    x = 0, z = 0, ry = 0, yaw = null, faction = 'enemy', waypoints = [], driveable = false,
+    x = 0, z = 0, ry = 0, yaw = null, faction = 'enemy', variant = null, waypoints = [], driveable = false,
   } = {}) {
     this.scene = scene;
     this.particles = particles;
     this.type = 'tank';
-    this.label = 'T-72B TANK';
+    this.variant = variant || (faction === 'ally' ? 'xm8' : 'type10');
+    this.label = this.variant === 'xm8'
+      ? 'XM8 AGS TANKI (OPER 707)'
+      : this.variant === 'tunguska'
+        ? '2K22 TUNGUSKA (ZENIT-AVTOPUSHKA)'
+        : 'TYPE-10 DUSHMAN OG‘IR TANKI';
     this.faction = faction;
     this.driveable = driveable;
     this.playerControlled = false;
@@ -249,19 +331,25 @@ export class T72Tank {
     this.pitchVel = 0;
     this.rollVel = 0;
 
-    this.maxHp = faction === 'ally' ? 950 : 440;
+    this.maxHp = faction === 'ally' ? 980 : (this.variant === 'tunguska' ? 360 : 460);
     this.hp = this.maxHp;
     this.alive = true;
     this.reloadCd = 0;
-    this.reloadDuration = 2.7;
+    this.reloadDuration = this.variant === 'tunguska' ? 0.11 : this.variant === 'xm8' ? 2.3 : 2.8;
+    this.burstLeft = 0;
+    this.barrelFlip = 1;
+    this.turretTossActive = false;
+    this.turretTossY = 0;
+    this.turretTossVelY = 0;
+    this.turretTossSpin = 0;
     this.smokeTimer = 0;
     this.thirdPersonCam = true;
 
     this.waypoints = waypoints.map((p) => (p.isVector3 ? p.clone() : new THREE.Vector3(p.x, 0, p.z)));
     this.wpIdx = 0;
-    this.aiFireCd = 1.8 + Math.random() * 1.5;
+    this.aiFireCd = 1.6 + Math.random() * 1.4;
 
-    this.mesh = buildT72Mesh(faction);
+    this.mesh = buildT72Mesh(faction, this.variant);
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.y = this.yaw;
     this.scene.add(this.mesh);
@@ -309,21 +397,33 @@ export class T72Tank {
     this.alive = false;
     const ud = this.mesh.userData;
     ud.armorMat.color.setHex(0x161719);
-    ud.turret.rotation.z = 0.24;
-    ud.turret.position.y -= 0.14;
-    this.particles.spawnExplosion(this.pos.clone().setY(this.pos.y + 1.6), 2.7);
-    sound.explosion(this.pos);
+    this.mesh.traverse((n) => {
+      if (n.isMesh && n.material && !Array.isArray(n.material) && n.material.color) {
+        n.material = n.material.clone();
+        n.material.color.multiplyScalar(0.24);
+      }
+    });
+
+    if (this.variant === 'tunguska') {
+      ud.turret.rotation.z = 0.28;
+      if (ud.glbTurretPivot) ud.glbTurretPivot.rotation.z = 0.28;
+      this.particles.spawnExplosion(this.pos.clone().setY(this.pos.y + 1.8), 2.55, 'apc');
+      sound.apcExplosion ? sound.apcExplosion(this.pos) : sound.explosion(this.pos);
+    } else {
+      // TANK HALOKATLI PORTLASHI: Boyekomplekt detonatsiyasi + Minora osmonga otilib qulashi (Jack-in-the-Box)!
+      this.turretTossActive = true;
+      this.turretTossY = 0;
+      this.turretTossVelY = 8.8;
+      this.turretTossSpin = 4.5;
+      this.particles.spawnExplosion(this.pos.clone().setY(this.pos.y + 1.8), 3.1, 'tank');
+      sound.tankExplosion ? sound.tankExplosion(this.pos) : sound.explosion(this.pos);
+    }
     this.syncCollider();
   }
 
   fireMainGun(spawnShellFn) {
     if (!this.alive || this.reloadCd > 0) return false;
     this.reloadCd = this.reloadDuration;
-    this.recoil = 0.46;
-
-    // 125mm to'p otilganda tank korpusi osma prujinalarda orqaga qalqib tushadi!
-    this.pitchVel -= Math.cos(this.turretYaw) * 0.36;
-    this.rollVel += Math.sin(this.turretYaw) * 0.28;
 
     const ud = this.mesh.userData;
     this.mesh.updateMatrixWorld(true);
@@ -338,12 +438,42 @@ export class T72Tank {
       -Math.cos(worldTurretYaw) * cp
     ).normalize();
 
-    sound.tankCannon(this.playerControlled ? null : muzzlePos);
+    if (this.variant === 'tunguska') {
+      // 2K22 Tunguska qo'shaloq 30mm 2A38M tezkor avtopushka zarbi (chap/o'ng stvol navbatma-navbat!)
+      this.barrelFlip *= -1;
+      muzzlePos.x += Math.cos(worldTurretYaw) * (0.62 * this.barrelFlip);
+      muzzlePos.z -= Math.sin(worldTurretYaw) * (0.62 * this.barrelFlip);
+      muzzlePos.y += 0.45;
+      dir.x += (Math.random() - 0.5) * 0.022;
+      dir.y += (Math.random() - 0.5) * 0.018;
+      dir.z += (Math.random() - 0.5) * 0.022;
+      dir.normalize();
+      this.pitchVel -= 0.03;
+      sound.tunguskaAutocannon ? sound.tunguskaAutocannon(muzzlePos) : sound.btrAutocannon(muzzlePos);
+      spawnShellFn?.({
+        origin: muzzlePos,
+        dir,
+        speed: 162,
+        gravity: 1.4,
+        radius: 3.6,
+        damage: 65,
+        faction: this.faction,
+        isHeavyShell: false,
+      });
+      return true;
+    }
+
+    this.recoil = 0.46;
+    // 105mm/120mm/125mm to'p otilganda tank korpusi osma prujinalarda orqaga qalqib tushadi!
+    this.pitchVel -= Math.cos(this.turretYaw) * 0.36;
+    this.rollVel += Math.sin(this.turretYaw) * 0.28;
+
+    sound.tankCannon(this.playerControlled ? null : muzzlePos, this.variant === 'xm8');
     this.particles.spawnExplosion(muzzlePos, 0.92);
     spawnShellFn?.({
       origin: muzzlePos,
       dir,
-      speed: 98,
+      speed: this.variant === 'xm8' ? 112 : 98,
       gravity: 5.2,
       radius: 13.5,
       damage: 390,
@@ -397,7 +527,31 @@ export class T72Tank {
           color: !this.alive && Math.random() < 0.30 ? 0xff6a1a : 0x22252a,
         });
       }
-      if (!this.alive) return;
+      if (!this.alive) {
+      // Portlagan tank minorasining osmonga uchib qaytib tushishi (Jack-in-the-Box fizikasi)
+      if (this.turretTossActive) {
+        this.turretTossVelY -= 17.5 * dt;
+        this.turretTossY += this.turretTossVelY * dt;
+        const spinStep = this.turretTossSpin * dt;
+        ud.turret.position.y = 1.34 + Math.max(-0.18, this.turretTossY);
+        ud.turret.rotation.z += spinStep;
+        ud.turret.rotation.x += spinStep * 0.45;
+        if (ud.glbTurretPivot) {
+          ud.glbTurretPivot.position.y += this.turretTossVelY * dt;
+          ud.glbTurretPivot.rotation.z += spinStep;
+          ud.glbTurretPivot.rotation.x += spinStep * 0.45;
+        }
+        if (this.turretTossY <= -0.15 && this.turretTossVelY < 0) {
+          this.turretTossActive = false;
+          this.particles?.spawnImpact?.(this.pos.clone().setY(this.pos.y + 1.5), 'metal');
+        }
+      }
+      return;
+    }
+
+    if (ud.glbRadarSpinner) {
+      ud.glbRadarSpinner.rotation.y += dt * 4.8;
+    }
     }
 
     if (this.reloadCd > 0) this.reloadCd = Math.max(0, this.reloadCd - dt);
@@ -495,7 +649,15 @@ export class T72Tank {
         this.gunPitch += (Math.max(-0.08, Math.min(0.28, wantPitch)) - this.gunPitch) * Math.min(1, dt * 3);
 
         this.aiFireCd -= dt;
-        if (this.aiFireCd <= 0 && Math.abs(tDiff) < 0.22 && dist > 12) {
+        if (this.variant === 'tunguska') {
+          if (this.burstLeft > 0 && this.reloadCd <= 0) {
+            this.fireMainGun(spawnShell);
+            this.burstLeft--;
+          } else if (this.aiFireCd <= 0 && Math.abs(tDiff) < 0.25 && dist > 8 && dist < 145) {
+            this.burstLeft = 6;
+            this.aiFireCd = 2.6 + Math.random() * 1.4;
+          }
+        } else if (this.aiFireCd <= 0 && Math.abs(tDiff) < 0.22 && dist > 12) {
           this.fireMainGun(spawnShell);
           this.aiFireCd = 4.2 + Math.random() * 2.2;
         }
@@ -542,6 +704,7 @@ export class T72Tank {
     ud.hull.rotation.x = this.hullPitch;
     ud.hull.rotation.z = this.hullRoll;
     ud.turret.rotation.y = this.turretYaw;
+    if (ud.glbTurretPivot) ud.glbTurretPivot.rotation.y = this.turretYaw;
     ud.gunPivot.rotation.x = this.gunPitch;
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.y = this.yaw;

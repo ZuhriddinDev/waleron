@@ -81,6 +81,54 @@ export const GUNSMITH_WEAPONS = [
     allowedCats: ['optic', 'muzzle', 'underbarrel', 'mag', 'camo'],
   },
   {
+    id: 'sr3m',
+    name: 'SR-3M VIKHR',
+    fullName: 'SR-3M VIKHR (OPER 707)',
+    role: 'MAXSUS TOVUSHSIZ',
+    caliber: '9×39MM SP-6',
+    desc: 'OPER 707 maxsus bo‘linmasining integratsiyalashgan glushitelli va zirhteshuvchi 9×39mm SP-6 o‘qli ixcham avtomati.',
+    baseStats: { damage: 62, accuracy: 78, control: 82, mobility: 84, mag: 30 },
+    mounts: {
+      optic: [0, 0.072, -0.06],
+      muzzle: [0, 0.006, -0.68],
+      underbarrel: [0, -0.026, -0.25],
+      mag: [0, -0.140, -0.12],
+    },
+    allowedCats: ['optic', 'underbarrel', 'mag', 'camo'],
+  },
+  {
+    id: 'vityaz',
+    name: 'PP-19 VITYAZ',
+    fullName: 'PP-19-01 VITYAZ-SN (OPER 707)',
+    role: 'TAKTIK SMG',
+    caliber: '9×19MM 7N21',
+    desc: 'OPER 707 tezkor shturm guruhi uchun mo‘ljallangan yuqori tezlikdagi va chaqqon taktik pistolet-pulemyot.',
+    baseStats: { damage: 46, accuracy: 74, control: 86, mobility: 90, mag: 30 },
+    mounts: {
+      optic: [0, 0.072, -0.05],
+      muzzle: [0, 0.006, -0.56],
+      underbarrel: [0, -0.024, -0.24],
+      mag: [0, -0.135, -0.11],
+    },
+    allowedCats: ['optic', 'muzzle', 'underbarrel', 'mag', 'camo'],
+  },
+  {
+    id: 'pkp',
+    name: 'PKP PECHENEG',
+    fullName: 'PKP PECHENEG (OPER 707)',
+    role: 'MAXSUS PULEMYOT',
+    caliber: '7.62×54R',
+    desc: 'OPER 707 og‘ir madad quroli. Majburiy havo sovitish stvoli tufayli uzoq masofaga yuqori aniqlikda o‘t ochadi.',
+    baseStats: { damage: 72, accuracy: 68, control: 62, mobility: 46, mag: 100 },
+    mounts: {
+      optic: [0, 0.078, -0.06],
+      muzzle: [0, 0.010, -0.84],
+      underbarrel: [0, -0.032, -0.32],
+      mag: [0, -0.155, -0.12],
+    },
+    allowedCats: ['optic', 'muzzle', 'underbarrel', 'mag', 'camo'],
+  },
+  {
     id: 'pkm',
     name: 'PKM',
     fullName: 'PKM 7.62 PULEMYOT',
@@ -93,6 +141,38 @@ export const GUNSMITH_WEAPONS = [
       muzzle: [0, 0.010, -0.82],
       underbarrel: [0, -0.032, -0.32],
       mag: [0, -0.155, -0.12],
+    },
+    allowedCats: ['optic', 'muzzle', 'underbarrel', 'mag', 'camo'],
+  },
+  {
+    id: 'aksu',
+    name: 'AKS-74U',
+    fullName: 'AKS-74U QISQA AVTOMAT',
+    role: 'TROFEY / SHTURM',
+    caliber: '5.45×39MM',
+    desc: 'Dushman shturm guruhlaridan olingan ixcham va chaqqon avtomat. Yaqin masofada yuqori otish sur’atiga ega.',
+    baseStats: { damage: 50, accuracy: 60, control: 68, mobility: 86, mag: 30 },
+    mounts: {
+      optic: [0, 0.068, -0.08],
+      muzzle: [0, 0.004, -0.54],
+      underbarrel: [0, -0.026, -0.22],
+      mag: [0, -0.142, -0.13],
+    },
+    allowedCats: ['optic', 'muzzle', 'underbarrel', 'mag', 'camo'],
+  },
+  {
+    id: 'orsis',
+    name: 'ORSIS T-5000',
+    fullName: 'ORSIS T-5000M .338 MERGAN',
+    role: 'OG‘IR MERGAN',
+    caliber: '.338 LAPUA MAGNUM',
+    desc: 'O‘ta kuchli .338 kalibrli taktik snayper miltig‘i. Zirhli nishon va elita dushmanni bitta o‘qda qulatadi.',
+    baseStats: { damage: 98, accuracy: 97, control: 50, mobility: 46, mag: 5 },
+    mounts: {
+      optic: [0, 0.084, -0.06],
+      muzzle: [0, 0.008, -0.92],
+      underbarrel: [0, -0.024, -0.36],
+      mag: [0, -0.105, -0.12],
     },
     allowedCats: ['optic', 'muzzle', 'underbarrel', 'mag', 'camo'],
   },
@@ -114,12 +194,12 @@ export const GUNSMITH_WEAPONS = [
   },
   {
     id: 'pm',
-    name: 'PM MAKAROV',
-    fullName: 'PM MAKAROV TAKTIK',
+    name: 'PL-15 LEBEDEV',
+    fullName: 'PL-15 LEBEDEV TAKTIK',
     role: 'PISTOLET',
-    caliber: '9×18MM PM',
-    desc: 'Yengil, yashirin amaliyotlar va favqulodda holatlarda tez sug‘urib olinadigan harbiy pistolet.',
-    baseStats: { damage: 44, accuracy: 64, control: 76, mobility: 92, mag: 8 },
+    caliber: '9×19MM',
+    desc: 'Zamonaviy ergonomik harbiy pistolet. Favqulodda vaziyatda bir lahzada sug‘urib olinadi.',
+    baseStats: { damage: 46, accuracy: 68, control: 78, mobility: 94, mag: 14 },
     mounts: {
       optic: [0, 0.048, -0.01],
       muzzle: [0, 0.026, -0.155],
@@ -439,12 +519,12 @@ class GunsmithManager {
   }
 
   getWeaponMeta(weaponId) {
-    const normId = weaponId === 'sniper' ? 'svd' : weaponId;
+    const normId = weaponId === 'sniper' ? 'orsis' : weaponId;
     return GUNSMITH_WEAPONS.find((w) => w.id === normId) || GUNSMITH_WEAPONS[0];
   }
 
   getConfig(weaponId) {
-    const normId = weaponId === 'sniper' ? 'svd' : weaponId;
+    const normId = weaponId === 'sniper' ? 'orsis' : weaponId;
     if (!this.state.configs[normId]) {
       this.state.configs[normId] = createDefaultWeaponConfig();
     }
@@ -458,7 +538,7 @@ class GunsmithManager {
   }
 
   resetWeapon(weaponId) {
-    const normId = weaponId === 'sniper' ? 'svd' : weaponId;
+    const normId = weaponId === 'sniper' ? 'orsis' : weaponId;
     this.state.configs[normId] = createDefaultWeaponConfig();
     this.save();
   }
@@ -517,22 +597,22 @@ class GunsmithManager {
    */
   applyToWeaponSpec(spec, forceStealth = false) {
     if (!spec) return spec;
-    const normId = spec.id === 'sniper' ? 'svd' : spec.id;
+    const normId = spec.id === 'sniper' ? 'orsis' : spec.id;
     const meta = this.getWeaponMeta(normId);
     const cfg = this.getConfig(normId);
+    const isNativeSniper = normId === 'svd' || normId === 'orsis';
 
     const tags = [];
     spec.gunsmithConfig = { ...cfg };
     spec.opticType = meta.allowedCats.includes('optic') ? cfg.optic : 'iron';
     spec.laserColor = null;
-    spec.apRounds = false;
+    spec.apRounds = normId === 'sr3m'; // SR-3M SP-6 zavoddan zirhteshuvchi!
     spec.adsSpeedMul = 1.0;
 
     // 1. OPTIKA
     if (meta.allowedCats.includes('optic')) {
       if (cfg.optic === 'reddot') {
-        if (normId === 'svd') {
-          // SVDga Kobra Red-Dot qo'yilsa yaqin-o'rta masofali taktik DMR miltiqqa aylanadi
+        if (isNativeSniper) {
           spec.scoped = false;
           spec.adsFov = 46;
         } else {
@@ -542,7 +622,7 @@ class GunsmithManager {
         spec.adsSpeedMul *= 1.14;
         tags.push('KOBRA');
       } else if (cfg.optic === 'holo') {
-        if (normId === 'svd') {
+        if (isNativeSniper) {
           spec.scoped = false;
           spec.adsFov = 42;
         } else {
@@ -552,9 +632,9 @@ class GunsmithManager {
         spec.recoilUp *= 0.92;
         tags.push('HOLO');
       } else if (cfg.optic === 'acog') {
-        if (normId === 'svd') {
+        if (isNativeSniper) {
           spec.scoped = true;
-          spec.adsFov = 14; // 8x Yuqori Mergan Optikasi
+          spec.adsFov = normId === 'orsis' ? 12 : 14; // 8x-10x Yuqori Mergan Optikasi
           spec.adsSpread *= 0.55;
           tags.push('8× OPTIKA');
         } else {
@@ -842,7 +922,7 @@ function buildMagAddon3D(magId, weaponId) {
  */
 export function applyAttachments3D(weaponGroup, weaponId, customConfig = null, options = {}) {
   if (!weaponGroup) return;
-  const normId = weaponId === 'sniper' ? 'svd' : weaponId;
+  const normId = weaponId === 'sniper' ? 'orsis' : weaponId;
   const meta = gunsmith.getWeaponMeta(normId);
   const cfg = customConfig || gunsmith.getConfig(normId);
   const isPistol = normId === 'pm';

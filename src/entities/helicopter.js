@@ -1,7 +1,16 @@
 import * as THREE from 'three';
+import { assets } from '../engine/assets.js';
 import { pbr } from '../engine/pbr.js';
-import { getTerrainHeight } from '../engine/physics.js';
+import { getTerrainHeight, raySphere } from '../engine/physics.js';
 import { sound } from '../audio/sound.js';
+
+function facePointNegZ(mesh, target) {
+  const dx = target.x - mesh.position.x;
+  const dz = target.z - mesh.position.z;
+  if (dx * dx + dz * dz > 0.001) {
+    mesh.rotation.y = Math.atan2(-dx, -dz);
+  }
+}
 
 // Umumiy materiallar va geometriyalar (VRAM va Draw-Call tejamkorligi uchun)
 let _heliMats = null;
@@ -227,7 +236,59 @@ export function buildMi24Mesh(faction = 'ally') {
   greenNav.position.set(3.68, 0.02, -0.55);
   airframe.add(redNav, greenNav);
 
-  root.userData = { airframe, mainRotor, tailRotor };
+  root.userData = { airframe, mainRotor, tailRotor, glbMainRotorPivot: null };
+
+  // Haqiqiy OPER 707 Mi-35M (mi35m.glb) hujum vertolyoti modelini ulash + asosiy 5-parrakli rotorni aylantirish!
+  assets.attachWhenReady(
+    'aircraft_mi35m',
+    { mode: 'vehicle', targetLength: 17.5, rotY: 0 },
+    (glb) => {
+      for (const ch of airframe.children) {
+        if (ch === mainRotor || ch === tailRotor || ch === redNav || ch === greenNav) continue;
+        ch.visible = false;
+      }
+      glb.name = 'glb_mi35m';
+      glb.position.y = -1.65;
+      airframe.add(glb);
+      airframe.updateMatrixWorld(true);
+
+      // Dushman gunship bo'lsa qoramtir tus berish
+      if (faction === 'enemy') {
+        glb.traverse((n) => {
+          if (n.isMesh && n.material && !Array.isArray(n.material) && n.material.color) {
+            n.material = n.material.clone();
+            n.material.color.multiplyScalar(0.72);
+          }
+        });
+      }
+
+      // Mi-35M GLB ichidagi keng parrak meshini (sz > 10m) topib aylanuvchi pivotga ulash
+      const tmpBox = new THREE.Box3();
+      const tmpSize = new THREE.Vector3();
+      const tmpCenter = new THREE.Vector3();
+      let rotorMesh = null;
+      glb.traverse((n) => {
+        if (!n.isMesh) return;
+        tmpBox.setFromObject(n);
+        tmpBox.getSize(tmpSize);
+        if (tmpSize.x > 10 && tmpSize.z > 10 && tmpSize.y < 3.5) {
+          rotorMesh = n;
+        }
+      });
+      if (rotorMesh) {
+        tmpBox.setFromObject(rotorMesh);
+        tmpBox.getCenter(tmpCenter);
+        const rPivot = new THREE.Group();
+        rPivot.position.copy(tmpCenter);
+        glb.worldToLocal(rPivot.position);
+        glb.add(rPivot);
+        rPivot.attach(rotorMesh);
+        root.userData.glbMainRotorPivot = rPivot;
+        mainRotor.visible = false;
+      }
+    }
+  );
+
   return root;
 }
 
@@ -334,7 +395,7 @@ export class Mi24AirStrike {
     this.dispose();
     this.mesh = buildMi24Mesh('ally');
     this.mesh.position.copy(startPos);
-    this.mesh.lookAt(endPos);
+    facePointNegZ(this.mesh, endPos);
     this.scene.add(this.mesh);
 
     this.startPos = startPos.clone();
@@ -353,13 +414,14 @@ export class Mi24AirStrike {
 
     this.mesh.position.lerpVectors(this.startPos, this.endPos, p);
     this.mesh.position.y += Math.sin(this.t * 2.4) * 0.25;
-    this.mesh.lookAt(this.endPos);
+    facePointNegZ(this.mesh, this.endPos);
     if (this.mesh.userData.airframe) {
       this.mesh.userData.airframe.rotation.x = -0.14; // Hujumga sho'ng'ish qiyaligi
       this.mesh.userData.airframe.rotation.z = Math.sin(this.t * 1.4) * 0.08;
     }
 
     this.mesh.userData.mainRotor.rotation.y += dt * 34;
+    if (this.mesh.userData.glbMainRotorPivot) this.mesh.userData.glbMainRotorPivot.rotation.y += dt * 34;
     this.mesh.userData.tailRotor.rotation.x += dt * 40;
     sound.tickHeliRotor(this.mesh.position, dt, 1.0);
 
@@ -505,12 +567,90 @@ export class TacticalHelicopterSystem {
     this.rockets.push({ mesh: g, target: targetPos.clone(), onImpact });
   }
 
+  /** Dushman vertolyotiga o'q tegishini tekshirish (o'yinchi miltiq, pulemyot, snayper yoki RPG bilan urib tushirishi mumkin!) */
+  raycastEnemyHelicopter(origin, dir, maxDist = 260) {
+    let best = null;
+    for (const u of this.units) {
+      if (u.faction !== 'enemy' || u.crashing || u.hp <= 0) continue;
+      const t = raySphere(
+        origin.x, origin.y, origin.z,
+        dir.x, dir.y, dir.z,
+        u.mesh.position.x, u.mesh.position.y, u.mesh.position.z,
+        4.2,
+        best ? best.t : maxDist
+      );
+      if (t >= 0) {
+        best = { unit: u, t, point: origin.clone().addScaledVector(dir, t) };
+      }
+    }
+    return best;
+  }
+
+  damageHelicopter(unit, amount) {
+    if (!unit || unit.crashing || unit.hp <= 0) return false;
+    unit.hp = Math.max(0, unit.hp - amount);
+    if (unit.hp <= 0) {
+      unit.crashing = true;
+      unit.crashTimer = 1.35;
+      unit.crashSmokeAcc = 0;
+      sound.heliMaydaySiren ? sound.heliMaydaySiren(unit.mesh.position) : sound.explosion(unit.mesh.position);
+      this.particles?.spawnExplosion(unit.mesh.position.clone(), 1.35, 'heli');
+      return true;
+    }
+    return false;
+  }
+
+  applyExplosionDamage(center, radius, maxDamage) {
+    for (const u of this.units) {
+      if (u.faction !== 'enemy' || u.crashing || u.hp <= 0) continue;
+      const d = u.mesh.position.distanceTo(center);
+      if (d < radius + 5.0) {
+        this.damageHelicopter(u, maxDamage * 1.4);
+      }
+    }
+  }
+
   update(dt, enemies = [], enemyVehicles = []) {
     for (let i = this.units.length - 1; i >= 0; i--) {
       const u = this.units[i];
       const ud = u.mesh.userData;
-      ud.mainRotor.rotation.y += dt * 34;
-      ud.tailRotor.rotation.x += dt * 40;
+      ud.mainRotor.rotation.y += dt * (u.crashing ? 16 : 34);
+      if (ud.glbMainRotorPivot) ud.glbMainRotorPivot.rotation.y += dt * (u.crashing ? 16 : 34);
+      ud.tailRotor.rotation.x += dt * (u.crashing ? 6 : 40);
+
+      // Urib tushirilgan vertolyotning 1.35s olovli aylanib qulashi va havoda portlashi!
+      if (u.crashing) {
+        u.crashTimer -= dt;
+        u.mesh.rotation.y += dt * 7.8;
+        u.mesh.position.y -= dt * 8.2;
+        if (ud.airframe) {
+          ud.airframe.rotation.x = -0.35;
+          ud.airframe.rotation.z += dt * 2.2;
+        }
+        u.crashSmokeAcc = (u.crashSmokeAcc || 0) + dt;
+        if (u.crashSmokeAcc >= 0.05 && this.particles) {
+          u.crashSmokeAcc = 0;
+          this.particles.spawnOne({
+            pos: u.mesh.position.clone(),
+            vel: new THREE.Vector3((Math.random() - 0.5) * 3, 2.2, (Math.random() - 0.5) * 3),
+            life: 0.75,
+            size: 0.9,
+            grow: 2.2,
+            grav: -0.5,
+            color: Math.random() < 0.4 ? 0xff7b1c : 0x1e2024,
+          });
+        }
+        const gY = getTerrainHeight(u.mesh.position.x, u.mesh.position.z);
+        if (u.crashTimer <= 0 || u.mesh.position.y <= gY + 1.4) {
+          const boomPos = u.mesh.position.clone();
+          this.particles?.spawnExplosion(boomPos, 2.75, 'heli');
+          sound.heliExplosion ? sound.heliExplosion(boomPos) : sound.explosion(boomPos);
+          this.scene.remove(u.mesh);
+          this.units.splice(i, 1);
+        }
+        continue;
+      }
+
       sound.tickHeliRotor(u.mesh.position, dt, 1.0);
 
       if (u.kind === 'orbit-mi24') {
@@ -523,7 +663,7 @@ export class TacticalHelicopterSystem {
         u.mesh.position.lerp(_hGoal, 1 - Math.exp(-2.4 * dt));
 
         _hTangent.set(-Math.sin(u.angle), 0, Math.cos(u.angle)).add(u.mesh.position);
-        u.mesh.lookAt(_hTangent);
+        facePointNegZ(u.mesh, _hTangent);
 
         // Orbitaga tabiiy ichki qiyshayish (banking roll) va hujum burchagi
         const target = enemyVehicles.find((v) => v.alive)?.pos || enemies.find((e) => e.alive)?.pos;
@@ -542,6 +682,7 @@ export class TacticalHelicopterSystem {
           }
           if (u.gunCd <= 0) {
             u.gunCd = 0.20;
+            sound.heliAutocannon?.(u.mesh.position);
             this.particles.spawnTracer(
               u.mesh.position,
               target.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, 0.8, (Math.random() - 0.5) * 2)),
@@ -568,7 +709,7 @@ export class TacticalHelicopterSystem {
         if (u.phase === 'INBOUND') {
           const dLeft = u.mesh.position.distanceTo(u.hoverPos);
           u.mesh.position.lerp(u.hoverPos, 1 - Math.exp(-1.55 * dt));
-          u.mesh.lookAt(u.hoverPos.x, u.mesh.position.y, u.hoverPos.z - 5);
+          facePointNegZ(u.mesh, u.hoverPos);
           // Qo'nish nuqtasiga yaqinlashganda tormozlanish uchun tumshuqni yuqoriga ko'tarish (flare!)
           wantPitch = dLeft < 18 ? 0.18 : -0.14;
           if (dLeft < 1.8 || u.timer > 5.2) {
@@ -606,7 +747,7 @@ export class TacticalHelicopterSystem {
           }
         } else {
           u.mesh.position.lerp(u.exitTo, 1 - Math.exp(-1.25 * dt));
-          u.mesh.lookAt(u.exitTo.x, u.mesh.position.y, u.exitTo.z);
+          facePointNegZ(u.mesh, u.exitTo);
           wantPitch = -0.18;
           wantRoll = 0.16;
           if (u.timer >= 5.5) {

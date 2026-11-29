@@ -550,13 +550,40 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
 
   const vehHit = activeMission.vehicles?.raycastEnemyVehicle?.(origin, dir, maxCheckDist);
   if (vehHit && (!closestHit || vehHit.t < closestHit.t)) {
+    const canPen = weapon.id === 'pkm' || weapon.id === 'pkp' || weapon.id === 'svd' || weapon.id === 'orsis' || weapon.id === 'sniper' || weapon.id === 'sr3m' || weapon.apRounds;
+    const isHeavyTank = vehHit.vehicle.type === 'tank' && vehHit.vehicle.variant !== 'tunguska';
     particles.spawnImpact(vehHit.point, 'metal');
-    if (!isExtraPellet) sound.bulletImpact(vehHit.point, 'metal');
+    if (!isExtraPellet) {
+      if (isHeavyTank && sound.tankArmorHit) sound.tankArmorHit(vehHit.point, canPen);
+      else if (sound.apcArmorHit) sound.apcArmorHit(vehHit.point, canPen);
+      else sound.bulletImpact(vehHit.point, 'metal');
+    }
     particles.spawnTracer(_muzzleWorld, vehHit.point, tracerColor, tracerSpeed, tracerWidth);
-    if (weapon.id === 'pkm' || weapon.id === 'svd' || weapon.id === 'sniper' || weapon.apRounds) {
-      const destroyed = vehHit.vehicle.takeDamage(weapon.damage * (weapon.apRounds ? 0.34 : 0.28), false);
+    if (canPen) {
+      const dmgMul = weapon.id === 'orsis' ? 0.45 : weapon.apRounds ? 0.34 : 0.28;
+      const destroyed = vehHit.vehicle.takeDamage(weapon.damage * dmgMul, false);
       hud.triggerHitmarker(false, destroyed);
       if (destroyed) activeMission._onVehicleDestroyed?.(vehHit.vehicle);
+    }
+    return;
+  }
+
+  // Dushman vertolyotiga o't ochish (alohida dyuralyuminiy zirh ovozi + havoda urib tushirish!)
+  const heliHit = activeMission.helis?.raycastEnemyHelicopter?.(origin, dir, maxCheckDist);
+  if (heliHit && (!closestHit || heliHit.t < closestHit.t)) {
+    particles.spawnImpact(heliHit.point, 'metal');
+    if (!isExtraPellet) {
+      if (sound.heliArmorHit) sound.heliArmorHit(heliHit.point);
+      else sound.bulletImpact(heliHit.point, 'metal');
+    }
+    particles.spawnTracer(_muzzleWorld, heliHit.point, tracerColor, tracerSpeed, tracerWidth);
+    const antiAirMul = (weapon.id === 'pkp' || weapon.id === 'pkm' || weapon.id === 'orsis' || weapon.id === 'svd' || weapon.apRounds) ? 1.15 : 0.65;
+    const downed = activeMission.helis.damageHelicopter(heliHit.unit, weapon.damage * antiAirMul);
+    hud.triggerHitmarker(false, downed);
+    if (downed) {
+      player.stats.kills++;
+      sound.killConfirm(true);
+      hud.showToast('✦ DUSHMAN VERTOLYOTI URIB TUSHIRILDI!');
     }
     return;
   }
@@ -615,6 +642,7 @@ const _blastDir = new THREE.Vector3();
 function detonateArea(center, radius, maxDamage) {
   if (!activeMission) return;
   activeMission.onExplosion?.(center, radius);
+  activeMission.helis?.applyExplosionDamage?.(center, radius, maxDamage);
   if (activeMission.id === 3) activeMission.triggerAlarm?.();
 
   _blastOrigin.set(center.x, center.y + 0.65, center.z);
