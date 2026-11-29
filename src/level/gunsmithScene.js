@@ -266,6 +266,29 @@ export function buildGunsmithStudioScene(scene) {
   let flashTimer = 0;
   let camShake = 0;
 
+  const modelBounds = new THREE.Box3();
+  const partBounds = new THREE.Box3();
+  const inverseModel = new THREE.Matrix4();
+  const localPart = new THREE.Matrix4();
+  const modelCenter = new THREE.Vector3();
+  const frameCenter = new THREE.Vector3();
+  const modelSphere = new THREE.Sphere();
+
+  function measureVisibleWeapon(model) {
+    model.updateWorldMatrix(true, true);
+    inverseModel.copy(model.matrixWorld).invert();
+    modelBounds.makeEmpty();
+    model.traverseVisible((part) => {
+      if (!part.isMesh || !part.geometry || part === flashGroup) return;
+      if (!part.geometry.boundingBox) part.geometry.computeBoundingBox();
+      localPart.multiplyMatrices(inverseModel, part.matrixWorld);
+      partBounds.copy(part.geometry.boundingBox).applyMatrix4(localPart);
+      modelBounds.union(partBounds);
+    });
+    modelBounds.getBoundingSphere(modelSphere);
+    modelCenter.copy(modelSphere.center);
+  }
+
   function ensureStudioGLB(id) {
     if (glbLoaded.has(id) || !glbSpecs[id]) return;
     glbLoaded.add(id);
@@ -290,6 +313,7 @@ export function buildGunsmithStudioScene(scene) {
         glb.name = `studio_glb_${id}`;
         targetGroup.add(glb);
         applyAttachments3D(targetGroup, id);
+        if (id === activeWeaponId) measureVisibleWeapon(targetGroup);
       }
     );
   }
@@ -305,6 +329,7 @@ export function buildGunsmithStudioScene(scene) {
     if (activeMesh.userData?.muzzle) {
       activeMesh.userData.muzzle.add(flashGroup);
     }
+    measureVisibleWeapon(activeMesh);
     if (playPop) popScale = 1.045;
   }
 
@@ -490,7 +515,7 @@ export function buildGunsmithStudioScene(scene) {
         }
       }
 
-      if (camera) {
+      if (camera && activeMesh) {
         const sx = (Math.random() - 0.5) * camShake;
         const sy = (Math.random() - 0.5) * camShake;
         const fit = Math.min(1, camera.aspect / 1.2);
@@ -499,8 +524,16 @@ export function buildGunsmithStudioScene(scene) {
           camera.fov = fov;
           camera.updateProjectionMatrix();
         }
-        camera.position.set(curFocus.x + sx, 1.13 + curFocus.y * 0.5 + sy, 0.02 + curZoom * 1.26);
-        camera.lookAt(curFocus.x, 1.07 + curFocus.y, 0.02);
+        activeMesh.localToWorld(frameCenter.copy(modelCenter));
+        const halfVertical = THREE.MathUtils.degToRad(fov * 0.5);
+        const halfHorizontal = Math.atan(Math.tan(halfVertical) * camera.aspect);
+        const halfAngle = Math.min(halfVertical, halfHorizontal);
+        const fitDistance = Math.max(0.64, modelSphere.radius * 1.14 / Math.sin(halfAngle));
+        const distance = fitDistance * Math.max(0.72, curZoom / 0.96);
+        frameCenter.x += curFocus.x * 0.28;
+        frameCenter.y += curFocus.y * 0.28 + 0.025;
+        camera.position.set(frameCenter.x + sx, frameCenter.y + 0.055 + sy, frameCenter.z + distance);
+        camera.lookAt(frameCenter);
       }
     },
 
