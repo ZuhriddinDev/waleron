@@ -11,7 +11,6 @@ import {
 } from '../campaign/missions.js';
 import { settings, formatKeyCode } from '../settings/settings.js';
 import { sound } from '../audio/sound.js';
-import { getMissionPreviewDataUrl, campaign3D } from './missionPreview.js';
 import { gunsmith, GUNSMITH_WEAPONS, GUNSMITH_CATEGORIES, GUNSMITH_OPTIONS } from '../weapons/gunsmith.js';
 
 function formatTime(sec) {
@@ -200,7 +199,7 @@ export class UIManager {
 
     this.activeView = 'MAIN';
     this.menuFocusIdx = 0;
-    this.carouselIndex = 0; // 0..11 (12 ta asosiy missiya)
+    this.carouselIndex = -1;
     this.settingsTab = 'graphics';
     this.settingsReturnTo = 'MAIN';
     this.gunsmithReturnTo = 'MAIN';
@@ -221,7 +220,6 @@ export class UIManager {
   }
 
   clearTimers() {
-    campaign3D.stopLive();
     for (const t of this._timers) clearTimeout(t);
     this._timers = [];
     for (const iv of this._intervals) clearInterval(iv);
@@ -349,21 +347,17 @@ export class UIManager {
           e.preventDefault();
           sound.uiClick();
           this.showMainMenu();
-        } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        } else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft' || e.code === 'KeyA') {
           e.preventDefault();
           this._stepCarousel(-1);
-        } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        } else if (e.code === 'ArrowDown' || e.code === 'ArrowRight' || e.code === 'KeyD') {
           e.preventDefault();
           this._stepCarousel(1);
         } else if (e.code === 'Enter' || e.code === 'Space') {
           if (e.target instanceof HTMLButtonElement) return;
           e.preventDefault();
           const m = OPER707_MISSIONS[this.carouselIndex];
-          if (m && isMissionUnlocked(m.id)) {
-            sound.uiClick();
-            this.callbacks.onRequestPointerLock?.();
-            this.callbacks.onLaunchMission?.(m.id);
-          }
+          if (m) this._launchOperation(m.id);
         }
         return;
       }
@@ -415,207 +409,99 @@ export class UIManager {
   showCampaignMenu() {
     this.clearTimers();
     this.activeView = 'CAMPAIGN';
-
-    const sum = getOper707StatsSummary();
-    if (this.carouselIndex < 0 || this.carouselIndex >= OPER707_MISSIONS.length) {
-      const foundIdx = OPER707_MISSIONS.findIndex((m) => m.id === sum.continueId);
-      this.carouselIndex = foundIdx >= 0 ? foundIdx : 0;
+    const summary = getOper707StatsSummary();
+    const progress = loadOper707Progress();
+    if (!OPER707_MISSIONS[this.carouselIndex]) {
+      const resumeIndex = OPER707_MISSIONS.findIndex((mission) => mission.id === summary.continueId);
+      this.carouselIndex = Math.max(0, resumeIndex);
     }
 
-    const activeMeta = OPER707_MISSIONS[this.carouselIndex] || OPER707_MISSIONS[0];
-    const heroPreview = getMissionPreviewDataUrl(activeMeta);
-
     this.root.innerHTML = `
-      <div class="screen cod-carousel-screen anim-enter" style="--hero-bg: url('${heroPreview}')">
-        <div class="cod-carousel-backdrop"></div>
-
-        <header class="cod-top-bar">
-          <div class="cod-brand-row">
-            <span class="cod-brand-logo">WALERON</span>
-            <span class="cod-brand-sep"></span>
-            <span class="cod-brand-sub">KAMPANIYA · ${sum.completedCount}/${sum.totalCount} BOB YAKUNLANGAN</span>
-          </div>
-          <button class="tac-btn ghost small" data-action="back-main">[ESC] ORQAGA</button>
+      <main class="screen operations-screen" aria-label="OPER 707 kampaniyasi">
+        <header class="operations-header">
+          <div><strong>WALERON</strong><span>OPER 707 / KAMPANIYA</span></div>
+          <button class="tac-btn ghost small" data-action="back-main">← ORQAGA</button>
         </header>
-
-        <div class="cod-stage-viewport" id="cod-viewport">
-          <button class="cod-arrow-btn prev" data-carousel-step="-1" aria-label="Oldingi missiya">‹</button>
-          <div class="cod-track" id="cod-track">
-            ${OPER707_MISSIONS.map((m, idx) => {
-              const unlocked = isMissionUnlocked(m.id);
-              const numStr = (m.isPrologue || m.partNum === 0) ? 'PROLOG' : String(m.partNum).padStart(2, '0');
-              return `
-                <article class="cod-card ${idx === this.carouselIndex ? 'is-center' : ''}"
-                         data-card-idx="${idx}" data-mission-id="${m.id}">
-                  <div class="cod-card-art"></div>
-                  <canvas class="cod-card-live"></canvas>
-                  <div class="cod-card-shade"></div>
-                  <span class="cod-card-status ${!unlocked ? 'locked' : idx === this.carouselIndex ? 'selected' : ''}">
-                    ${!unlocked ? 'YOPIQ' : idx === this.carouselIndex ? 'TANLANGAN' : 'OCHIQ'}
-                  </span>
-                  <div class="cod-card-bottom">
-                    <div>
-                      <span class="cod-card-num">${numStr}</span>
-                      <h3 class="cod-card-title">${m.title}</h3>
-                    </div>
-                  </div>
-                </article>
-              `;
-            }).join('')}
-          </div>
-          <button class="cod-arrow-btn next" data-carousel-step="1" aria-label="Keyingi missiya">›</button>
+        <div class="operations-body">
+          <aside class="operations-sidebar">
+            <div class="operations-progress">
+              <span>KAMPANIYA PROGRESSI</span>
+              <strong>${summary.completedCount} / ${summary.totalCount}</strong>
+              <progress max="${summary.totalCount}" value="${summary.completedCount}" aria-label="Yakunlangan boblar"></progress>
+            </div>
+            <nav class="operations-list" aria-label="Missiyalar">
+              ${OPER707_MISSIONS.map((mission, index) => {
+                const state = progress.completed[mission.id] ? 'Bajarilgan'
+                  : isMissionUnlocked(mission.id) ? 'Ochiq' : 'Yopiq';
+                const number = mission.partNum ? String(mission.partNum).padStart(2, '0') : '00';
+                return `<button type="button" class="operation-nav" data-operation-index="${index}">
+                  <span class="operation-number">${number}</span>
+                  <span><strong>${mission.title}</strong><small>${state}</small></span>
+                </button>`;
+              }).join('')}
+            </nav>
+          </aside>
+          <section class="operation-detail" aria-live="polite"></section>
         </div>
-
-        <footer class="cod-bottom-bar">
-          <div class="cod-dots">
-            ${OPER707_MISSIONS.map((m, idx) => `
-              <button class="cod-dot ${idx === this.carouselIndex ? 'active' : ''}" data-dot-idx="${idx}" aria-label="${m.partNum === 0 ? 'Prolog' : `${m.partNum}-bob`}"></button>
-            `).join('')}
-          </div>
-          <button class="tac-btn primary" data-launch="${activeMeta.id}">MISSIYANI BOSHLASH</button>
-        </footer>
-      </div>
-    `;
-
-    this._layoutCarouselCards();
-    this._mountCarouselLive3D();
+      </main>`;
+    this._renderOperation();
     this._bindMenuKeyboard(0, 'CAROUSEL');
-    this._bindCarouselWheelAndDrag();
   }
 
   _stepCarousel(delta) {
-    const next = Math.max(0, Math.min(OPER707_MISSIONS.length - 1, this.carouselIndex + delta));
+    this._setCarouselIndex(this.carouselIndex + delta);
+  }
+
+  _setCarouselIndex(index) {
+    const next = Math.max(0, Math.min(OPER707_MISSIONS.length - 1, index));
     if (next === this.carouselIndex) return;
     this.carouselIndex = next;
     sound.uiHover();
-    this._layoutCarouselCards();
-    this._mountCarouselLive3D();
+    this._renderOperation();
   }
 
-  _setCarouselIndex(idx) {
-    const clamped = Math.max(0, Math.min(OPER707_MISSIONS.length - 1, idx));
-    if (clamped === this.carouselIndex) return;
-    this.carouselIndex = clamped;
-    sound.uiHover();
-    this._layoutCarouselCards();
-    this._mountCarouselLive3D();
-  }
-
-  _layoutCarouselCards() {
-    const cards = this.root.querySelectorAll('.cod-card');
-    const screen = this.root.querySelector('.cod-carousel-screen');
-    const activeMeta = OPER707_MISSIONS[this.carouselIndex];
-    if (screen && activeMeta) {
-      screen.style.setProperty('--hero-bg', `url('${getMissionPreviewDataUrl(activeMeta)}')`);
-      const launch = screen.querySelector('[data-launch]');
-      const unlocked = isMissionUnlocked(activeMeta.id);
-      launch.dataset.launch = activeMeta.id;
-      launch.disabled = !unlocked;
-      launch.textContent = unlocked ? 'MISSIYANI BOSHLASH' : 'MISSIYA YOPIQ';
+  _renderOperation() {
+    const mission = OPER707_MISSIONS[this.carouselIndex];
+    const detail = this.root.querySelector('.operation-detail');
+    const completed = loadOper707Progress().completed[mission.id];
+    const unlocked = isMissionUnlocked(mission.id);
+    const checkpoint = unlocked && this.getSavedCheckpointInfo?.(mission.id);
+    const chapter = mission.partNum ? `${mission.chapterCode} / ${mission.partNum}-BOB` : 'PROLOG';
+    const status = completed ? 'BAJARILGAN' : unlocked ? 'OCHIQ' : 'YOPIQ';
+    detail.innerHTML = `
+      <div class="operation-art" data-chapter="${mission.chapterId}" aria-hidden="true"></div>
+      <div class="operation-info">
+        <div class="operation-kicker"><span>${chapter}</span><span>${status}</span></div>
+        <h1>${mission.title}</h1>
+        <p class="operation-briefing">${mission.briefing}</p>
+        <dl>
+          <div><dt>HUDUD</dt><dd>${mission.region}</dd></div>
+          <div><dt>VAQT</dt><dd>${mission.time}</dd></div>
+          ${completed?.bestTime > 0 ? `<div><dt>ENG YAXSHI VAQT</dt><dd>${formatTime(completed.bestTime)}</dd></div>` : ''}
+        </dl>
+        <div class="operation-actions">
+          <button class="tac-btn primary" data-operation-launch="${mission.id}" ${unlocked ? '' : 'disabled'}>
+            ${checkpoint ? 'DAVOM ETTIRISH' : completed ? 'QAYTA O‘YNASH' : unlocked ? 'MISSIYANI BOSHLASH' : 'MISSIYA YOPIQ'}
+          </button>
+          <span>↑ ↓ &nbsp; TANLASH</span>
+        </div>
+      </div>`;
+    const rows = this.root.querySelectorAll('[data-operation-index]');
+    rows.forEach((row, index) => row.setAttribute('aria-current', String(index === this.carouselIndex)));
+    const selected = rows[this.carouselIndex];
+    const list = selected.parentElement;
+    if (selected.offsetTop < list.scrollTop) list.scrollTop = selected.offsetTop;
+    else if (selected.offsetTop + selected.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = selected.offsetTop + selected.offsetHeight - list.clientHeight;
     }
-
-    cards.forEach((card, idx) => {
-      const diff = idx - this.carouselIndex;
-      const abs = Math.abs(diff);
-      const isCenter = diff === 0;
-      const mission = OPER707_MISSIONS[idx];
-      const unlocked = isMissionUnlocked(mission.id);
-      const art = card.querySelector('.cod-card-art');
-      if (abs <= 1 && art && !art.style.backgroundImage) {
-        art.style.backgroundImage = `url('${getMissionPreviewDataUrl(mission)}')`;
-      }
-
-      card.classList.toggle('is-center', isCenter);
-      const statusEl = card.querySelector('.cod-card-status');
-      if (statusEl) {
-        statusEl.className = `cod-card-status ${!unlocked ? 'locked' : isCenter ? 'selected' : ''}`;
-        statusEl.textContent = !unlocked ? 'YOPIQ' : isCenter ? 'TANLANGAN' : 'OCHIQ';
-      }
-
-      if (abs > 3) {
-        card.style.opacity = '0';
-        card.style.pointerEvents = 'none';
-        card.style.transform = `translate3d(${diff * 460}px, 0, 0) scale(0.68)`;
-        card.style.zIndex = '1';
-      } else {
-        const shiftX = diff * 470 - (diff > 0 ? (abs - 1) * 45 : diff < 0 ? -(abs - 1) * 45 : 0);
-        const scale = isCenter ? 1.0 : Math.max(0.72, 0.84 - (abs - 1) * 0.08);
-        const opacity = isCenter ? 1.0 : Math.max(0.28, 0.68 - (abs - 1) * 0.22);
-        card.style.opacity = String(opacity);
-        card.style.pointerEvents = 'auto';
-        card.style.transform = `translate3d(${shiftX}px, 0, 0) scale(${scale})`;
-        card.style.filter = isCenter ? 'brightness(1)' : 'brightness(0.62)';
-        card.style.zIndex = String(10 - abs);
-      }
-    });
-
-    this.root.querySelectorAll('.cod-dot').forEach((d, idx) => {
-      d.classList.toggle('active', idx === this.carouselIndex);
-    });
   }
 
-  _mountCarouselLive3D() {
-    const centerCard = this.root.querySelector('.cod-card.is-center .cod-card-live');
-    if (!centerCard) return;
-    campaign3D.startLive({
-      heroCanvas: centerCard,
-      getSelectedMission: () => OPER707_MISSIONS[this.carouselIndex] || OPER707_MISSIONS[0],
-      getHoveredCard: () => null,
-    });
-  }
-
-  _bindCarouselWheelAndDrag() {
-    let wheelLock = 0;
-    this._wheelHandler = (e) => {
-      if (this.activeView !== 'CAMPAIGN') return;
-      const now = performance.now();
-      if (now - wheelLock < 140) return;
-      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      if (Math.abs(delta) < 12) return;
-      wheelLock = now;
-      this._stepCarousel(delta > 0 ? 1 : -1);
-    };
-    window.addEventListener('wheel', this._wheelHandler, { passive: true });
-
-    const viewport = this.root.querySelector('#cod-viewport');
-    if (!viewport) return;
-
-    let dragging = false;
-    let startX = 0;
-    let moved = false;
-
-    const onDown = (e) => {
-      if (e.target.closest('button')) return;
-      dragging = true;
-      moved = false;
-      startX = e.clientX;
-    };
-    const onMove = (e) => {
-      if (!dragging) return;
-      const dx = e.clientX - startX;
-      if (Math.abs(dx) > 58) {
-        moved = true;
-        startX = e.clientX;
-        this._stepCarousel(dx < 0 ? 1 : -1);
-      }
-    };
-    const onUp = () => {
-      if (moved) {
-        this._suppressNextCardClick = true;
-        setTimeout(() => { this._suppressNextCardClick = false; }, 80);
-      }
-      dragging = false;
-    };
-
-    viewport.addEventListener('pointerdown', onDown);
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-
-    this._dragCleanup = () => {
-      viewport.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-    };
+  _launchOperation(missionId) {
+    if (!isMissionUnlocked(missionId)) return;
+    sound.uiClick();
+    this.callbacks.onRequestPointerLock?.();
+    if (this.getSavedCheckpointInfo?.(missionId)) this.callbacks.onResumeSavedCheckpoint?.(missionId);
+    else this.callbacks.onLaunchMission?.(missionId);
   }
 
   // =====================================================================
@@ -1489,32 +1375,14 @@ export class UIManager {
     sound.init();
     this.callbacks.onMenuInteraction?.();
 
-    const stepBtn = e.target.closest('[data-carousel-step]');
-    if (stepBtn) {
-      sound.uiClick();
-      this._stepCarousel(Number(stepBtn.dataset.carouselStep));
+    const operation = e.target.closest('[data-operation-index]');
+    if (operation) {
+      this._setCarouselIndex(Number(operation.dataset.operationIndex));
       return;
     }
-
-    const dotBtn = e.target.closest('[data-dot-idx]');
-    if (dotBtn) {
-      sound.uiClick();
-      this._setCarouselIndex(Number(dotBtn.dataset.dotIdx));
-      return;
-    }
-
-    const cardEl = e.target.closest('.cod-card');
-    if (cardEl) {
-      if (this._suppressNextCardClick) return;
-      const idx = Number(cardEl.dataset.cardIdx);
-      const mid = parseMissionId(cardEl.dataset.missionId);
-      if (idx !== this.carouselIndex) {
-        this._setCarouselIndex(idx);
-      } else if (isMissionUnlocked(mid)) {
-        sound.uiClick();
-        this.callbacks.onRequestPointerLock?.();
-        this.callbacks.onLaunchMission?.(mid);
-      }
+    const operationLaunch = e.target.closest('[data-operation-launch]');
+    if (operationLaunch) {
+      this._launchOperation(operationLaunch.dataset.operationLaunch);
       return;
     }
 
