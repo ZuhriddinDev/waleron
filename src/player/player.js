@@ -16,6 +16,8 @@ export class Player {
 
     this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.08, 420);
     this.camera.rotation.order = 'YXZ';
+    this.shotRight = new THREE.Vector3();
+    this.shotUp = new THREE.Vector3();
 
     this.pos = new THREE.Vector3(0, 0, 16);
     this.vel = new THREE.Vector3();
@@ -44,7 +46,8 @@ export class Player {
     this.eyeHeight = 1.65;
     this.currentFov = 75;
     this.shake = 0;
-    this.recoilAccum = 0;
+    this.recoilPitch = 0;
+    this.recoilYaw = 0;
     this.stepDist = 0;
     this.nvg = false;
 
@@ -77,7 +80,8 @@ export class Player {
     this.currentFov = 75;
     this.camera.rotation.set(0, startYaw, 0);
     this.shake = 0;
-    this.recoilAccum = 0;
+    this.recoilPitch = 0;
+    this.recoilYaw = 0;
     this.nvg = false;
     this.breathLeft = 4.0;
     this.breathCooldown = 0;
@@ -242,7 +246,7 @@ export class Player {
     if (this.slideTimer > 0) this.slideTimer = Math.max(0, this.slideTimer - dt);
 
     const adsWanted = inp.isMouseDown(2);
-    const wantSprint = inp.isDown(kb.sprint) && fwd > 0 && !crouchHeld && !adsWanted && !inp.isMouseDown(0) && this.slideTimer <= 0;
+    const wantSprint = inp.isDown(kb.sprint) && fwd > 0 && !crouchHeld && !adsWanted && !inp.isMouseDown(0) && !this.weapons.isReloading && this.slideTimer <= 0;
 
     // Yugurish paytida [C] bosilsa — Call of Duty Taktik Sirpanish (Slide)!
     if (crouchPressed && this.sprinting && this.onGround && this.slideCooldown <= 0) {
@@ -253,8 +257,14 @@ export class Player {
     }
 
     this.sliding = this.slideTimer > 0;
-    this.crouched = crouchHeld || this.sliding;
-    this.sprinting = wantSprint;
+    const blockedOverhead = this.crouched && colliders.some((box) =>
+      !box.noSolid && !box.broken &&
+      this.pos.x + 0.38 > box.minx && this.pos.x - 0.38 < box.maxx &&
+      this.pos.z + 0.38 > box.minz && this.pos.z - 0.38 < box.maxz &&
+      this.pos.y + 1.75 > box.miny && this.pos.y + 1.15 < box.maxy
+    );
+    this.crouched = crouchHeld || this.sliding || blockedOverhead;
+    this.sprinting = wantSprint && !this.crouched;
 
     let mx = -Math.sin(this.yaw) * fwd + Math.cos(this.yaw) * str;
     let mz = -Math.cos(this.yaw) * fwd - Math.sin(this.yaw) * str;
@@ -275,29 +285,39 @@ export class Player {
     if (this.weapons.adsT > 0.3 && !this.sliding) topSpeed *= 0.68;
     if (this.adrenalineTimer > 0) topSpeed *= 1.12;
 
-    const accel = this.sliding ? 18 : this.onGround ? 14 : 3.5;
-    this.vel.x += (mx * topSpeed - this.vel.x) * Math.min(1, accel * dt);
-    this.vel.z += (mz * topSpeed - this.vel.z) * Math.min(1, accel * dt);
-
     if (this.onGround && inp.wasPressed(kb.jump) && !this.crouched) {
       this.vel.y = 7.4;
       this.onGround = false;
       sound.footstep(true);
     }
 
-    const fallSpeedBefore = this.vel.y;
     this.wasOnGround = this.onGround;
     const bodyH = this.crouched ? 1.15 : 1.75;
-    this.onGround = moveBody(this.pos, this.vel, dt, 0.38, bodyH, colliders);
-    if (!this.wasOnGround && this.onGround && fallSpeedBefore < -3.0) {
-      this.landDip = Math.min(0.18, Math.abs(fallSpeedBefore) * 0.018);
+    const movementDelta = callbacks.movementDelta ?? dt;
+    const steps = Math.max(1, Math.ceil(movementDelta * 60));
+    const stepTime = movementDelta / steps;
+    let landingSpeed = 0;
+    for (let step = 0; step < steps; step++) {
+      const accel = this.sliding ? 18 : this.onGround ? (mLen > 0 ? 25 : 29) : 3.5;
+      const blend = 1 - Math.exp(-accel * stepTime);
+      this.vel.x += (mx * topSpeed - this.vel.x) * blend;
+      this.vel.z += (mz * topSpeed - this.vel.z) * blend;
+
+      const wasOnGround = this.onGround;
+      const verticalSpeed = this.vel.y;
+      this.onGround = moveBody(this.pos, this.vel, stepTime, 0.38, bodyH, colliders);
+      if (!wasOnGround && this.onGround) landingSpeed = Math.max(landingSpeed, -verticalSpeed);
+    }
+
+    if (landingSpeed > 3.0) {
+      this.landDip = Math.min(0.18, landingSpeed * 0.018);
       sound.footstep(true);
     }
     this.landDip *= Math.exp(-12 * dt);
 
     const hSpeed = Math.hypot(this.vel.x, this.vel.z);
     if (this.onGround && hSpeed > 1.2 && !this.crouched) {
-      this.stepDist += hSpeed * dt;
+      this.stepDist += hSpeed * movementDelta;
       if (this.stepDist > (this.sprinting ? 2.35 : 1.95)) {
         this.stepDist = 0;
         sound.footstep(this.sprinting);
@@ -314,10 +334,9 @@ export class Player {
     if (inp.wasPressed(kb.stim || 'KeyL')) {
       this.tryUseStim(callbacks);
     }
-    if (inp.wasPressed(kb.grenade)) {
-      const lookDir = this.getAimDirection();
-      this.grenades.throwGrenade(this.camera.position, lookDir);
-    }
+    if (inp.wasPressed(kb.grenade)) this.grenades.beginThrow('frag');
+    if (inp.wasPressed(kb.flash)) this.grenades.beginThrow('flash');
+    const throwing = this.grenades.pendingThrow && this.grenades.updateThrow(dt, this.camera.position, this.getAimDirection(), colliders);
     if (inp.wasPressed(kb.cmdAttack)) callbacks.onCommandAttack?.();
     if (inp.wasPressed(kb.cmdCover)) callbacks.onCommandCover?.();
     if (inp.wasPressed(kb.nvg)) {
@@ -327,20 +346,25 @@ export class Player {
     }
 
     // Otish (Left Click)
-    const triggerPulled = curWep.auto ? inp.isMouseDown(0) : inp.wasMousePressed(0);
+    const recoilDecay = Math.exp(-dt * 13);
+    this.recoilPitch *= recoilDecay;
+    this.recoilYaw *= recoilDecay;
+    const triggerPulled = !throwing && (curWep.auto ? inp.isMouseDown(0) : inp.wasMousePressed(0));
+    this.weapons.tickFireCooldown(callbacks.fireDelta ?? dt, triggerPulled && curWep.auto);
     if (triggerPulled) {
       this.sprinting = false;
-      const lookDir = this.getAimDirection();
-      const fired = this.weapons.tryFire(this.camera.position, lookDir);
-      if (fired) {
+      const shotLimit = curWep.auto ? 3 : 1;
+      for (let shot = 0; shot < shotLimit; shot++) {
+        const lookDir = this.getAimDirection();
+        const fired = this.weapons.tryFire(this.camera.position, lookDir);
+        if (!fired) break;
         this.stats.shots++;
         const adsMul = 1 - this.weapons.adsT * 0.42;
         const crouchMul = this.crouched ? 0.75 : 1.0;
         const upKick = fired.recoilUp * adsMul * crouchMul * (0.85 + Math.random() * 0.3);
         const sideKick = (Math.random() - 0.5) * 2 * fired.recoilSide * adsMul;
-        this.pitch = Math.min(1.46, this.pitch + upKick);
-        this.yaw += sideKick;
-        this.recoilAccum = Math.min(0.22, this.recoilAccum + upKick * 0.65);
+        this.recoilPitch = Math.min(fired.auto ? 0.042 : 0.078, this.recoilPitch + upKick * 0.62);
+        this.recoilYaw = THREE.MathUtils.clamp(this.recoilYaw + sideKick * 0.58, -0.019, 0.019);
         const shakeAmt = fired.id === 'rpg' ? 0.34 : fired.id === 'svd' ? 0.14 : fired.id === 'pkm' ? 0.068 : 0.055;
         this.addShake(shakeAmt);
 
@@ -352,20 +376,20 @@ export class Player {
         const movePenalty = ((hSpeed / 5.0) * 0.015 + (this.onGround ? 0 : 0.032)) * scopedStillMul;
         const totalSpread = (baseSpread + movePenalty) * crouchMul;
 
+        // Resolve the current shot around the pre-recoil aim. Kick affects the next shot.
+        this.shotRight.set(-lookDir.z, 0, lookDir.x).normalize();
+        this.shotUp.crossVectors(this.shotRight, lookDir);
         const pellets = fired.pellets || 1;
         for (let p = 0; p < pellets; p++) {
-          const shotDir = this.getAimDirection();
-          shotDir.x += (Math.random() - 0.5) * 2 * totalSpread;
-          shotDir.y += (Math.random() - 0.5) * 2 * totalSpread;
-          shotDir.z += (Math.random() - 0.5) * 2 * totalSpread;
-          shotDir.normalize();
+          const spreadRadius = Math.sqrt(Math.random()) * totalSpread;
+          const angle = Math.random() * Math.PI * 2;
+          const shotDir = lookDir.clone()
+            .addScaledVector(this.shotRight, Math.cos(angle) * spreadRadius)
+            .addScaledVector(this.shotUp, Math.sin(angle) * spreadRadius)
+            .normalize();
           callbacks.onPlayerShot?.(this.camera.position.clone(), shotDir, fired, p > 0);
         }
       }
-    } else if (this.recoilAccum > 0) {
-      const rec = Math.min(this.recoilAccum, dt * 0.48);
-      this.pitch -= rec;
-      this.recoilAccum -= rec;
     }
 
     // Kamera pozitsiyasi, Head Bob, Landing Dip va sozlanuvchi FOV
@@ -392,10 +416,10 @@ export class Player {
     this.slideRoll = (this.slideRoll || 0) + (targetRoll - (this.slideRoll || 0)) * (1 - Math.exp(-12 * dt));
 
     this.camera.position.set(this.pos.x, this.pos.y + this.eyeHeight + headBobOffset, this.pos.z);
-    this.camera.rotation.set(this.pitch + sy - this.landDip * 0.35, this.yaw + sx, this.slideRoll);
+    this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch + this.recoilPitch, -1.46, 1.46) + sy - this.landDip * 0.35, this.yaw + this.recoilYaw + sx, this.slideRoll);
 
     this.weapons.update(dt, {
-      adsWanted,
+      adsWanted: adsWanted && !throwing,
       moveSpeed: hSpeed,
       onGround: this.onGround,
       sprinting: this.sprinting,
@@ -403,11 +427,14 @@ export class Player {
       lookDX,
       lookDY,
     });
+    if (throwing && this.grenades.throwRig?.visible) this.weapons.holder.visible = false;
   }
 
   getAimDirection(out = new THREE.Vector3()) {
-    const cp = Math.cos(this.pitch);
-    return out.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp).normalize();
+    const pitch = THREE.MathUtils.clamp(this.pitch + this.recoilPitch, -1.46, 1.46);
+    const yaw = this.yaw + this.recoilYaw;
+    const cp = Math.cos(pitch);
+    return out.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
   }
 
   /**

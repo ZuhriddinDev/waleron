@@ -1,5 +1,10 @@
 import * as THREE from 'three';
+
+const tracerAxis = new THREE.Vector3(0, 0, 1);
 import { getTerrainHeight } from './physics.js';
+
+const decalForward = new THREE.Vector3(0, 0, 1);
+const impactNormal = new THREE.Vector3();
 
 /**
  * Yuqori samaradorlikdagi (60 FPS) Instanced zarrachalar va o'q trasserlari tizimi.
@@ -22,6 +27,27 @@ export class ParticleSystem {
       color: new THREE.Color(1, 1, 1),
     }));
     this.cursor = 0;
+    this.colorsChanged = false;
+    const glow = new Uint8Array(32 * 32 * 4);
+    for (let y = 0; y < 32; y++) {
+      for (let x = 0; x < 32; x++) {
+        const r = Math.hypot((x - 15.5) / 15.5, (y - 15.5) / 15.5);
+        const i = (y * 32 + x) * 4;
+        glow[i] = glow[i + 1] = glow[i + 2] = 255;
+        glow[i + 3] = Math.round(255 * Math.max(0, 1 - r * r) ** 2);
+      }
+    }
+    const puffTexture = new THREE.DataTexture(glow, 32, 32);
+    puffTexture.magFilter = puffTexture.minFilter = THREE.LinearFilter;
+    puffTexture.needsUpdate = true;
+    this.blastPuffs = Array.from({ length: 40 }, () => {
+      const mesh = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTexture, transparent: true, depthWrite: false }));
+      mesh.visible = false;
+      scene.add(mesh);
+      return { mesh, life: 0, duration: 1, size: 1, growth: 1, opacity: 1, velocity: new THREE.Vector3() };
+    });
+    this.blastCursor = 0;
+
     this.dummy = new THREE.Object3D();
 
     // Tezkor o'q trasserlari (AK-74 sariq-olovrang, dushman qizil-olovrang)
@@ -132,7 +158,8 @@ export class ParticleSystem {
   }
 
   spawnOne(opts) {
-    const p = this.items[this.cursor];
+    const index = this.cursor;
+    const p = this.items[index];
     this.cursor = (this.cursor + 1) % this.max;
     p.alive = true;
     p.wasZeroed = false;
@@ -143,6 +170,8 @@ export class ParticleSystem {
     p.grow = opts.grow || 0;
     p.grav = opts.grav ?? 12;
     p.color.setHex(opts.color ?? 0xffcc66);
+    this.mesh.setColorAt(index, p.color);
+    this.colorsChanged = true;
   }
 
   spawnTracer(from, to, color = 0xffd478, speed = 220, width = 0.034) {
@@ -154,11 +183,13 @@ export class ParticleSystem {
     t.dist = dist;
     t.head = Math.min(dist, 1.4);
     t.speed = speed;
-    t.len = Math.min(dist, 3.6);
-    t.width = width;
-    t.life = (dist + t.len) / speed + 0.04;
+    t.len = Math.min(dist, 5.2);
+    t.width = Math.max(0.032, width);
+    t.life = dist / speed + 0.065;
     t.mesh.material.color.setHex(color);
-    t.mesh.lookAt(to);
+    t.mesh.position.copy(from).addScaledVector(t.dir, t.head * 0.5);
+    t.mesh.quaternion.setFromUnitVectors(tracerAxis, t.dir);
+    t.mesh.scale.set(t.width, t.width, t.head);
     t.mesh.visible = true;
   }
 
@@ -179,7 +210,7 @@ export class ParticleSystem {
     });
   }
 
-  spawnImpact(pos, tag = 'rock') {
+  spawnImpact(pos, tag = 'rock', collider = null) {
     const isMetal = tag === 'metal' || tag === 'thick_metal' || tag === 'sheet_metal' || tag === 'barrel';
     const isGlass = tag === 'glass';
     const isWood = tag === 'wood';
@@ -195,7 +226,20 @@ export class ParticleSystem {
       const dec = this.decals[this._decalCursor];
       this._decalCursor = (this._decalCursor + 1) % this.decals.length;
       dec.life = 14.0;
-      dec.mesh.position.copy(pos);
+      impactNormal.set(0, 1, 0);
+      if (collider) {
+        const xFace = Math.abs(pos.x - collider.minx) < Math.abs(pos.x - collider.maxx) ? collider.minx : collider.maxx;
+        const yFace = Math.abs(pos.y - collider.miny) < Math.abs(pos.y - collider.maxy) ? collider.miny : collider.maxy;
+        const zFace = Math.abs(pos.z - collider.minz) < Math.abs(pos.z - collider.maxz) ? collider.minz : collider.maxz;
+        const dx = Math.abs(pos.x - xFace);
+        const dy = Math.abs(pos.y - yFace);
+        const dz = Math.abs(pos.z - zFace);
+        if (dx <= dy && dx <= dz) impactNormal.set(xFace === collider.minx ? -1 : 1, 0, 0);
+        else if (dz <= dy) impactNormal.set(0, 0, zFace === collider.minz ? -1 : 1);
+        else if (yFace === collider.miny) impactNormal.y = -1;
+      }
+      dec.mesh.position.copy(pos).addScaledVector(impactNormal, 0.005);
+      dec.mesh.quaternion.setFromUnitVectors(decalForward, impactNormal);
       dec.mesh.scale.setScalar(isMetal ? 0.85 : 1.05 + Math.random() * 0.35);
       dec.mesh.material.color.setHex(isMetal ? 0x1d2026 : isWood ? 0x261a10 : 0x121417);
       dec.mesh.material.opacity = 0.82;
@@ -250,6 +294,19 @@ export class ParticleSystem {
    *  5) Yer changi halqasi (Ground Dust) + kuygan krater izi
    *  6) Yuqoriga ko'tariluvchi qora tutun ustuni (Smoke Plume)
    */
+  spawnBlastPuff(position, velocity, duration, size, growth, color, opacity, hot = false) {
+    const puff = this.blastPuffs[this.blastCursor];
+    this.blastCursor = (this.blastCursor + 1) % this.blastPuffs.length;
+    Object.assign(puff, { life: duration, duration, size, growth, opacity });
+    puff.velocity.copy(velocity);
+    puff.mesh.position.copy(position);
+    puff.mesh.scale.set(size, size, 1);
+    puff.mesh.material.color.setHex(color);
+    puff.mesh.material.blending = hot ? THREE.AdditiveBlending : THREE.NormalBlending;
+    puff.mesh.material.opacity = opacity;
+    puff.mesh.visible = true;
+  }
+
   spawnExplosion(pos, scale = 1, kind = 'grenade') {
     const isTank = kind === 'tank';
     const isApc = kind === 'apc';
@@ -292,41 +349,17 @@ export class ParticleSystem {
       sw.mesh.visible = true;
     }
 
-    // 3. Dastlabki oq-sariq chaqnash yadrosi
-    for (let c = 0; c < (isTank ? 7 : 4); c++) {
-      this.spawnOne({
-        pos: new THREE.Vector3(pos.x, pos.y + 0.35, pos.z),
-        vel: new THREE.Vector3((Math.random() - 0.5) * 4, (isTank ? 4.5 : 1.5) + Math.random() * 3, (Math.random() - 0.5) * 4),
-        life: 0.14 + Math.random() * 0.08,
-        size: (0.72 + Math.random() * 0.42) * power,
-        grow: 2.4,
-        grav: 0,
-        color: 0xffffff,
-      });
+    const bloomOrigin = new THREE.Vector3(pos.x, pos.y + 0.4, pos.z);
+    const velocity = new THREE.Vector3();
+    this.spawnBlastPuff(bloomOrigin, velocity.set(0, 0.7, 0), 0.18, 1.5 * power, 1.1, 0xffedb8, 0.93, true);
+    for (let i = 0; i < Math.round(8 * this.effectsMul); i++) {
+      const angle = i * 2.4;
+      velocity.set(Math.cos(angle) * 3.7 * power, 2.5 + Math.random() * 3.5, Math.sin(angle) * 3.7 * power);
+      this.spawnBlastPuff(bloomOrigin, velocity, 0.35 + Math.random() * 0.37, 0.85 * power, 1.55,
+        i % 2 ? 0xff9c45 : 0xff5225, 0.82, true);
     }
-
-    const fireCnt = Math.max(8, Math.round((isTank ? 38 : isHeli ? 34 : 28) * power * this.effectsMul));
-    const sparkCnt = Math.max(6, Math.round((isApc || isTank ? 28 : 18) * power * this.effectsMul));
-    const debrisCnt = Math.max(4, Math.round((isTank || isApc || isHeli ? 20 : 12) * power * this.effectsMul));
-    const smokeCnt = Math.max(8, Math.round((isTank ? 32 : 24) * power * this.effectsMul));
-
-    // 4. Kengayuvchi olov shari (Tankda boyekomplekt ustuni tik osmonga otiladi, Vertolyotda 360° havoda tarqaladi!)
-    for (let i = 0; i < fireCnt; i++) {
-      const vy = isTank
-        ? (Math.random() * 16 * power * 0.55 + 3.5)
-        : isMidAir
-          ? ((Math.random() - 0.45) * 14 * power * 0.65)
-          : (Math.random() * 10 * power + 1.8);
-      this.spawnOne({
-        pos,
-        vel: new THREE.Vector3((Math.random() - 0.5) * 13 * power, vy, (Math.random() - 0.5) * 13 * power),
-        life: 0.38 + Math.random() * 0.55,
-        size: (0.30 + Math.random() * 0.40) * power,
-        grow: 1.9,
-        grav: isMidAir ? 1.5 : 3.5,
-        color: i % 4 === 0 ? 0xfff3b0 : i % 2 === 0 ? 0xff7b1c : 0xc81e1e,
-      });
-    }
+    const sparkCnt = Math.max(6, Math.round((isApc || isTank ? 18 : 11) * power * this.effectsMul));
+    const debrisCnt = Math.max(4, Math.round((isTank || isApc || isHeli ? 14 : 8) * power * this.effectsMul));
 
     // 5. Yuqori tezlikdagi uchqunlar (Sparks) va og'ir parcha-bo'laklar (Debris)
     for (let i = 0; i < sparkCnt; i++) {
@@ -352,36 +385,26 @@ export class ParticleSystem {
       });
     }
 
-    // 6. Yer changi halqasi + Quyuq qora-kulrang tutun ustuni
-    for (let r = 0; r < 14; r++) {
-      const a = (r / 14) * Math.PI * 2;
-      this.spawnOne({
-        pos: new THREE.Vector3(pos.x, pos.y + 0.22, pos.z),
-        vel: new THREE.Vector3(Math.cos(a) * 9.8 * power, 0.55, Math.sin(a) * 9.8 * power),
-        life: 0.68 + Math.random() * 0.35,
-        size: 0.38 * power,
-        grow: 2.6,
-        grav: 0,
-        color: 0x766d5f,
-      });
+    const smokeCount = Math.max(4, Math.round((isTank ? 12 : 9) * this.effectsMul));
+    for (let i = 0; i < smokeCount; i++) {
+      const angle = i * 2.4;
+      velocity.set(Math.cos(angle) * 1.75 * power, 1.2 + Math.random() * 2.5, Math.sin(angle) * 1.75 * power);
+      this.spawnBlastPuff(bloomOrigin, velocity, 1.6 + Math.random() * 1.0, 0.95 * power, 2.4,
+        i % 3 ? 0x3b3d42 : 0x575553, 0.56);
     }
-    for (let i = 0; i < smokeCnt; i++) {
-      this.spawnOne({
-        pos,
-        vel: new THREE.Vector3((Math.random() - 0.5) * 7.2 * power, Math.random() * 6.8 * power + 2.0, (Math.random() - 0.5) * 7.2 * power),
-        life: 1.45 + Math.random() * 1.15,
-        size: 0.50 * power,
-        grow: 2.7,
-        grav: -1.15,
-        color: i % 3 === 0 ? 0x1e2126 : 0x363b42,
-      });
+    if (!isMidAir) {
+      bloomOrigin.y = groundY + 0.18;
+      for (let i = 0; i < 6; i++) {
+        const angle = i * Math.PI / 3;
+        velocity.set(Math.cos(angle) * power * 3.3, 0.4, Math.sin(angle) * power * 3.3);
+        this.spawnBlastPuff(bloomOrigin, velocity, 0.9, 0.75 * power, 1.5, 0x8b7b64, 0.39);
+      }
     }
   }
 
   update(dt) {
     const d = this.dummy;
     let matrixDirty = false;
-    let colorDirty = false;
     for (let i = 0; i < this.max; i++) {
       const p = this.items[i];
       if (!p.alive) {
@@ -416,12 +439,13 @@ export class ParticleSystem {
       d.scale.setScalar(s);
       d.updateMatrix();
       this.mesh.setMatrixAt(i, d.matrix);
-      this.mesh.setColorAt(i, p.color);
       matrixDirty = true;
-      colorDirty = true;
     }
     if (matrixDirty) this.mesh.instanceMatrix.needsUpdate = true;
-    if (colorDirty && this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    if (this.colorsChanged) {
+      this.mesh.instanceColor.needsUpdate = true;
+      this.colorsChanged = false;
+    }
 
     for (let i = 0; i < this.tracers.length; i++) {
       const t = this.tracers[i];
@@ -429,7 +453,7 @@ export class ParticleSystem {
       t.life -= dt;
       t.head += t.speed * dt;
       const head = Math.min(t.dist, t.head);
-      const tail = Math.max(0, t.head - t.len);
+      const tail = Math.max(0, head - t.len);
       const seg = head - tail;
       if (seg <= 0.05 || t.life <= 0) {
         t.life = 0;
@@ -482,6 +506,20 @@ export class ParticleSystem {
       }
     }
 
+    for (const puff of this.blastPuffs) {
+      if (puff.life <= 0) continue;
+      puff.life -= dt;
+      if (puff.life <= 0) {
+        puff.mesh.visible = false;
+        continue;
+      }
+      const progress = 1 - puff.life / puff.duration;
+      puff.mesh.position.addScaledVector(puff.velocity, dt);
+      const size = puff.size * (1 + progress * puff.growth);
+      puff.mesh.scale.set(size, size, 1);
+      puff.mesh.material.opacity = puff.opacity * (1 - progress) ** 1.7;
+    }
+
     // Portlash zarba to'lqini halqalari (shockwaves)
     for (let i = 0; i < this.shockwaves.length; i++) {
       const sw = this.shockwaves[i];
@@ -500,6 +538,7 @@ export class ParticleSystem {
 
   clear() {
     for (const p of this.items) p.alive = false;
+    for (const puff of this.blastPuffs) { puff.life = 0; puff.mesh.visible = false; }
     for (const t of this.tracers) { t.life = 0; t.mesh.visible = false; }
     for (const c of this.casings) { c.life = 0; c.mesh.visible = false; }
     for (const dec of this.decals) { dec.life = 0; dec.mesh.visible = false; }

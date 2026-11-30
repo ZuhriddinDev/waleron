@@ -95,7 +95,10 @@ export function buildUrbanBoulevard(root, colliders, { zStart = 28, zEnd = -260,
   const zMid = (zStart + zEnd) * 0.5;
   const cTex = pbr.concreteTextures(6, 40);
 
-  const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x22262e, map: cTex.map, roughness: 0.82, metalness: 0.08 });
+  const asphalt = pbr.groundTextures(12, Math.ceil(len / 2.5));
+  const asphaltMat = new THREE.MeshStandardMaterial({
+    color: 0x565759, map: asphalt.map, bumpMap: asphalt.bumpMap, bumpScale: 0.031, roughness: 0.93,
+  });
   const curbMat = new THREE.MeshStandardMaterial({ color: 0x646c78, map: cTex.map, roughness: 0.85 });
   const lineMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x2c3440, metalness: 0.8, roughness: 0.35 });
@@ -214,20 +217,56 @@ export function addCityBlockBuilding(root, colliders, x, z, w = 14, h = 15, d = 
   cornice.position.y = h + 0.2;
   g.add(main, cornice);
 
-  // Old va yon derazalar qatori
   const floors = Math.max(2, Math.floor(h / 3.4));
-  const cols = Math.max(2, Math.floor(w / 3.0));
-  const winGeo = new THREE.PlaneGeometry(1.3, 1.7);
+  const sideColumns = Math.max(2, Math.floor(d / 3.0));
+  const frontColumns = Math.max(2, Math.floor(w / 3.0));
   const faceSign = x < 0 ? 1 : -1;
-  for (let f = 0; f < floors; f++) {
-    for (let c = 0; c < cols; c++) {
-      const isLit = ((f * 7 + c * 5 + Math.abs(Math.round(z))) % 5) === 0;
-      const wm = new THREE.Mesh(winGeo, isLit ? litWin : darkWin);
-      wm.rotation.y = faceSign > 0 ? Math.PI / 2 : -Math.PI / 2;
-      wm.position.set(faceSign * (w / 2 + 0.03), 2.3 + f * 3.2, (c - (cols - 1) / 2) * 2.8);
-      g.add(wm);
+  const windows = [[], []];
+  for (let floor = 0; floor < floors; floor++) {
+    const y = 2.3 + floor * 3.2;
+    for (let col = 0; col < sideColumns; col++) {
+      windows[(floor * 3 + col * 7 + Math.abs(Math.round(z))) % 7 < 2 ? 1 : 0]
+        .push([faceSign * (w / 2 + 0.035), y, (col - (sideColumns - 1) / 2) * 2.8, faceSign * Math.PI / 2]);
+    }
+    for (let col = 0; col < frontColumns; col++) {
+      windows[(floor * 5 + col * 3 + Math.abs(Math.round(z))) % 7 < 2 ? 1 : 0]
+        .push([(col - (frontColumns - 1) / 2) * 2.8, y, d / 2 + 0.035, 0]);
     }
   }
+  const winGeo = new THREE.PlaneGeometry(1.33, 1.64);
+  const pose = new THREE.Object3D();
+  windows.forEach((rows, index) => {
+    if (!rows.length) return;
+    const bank = new THREE.InstancedMesh(winGeo, index ? litWin : darkWin, rows.length);
+    rows.forEach(([x, y, z, angle], i) => {
+      pose.position.set(x, y, z);
+      pose.rotation.y = angle;
+      pose.updateMatrix();
+      bank.setMatrixAt(i, pose.matrix);
+    });
+    g.add(bank);
+  });
+
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x79838a, roughness: 0.73, metalness: 0.18 });
+  const trim = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), trimMat, floors * 2 + 2);
+  pose.rotation.set(0, 0, 0);
+  for (let floor = 0; floor < floors; floor++) {
+    pose.position.set(faceSign * (w / 2 + 0.045), 1.32 + floor * 3.2, 0);
+    pose.scale.set(0.14, 0.15, d);
+    pose.updateMatrix();
+    trim.setMatrixAt(floor * 2, pose.matrix);
+    pose.position.set(0, 1.32 + floor * 3.2, d / 2 + 0.045);
+    pose.scale.set(w, 0.15, 0.14);
+    pose.updateMatrix();
+    trim.setMatrixAt(floor * 2 + 1, pose.matrix);
+  }
+  for (const [i, sign] of [-1, 1].entries()) {
+    pose.position.set(sign * w * 0.23, h + 0.62, -d * 0.16);
+    pose.scale.set(w * 0.21, 0.78, 2.15);
+    pose.updateMatrix();
+    trim.setMatrixAt(floors * 2 + i, pose.matrix);
+  }
+  g.add(trim);
 
   root.add(g);
   colliders.push(makeBoxCollider(x, y + h / 2, z, w, h, d, 'rock'));
@@ -725,6 +764,25 @@ export function buildAirportExteriorScene(root, colliders, terminalZ = -238) {
   addPart(14.5, 6.5, 0, 23, 13, 1.2, glassMat, 'rock');
   addPart(0, 9.5, 0, 6.5, 7, 1.2, glassMat, 'rock');
   addPart(0, 13.4, 3.5, 56, 0.9, 9.5, concMat, 'rock', false); // Soyabon (Canopy)
+
+  const facadeMullions = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), darkSteel, 28);
+  const facadePose = new THREE.Object3D();
+  let facadeIndex = 0;
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < 10; i++) {
+      facadePose.position.set(sign * (3.1 + i * 2.45), 6.5, 0.63);
+      facadePose.scale.set(0.095, 12.9, 0.11);
+      facadePose.updateMatrix();
+      facadeMullions.setMatrixAt(facadeIndex++, facadePose.matrix);
+    }
+    for (let i = 0; i < 4; i++) {
+      facadePose.position.set(sign * 14.5, 1.5 + i * 2.9, 0.64);
+      facadePose.scale.set(23, 0.12, 0.13);
+      facadePose.updateMatrix();
+      facadeMullions.setMatrixAt(facadeIndex++, facadePose.matrix);
+    }
+  }
+  g.add(facadeMullions);
 
   // Terminal old ustunlari
   for (const px of [-20, -12, -5, 5, 12, 20]) {

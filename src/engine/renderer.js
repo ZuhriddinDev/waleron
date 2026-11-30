@@ -13,6 +13,7 @@ const CinematicGradeShader = {
     tDiffuse: { value: null },
     uAO: { value: 1.0 },
     uTime: { value: 0.0 },
+    uGradeStrength: { value: 1.0 },
     uDoF: { value: 0.0 },
     uBlurVec: { value: new THREE.Vector2(0, 0) },
   },
@@ -27,6 +28,7 @@ const CinematicGradeShader = {
     uniform sampler2D tDiffuse;
     uniform float uAO;
     uniform float uTime;
+    uniform float uGradeStrength;
     uniform float uDoF;
     uniform vec2 uBlurVec;
     varying vec2 vUv;
@@ -77,11 +79,18 @@ const CinematicGradeShader = {
       }
 
       // Did bilan juda kam Film Grain + Kinematografik Color Grading + Vinyetka
-      float grain = (hash12(vUv * 920.0 + fract(uTime) * 47.0) - 0.5) * 0.016;
-      col.rgb = pow(max(vec3(0.0), col.rgb), vec3(1.03)) * 1.03 + grain;
+      float grain = (hash12(vUv * 920.0 + fract(uTime) * 47.0) - 0.5) * mix(0.003, 0.009, uDoF);
+      vec3 lit = max(vec3(0.0), col.rgb);
+      float luminance = dot(lit, vec3(0.2126, 0.7152, 0.0722));
+      float shadowWeight = 1.0 - smoothstep(0.02, 0.28, luminance);
+      float highlightWeight = smoothstep(0.22, 0.95, luminance);
+      vec3 balance = vec3(1.0)
+        + shadowWeight * vec3(-0.035, 0.015, 0.055)
+        + highlightWeight * vec3(0.045, 0.012, -0.032);
+      col.rgb = mix(lit, lit * balance, uGradeStrength) + grain;
 
       vec2 d = vUv - 0.5;
-      float vig = 1.0 - dot(d, d) * 0.38;
+      float vig = 1.0 - dot(d, d) * mix(0.18, 0.36, uDoF);
       col.rgb *= clamp(vig, 0.60, 1.0);
 
       gl_FragColor = vec4(col.rgb, col.a);
@@ -111,6 +120,10 @@ export class Renderer {
 
     this.envMap = pbr.buildEnvironment(this.webgl);
 
+    this.frameScale = 1;
+    this.frameAverage = 0;
+    this.framePressure = 0;
+    this.frameHeadroom = 0;
     this.quality = 'HIGH';
     this.nvgActive = false;
     this.onResize = null;
@@ -158,6 +171,10 @@ export class Renderer {
 
   applyGraphicsSettings(gfx, activeScene = null) {
     this.gfx = { ...this.gfx, ...gfx };
+    this.frameScale = 1;
+    this.frameAverage = 0;
+    this.framePressure = 0;
+    this.frameHeadroom = 0;
     const maxAniso = this.webgl.capabilities.getMaxAnisotropy?.() || 4;
     pbr.configureQuality(this.gfx.textureQuality, maxAniso);
 
@@ -186,6 +203,7 @@ export class Renderer {
     // Post-processing passlari
     this.bloomPass.enabled = !!this.gfx.bloom;
     this.gradePass.uniforms.uAO.value = this.gfx.ambientOcclusion ? 1.0 : 0.0;
+    this.gradePass.uniforms.uGradeStrength.value = this.gfx.effectsQuality === 'HIGH' ? 0.85 : 0.55;
     this.fxaaPass.enabled = this.gfx.antiAliasing === 'FXAA';
     this.smaaPass.enabled = this.gfx.antiAliasing === 'SMAA';
 
@@ -215,14 +233,33 @@ export class Renderer {
     this.bloomPass.strength = active ? 0.48 : 0.32;
   }
 
-  resize() {
+  trackGameplayFrame(elapsedMs, fpsLimit) {
+    if (elapsedMs <= 0 || elapsedMs > 250) return;
+    const budget = 1000 / (fpsLimit > 0 ? Math.min(fpsLimit, 60) : 60);
+    const previous = this.frameAverage || elapsedMs;
+    this.frameAverage = previous + (elapsedMs - previous) * 0.1;
+    const pressured = this.frameAverage > budget * 1.24;
+    const headroom = this.frameAverage < budget * 1.06;
+    this.framePressure = pressured ? this.framePressure + elapsedMs : 0;
+    this.frameHeadroom = headroom ? this.frameHeadroom + elapsedMs : 0;
+    let nextScale = this.frameScale;
+    if (this.framePressure >= 1000) nextScale = Math.max(0.65, this.frameScale - 0.12);
+    else if (this.frameHeadroom >= 6500) nextScale = Math.min(1, this.frameScale + 0.08);
+    if (Math.abs(nextScale - this.frameScale) < 0.001) return;
+    this.frameScale = nextScale;
+    this.framePressure = 0;
+    this.frameHeadroom = 0;
+    this.resize(false);
+  }
+
+  resize(notify = true) {
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
     const rawDpr = window.devicePixelRatio || 1;
     // Yuqori DPI (150%-200%) noutbuklarda 4K post-processing qotishini oldini olish uchun muvozanatli DPR
     const maxDpr = (this.gfx?.resolutionScale > 1.05) ? 1.75 : 1.35;
     const baseDpr = Math.min(rawDpr, maxDpr);
-    const pr = Math.max(0.5, Math.min(1.75, baseDpr * (this.gfx?.resolutionScale || 1.0)));
+    const pr = Math.max(0.5, Math.min(1.75, baseDpr * (this.gfx?.resolutionScale || 1.0) * this.frameScale));
 
     this.webgl.setPixelRatio(pr);
     this.webgl.setSize(w, h);
@@ -230,13 +267,14 @@ export class Renderer {
     if (this.composer) {
       this.composer.setPixelRatio(pr);
       this.composer.setSize(w, h);
-      // UnrealBloom yarim o'lchamda 4 barobar tez ishlaydi va yanada yumshoq kino nuri beradi
-      this.bloomPass.resolution.set(Math.max(1, Math.round(w * pr * 0.5)), Math.max(1, Math.round(h * pr * 0.5)));
+      // UnrealBloomPass halves its input size internally. Reduce its budget further on Medium.
+      const bloomScale = { LOW: 0.5, MEDIUM: 0.65 }[this.gfx.effectsQuality] ?? 1;
+      this.bloomPass.setSize(Math.max(2, Math.round(w * pr * bloomScale)), Math.max(2, Math.round(h * pr * bloomScale)));
       if (this.fxaaPass?.material?.uniforms?.resolution) {
         this.fxaaPass.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
       }
     }
-    this.onResize?.(w, h);
+    if (notify) this.onResize?.(w, h);
   }
 
   render(worldScene, worldCamera, vmScene = null, vmCamera = null) {

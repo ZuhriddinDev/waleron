@@ -335,8 +335,9 @@ export class Enemy {
     this.detectedOnMapTimer = 12.0;
 
     if (hitDir && !this.fixedPos) {
-      this.vel.x += hitDir.x * 2.1;
-      this.vel.z += hitDir.z * 2.1;
+      const impulse = THREE.MathUtils.clamp(amount / 28, 0.3, 2.1);
+      this.vel.x += hitDir.x * impulse;
+      this.vel.z += hitDir.z * impulse;
     }
 
     if (this.hp <= 0) {
@@ -535,10 +536,14 @@ export class Enemy {
     if (player.alive && dist < maxSight) {
       // Har 2-kadrda keshlangan LOS (yoki yaqin masofada darhol) — CPU yuklamasini 50% tejaydi!
       this._losTick = (this._losTick + 1) & 1;
-      if (dist < 42 || this._losTick === 0) {
+      if (dist < 42 || this._losTick === 0 || this._losTarget !== targetPos || this._losCrouched !== targetCrouched) {
         this._cachedSee = this._hasClearPeekLOS(_peekEye, _pEye, colliders);
+        this._losTarget = targetPos;
+        this._losCrouched = targetCrouched;
       }
       canSeeFromPeek = this._cachedSee;
+    } else {
+      this._losTarget = null;
     }
 
     if (canSeeFromPeek) {

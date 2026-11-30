@@ -1,3 +1,4 @@
+import { getCamoTexture } from '../entities/operatorCamo.js';
 import * as THREE from 'three';
 import { assets } from '../engine/assets.js';
 import { pbr } from '../engine/pbr.js';
@@ -661,7 +662,7 @@ export const WEAPON_CATALOG = {
   pm:      { name: 'PL-15 LEBEDEV',   caliber: '9×19MM',     defaultMag: 14,  defaultRes: 42 },
 };
 
-function buildTacticalHand(isLeft, gloveMat, guardMat, skinMat, watchFaceMat) {
+function buildTacticalHand(isLeft, gloveMat, guardMat, watchFaceMat) {
   const hand = new THREE.Group();
   const side = isLeft ? 1 : -1;
 
@@ -671,7 +672,7 @@ function buildTacticalHand(isLeft, gloveMat, guardMat, skinMat, watchFaceMat) {
   hand.add(palm, knucklePlate);
 
   for (let f = 0; f < 4; f++) {
-    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.0068, 0.032, 3, 6), f === 0 ? skinMat : gloveMat);
+    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.0068, 0.032, 3, 6), gloveMat);
     finger.rotation.x = 1.05;
     finger.position.set(-0.021 + f * 0.014, -0.012, -0.044);
     hand.add(finger);
@@ -701,7 +702,7 @@ function buildTacticalHand(isLeft, gloveMat, guardMat, skinMat, watchFaceMat) {
  * [L] 1-Shaxs 3D Taktik Avto-Injektor ("Ukol" shprisi):
  * Chap qo'lda ko'tarilib bosiladigan yashil zardobli harbiy tibbiy shpris.
  */
-function buildStimInjectorMesh(sleeveMat, gloveMat, guardMat, skinMat, watchFaceMat) {
+function buildStimInjectorMesh(sleeveMat, gloveMat, guardMat, watchFaceMat) {
   const root = new THREE.Group();
   root.name = 'vm_stim_injector';
 
@@ -741,7 +742,7 @@ function buildStimInjectorMesh(sleeveMat, gloveMat, guardMat, skinMat, watchFace
   root.add(syringe);
 
   // Shprisni ushlagan taktik qo'lqop va bilak
-  const hand = buildTacticalHand(true, gloveMat, guardMat, skinMat, watchFaceMat);
+  const hand = buildTacticalHand(true, gloveMat, guardMat, watchFaceMat);
   hand.position.set(-0.016, -0.008, 0.028);
   hand.rotation.set(0.32, 0.48, -1.15);
   const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.042, 0.36, 10), sleeveMat);
@@ -777,36 +778,19 @@ export class FirstPersonWeapons {
 
     const fab = pbr.fabricTextures(3, 3);
     // Tarpedaning rasmga mos Multicam yashil-xaki yengi va to'q zaytun taktik qo'lqopi!
-    const camoCanvas = document.createElement('canvas');
-    camoCanvas.width = 64;
-    camoCanvas.height = 64;
-    const cctx = camoCanvas.getContext('2d');
-    if (cctx) {
-      cctx.fillStyle = '#4a5c39';
-      cctx.fillRect(0, 0, 64, 64);
-      const cols = ['#8c7a54', '#2e3c24', '#634d35', '#a89872'];
-      for (let i = 0; i < 65; i++) {
-        cctx.fillStyle = cols[i % cols.length];
-        cctx.fillRect((i * 19) % 60, (i * 31) % 60, 10, 6);
-      }
-    }
-    const sleeveCamoTex = new THREE.CanvasTexture(camoCanvas);
-    sleeveCamoTex.wrapS = sleeveCamoTex.wrapT = THREE.RepeatWrapping;
-    sleeveCamoTex.repeat.set(2, 2);
-    sleeveCamoTex.colorSpace = THREE.SRGBColorSpace;
+    const sleeveCamoTex = getCamoTexture('multicam');
 
     const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: sleeveCamoTex, bumpMap: fab.bumpMap, bumpScale: 0.014, roughness: 0.84 });
     const gloveMat = new THREE.MeshStandardMaterial({ color: 0x2d332b, bumpMap: fab.bumpMap, bumpScale: 0.009, roughness: 0.54, metalness: 0.14 });
     const guardMat = new THREE.MeshStandardMaterial({ color: 0x1e231e, roughness: 0.35, metalness: 0.72 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xcf9b74, roughness: 0.68 });
     const watchFaceMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
 
     const armGeo = new THREE.CylinderGeometry(0.033, 0.044, 0.42, 10);
     armGeo.rotateX(Math.PI / 2);
     this.rArm = new THREE.Mesh(armGeo, sleeveMat);
     this.lArm = new THREE.Mesh(armGeo, sleeveMat);
-    this.rHand = buildTacticalHand(false, gloveMat, guardMat, skinMat, watchFaceMat);
-    this.lHand = buildTacticalHand(true, gloveMat, guardMat, skinMat, watchFaceMat);
+    this.rHand = buildTacticalHand(false, gloveMat, guardMat, watchFaceMat);
+    this.lHand = buildTacticalHand(true, gloveMat, guardMat, watchFaceMat);
 
     this.armsGroup = new THREE.Group();
     this.armsGroup.add(this.rArm, this.lArm, this.rHand, this.lHand);
@@ -814,7 +798,7 @@ export class FirstPersonWeapons {
     this.headBobEnabled = true;
 
     // [L] 1-shaxs 3D Taktik Ukol (shpris) modeli va taymeri
-    this.stimInjector = buildStimInjectorMesh(sleeveMat, gloveMat, guardMat, skinMat, watchFaceMat);
+    this.stimInjector = buildStimInjectorMesh(sleeveMat, gloveMat, guardMat, watchFaceMat);
     this.stimInjector.visible = false;
     this.vmScene.add(this.stimInjector);
     this.stimT = 0;
@@ -919,7 +903,8 @@ export class FirstPersonWeapons {
         targetGroup.add(glb);
         const curSpec = this.weapons?.find((w) => w.id === id);
         applyAttachments3D(targetGroup, id, null, { forceSuppressed: !!curSpec?.suppressed });
-      }
+      },
+      () => this._glbRequested.delete(id)
     );
   }
 
@@ -1082,6 +1067,7 @@ export class FirstPersonWeapons {
     this.cooldown = 0;
     this.reloadLeft = 0;
     this.reloadStage = 0;
+    this.readyTime = 0;
     this.switchT = 0;
     this.kickZ = 0;
     this.kickPitch = 0;
@@ -1241,6 +1227,11 @@ export class FirstPersonWeapons {
     this.hemi.intensity = on ? 2.05 : 1.35;
   }
 
+  readyForDeployment() {
+    this.readyTime = 0.86;
+    this.switchT = 1;
+  }
+
   switchTo(idx) {
     if (idx === this.activeIdx || !this.weapons[idx]) return;
     this.reloadLeft = 0;
@@ -1265,9 +1256,7 @@ export class FirstPersonWeapons {
     }
     cur.mesh.userData.muzzle.add(this.flashMesh);
     this._ensureWeaponGLB(cur.id);
-    if (!cur.mesh.userData?.hasGLB) {
-      this._placeHands(0, 0);
-    }
+    this._placeHands(0, 0);
   }
 
   _limbBetween(mesh, a, b) {
@@ -1298,6 +1287,15 @@ export class FirstPersonWeapons {
             baseZ + magDrop * 0.12 + boltReach * 0.17
           );
 
+    // The GLB replaces the weapon only. Keep its separate hands in the same viewmodel.
+    if (this.current.mesh.userData.hasGLB) {
+      rPos.x += isPistol ? 0.012 : 0.025;
+      rPos.y -= 0.015;
+      lPos.x -= isPistol ? 0.01 : 0.025;
+      lPos.y -= 0.018;
+      if (id === 'orsis' || id === 'pkp') lPos.z -= 0.045;
+    }
+
     this.rHand.position.copy(rPos);
     this.rHand.rotation.set(0.24, 0, 0);
     this.lHand.position.copy(lPos);
@@ -1316,9 +1314,18 @@ export class FirstPersonWeapons {
     return true;
   }
 
+  tickFireCooldown(dt, carry) {
+    const remaining = this.cooldown - dt;
+    if (!carry || this.cooldown <= 0 || this.isReloading || this.switchT > 0.25 || this.stimT > 0.28) {
+      this.cooldown = Math.max(0, remaining);
+      return;
+    }
+    this.cooldown = Math.max(-0.14, remaining);
+  }
+
   tryFire(worldCamPos, worldCamDir) {
     const w = this.current;
-    if (this.cooldown > 0 || this.reloadLeft > 0 || this.switchT > 0.25 || this.stimT > 0.28) return null;
+    if (this.readyTime > 0 || this.cooldown > 0 || this.reloadLeft > 0 || this.switchT > 0.25 || this.stimT > 0.28) return null;
     if (w.mag <= 0) {
       this.cooldown = 0.25;
       sound.emptyClick();
@@ -1328,10 +1335,12 @@ export class FirstPersonWeapons {
 
     this.inspectT = 0; // Otish boshlanganda inspect darhol to'xtaydi
     w.mag--;
-    this.cooldown = 60 / w.rpm;
-    this.kickZ = Math.min(0.12, this.kickZ + (w.id === 'svd' || w.id === 'sniper' ? 0.072 : w.id === 'shotgun' ? 0.082 : w.id === 'rpg' ? 0.09 : 0.040));
-    this.kickPitch = Math.min(0.20, this.kickPitch + (w.id === 'svd' || w.id === 'sniper' || w.id === 'shotgun' ? 0.072 : 0.036));
-    this.kickRoll = (Math.random() - 0.5) * 0.048;
+    const shotInterval = 60 / w.rpm;
+    this.cooldown += shotInterval;
+    const visualKick = THREE.MathUtils.clamp(w.recoilUp * 1.25, 0.02, 0.09);
+    this.kickZ = Math.min(0.12, this.kickZ + visualKick);
+    this.kickPitch = Math.min(0.20, this.kickPitch + visualKick * 0.85);
+    this.kickRoll = (Math.random() - 0.5) * Math.min(0.085, w.recoilSide * 5);
 
     if (!w.suppressed) {
       this.flashTimer = 0.048;
@@ -1383,11 +1392,9 @@ export class FirstPersonWeapons {
 
   update(dt, { adsWanted, moveSpeed, onGround, sprinting, sliding = false, lookDX, lookDY }) {
     const w = this.current;
-    if (this.armsGroup) {
-      // Real GLB qurol ulanganida soddalashtirilgan silindr qo'llarni yashirib, toza AAA ko'rinish beramiz
-      this.armsGroup.visible = !w.mesh?.userData?.hasGLB;
-    }
-    if (this.cooldown > 0) this.cooldown -= dt;
+    const previousReady = this.readyTime;
+    this.readyTime = Math.max(0, this.readyTime - dt);
+    if (previousReady > 0.32 && this.readyTime <= 0.32) sound.reloadStep('bolt');
     if (this.switchT > 0) this.switchT = Math.max(0, this.switchT - dt * 3.4);
     if (this.inspectT > 0) {
       if (adsWanted || sprinting) this.inspectT = 0;
@@ -1448,6 +1455,8 @@ export class FirstPersonWeapons {
       sound.scopeClick(scopedNow);
     }
     this.holder.visible = !scopedNow;
+    this.lHand.visible = this.stimT <= 0;
+    this.lArm.visible = this.lHand.visible;
 
     this.kickZ *= Math.exp(-16 * dt);
     this.kickPitch *= Math.exp(-14 * dt);
@@ -1470,13 +1479,13 @@ export class FirstPersonWeapons {
 
     this.holder.position.lerpVectors(w.hipPos, w.adsPos, this.adsT);
     // MW2019 High-Ready Taktik Sprint + Slide Canted Aim
-    this.holder.position.x += bobX + this.swayX - this.sprintT * 0.065 - this.slideT * 0.045;
-    this.holder.position.y += bobY + breath + this.swayY - this.switchT * 0.26 + this.sprintT * 0.032 - this.slideT * 0.025;
-    this.holder.position.z += this.kickZ * (1 - this.adsT * 0.42) + this.sprintT * 0.035;
+    this.holder.position.x += bobX + this.swayX + this.sprintT * 0.045 - this.slideT * 0.045;
+    this.holder.position.y += bobY + breath + this.swayY - this.switchT * 0.26 - this.sprintT * 0.075 - this.slideT * 0.025;
+    this.holder.position.z += this.kickZ * (1 - this.adsT * 0.42) - this.sprintT * 0.047;
 
-    let rx = this.kickPitch * (1 - this.adsT * 0.45) + this.swayY * 1.4 - this.switchT * 0.65 + this.sprintT * 0.44;
-    let ry = this.swayX * 1.6 + this.sprintT * 0.52 - this.slideT * 0.08;
-    let rz = -this.swayX * 0.95 + this.kickRoll + this.sprintT * 0.28 + this.slideT * 0.34 + bobX * 1.6;
+    let rx = this.kickPitch * (1 - this.adsT * 0.45) + this.swayY * 1.4 - this.switchT * 0.65 + this.sprintT * 0.22;
+    let ry = this.swayX * 1.6 + this.sprintT * 0.24 - this.slideT * 0.08;
+    let rz = -this.swayX * 0.95 + this.kickRoll + this.sprintT * 0.16 + this.slideT * 0.34 + bobX * 1.6;
 
     // [I] Qurolni ko'zdan kechirish (Inspect) silliq burchak animatsiyasi
     if (this.inspectT > 0) {
@@ -1557,7 +1566,10 @@ export class FirstPersonWeapons {
       ud.mag.position.y = magY0;
       ud.mag.visible = w.id === 'rpg' ? w.mag > 0 : true;
       ud.bolt.position.z = boltZ0 + Math.min(0.065, this.kickZ * 1.05);
-      this._placeHands(0, 0);
+      const reach = this.readyTime > 0 ? Math.sin(Math.PI * THREE.MathUtils.smoothstep(0.86 - this.readyTime, 0.18, 0.72)) : 0;
+      ud.bolt.position.z += reach * 0.065;
+      rz -= reach * 0.17;
+      this._placeHands(0, reach);
     }
 
     this.holder.rotation.set(rx, ry, rz);

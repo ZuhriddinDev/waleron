@@ -1,3 +1,5 @@
+import { buildChapterArchitecture } from './ChapterArchitecture.js';
+import { addMissionAtmosphere } from './MissionAtmosphere.js';
 import * as THREE from 'three';
 import { AmmoCrateManager } from '../../../entities/ammoCrate.js';
 import { GrenadeSystem } from '../../../weapons/grenade.js';
@@ -155,7 +157,7 @@ export class Oper707MissionBase {
     this.cutsceneCamera = null;
     this.inBriefing = false;
     this.briefingTime = 0;
-    this.briefingDuration = 13.5;
+    this.briefingDuration = 7.2;
     this._sectorInitializedForBriefing = false;
     this._finishBriefingFn = null;
     this.sector = 1;
@@ -163,6 +165,12 @@ export class Oper707MissionBase {
     this.victoryTimer = -1;
     this.victoryExtra = null;
     this.interactables = [];
+  }
+
+  applyEnvironmentArt() {
+    if (this.atmosphere) return;
+    buildChapterArchitecture(this.root, this.colliders, this.partNum);
+    this.atmosphere = addMissionAtmosphere(this.root, this.scene, this.partNum);
   }
 
   get enemies() {
@@ -189,7 +197,7 @@ export class Oper707MissionBase {
       : (meta.title ? `${this.partNum}-BOB: ${meta.title.toUpperCase()}` : this.title);
     const locationName = meta.region || this.briefingLines?.[0] || 'MAXSUS AMALIYOT HUDUDI';
     const operationName = this.partNum === 0 ? 'YOZ 2000 // SARIOSIYO' : `OPER 707 // ${String(this.partNum).padStart(2, '0')}-BOB`;
-    const primaryObj = this.hud?.el?.objText?.textContent || this.briefingLines?.[2] || this.briefingLines?.[1] || 'JANGOVAR VAZIFANI BAJARING';
+    const primaryObj = this.hud?.el?.obj?.textContent || this.briefingLines?.[2] || this.briefingLines?.[1] || 'JANGOVAR VAZIFANI BAJARING';
     const squadNames = this.includeAliInSquad
       ? 'TARPEDA · KAPITAN ALI · SIROJ PO‘LATOV'
       : 'TARPEDA · SIROJ PO‘LATOV · MAYOR AKROM (ALOQA)';
@@ -323,7 +331,7 @@ export class Oper707MissionBase {
       const pz = this.player.pos.z;
 
       const startX = px + 6.8;
-      const startY = py + 9.2;
+      const startY = py + 24;
       const startZ = pz - 22.0;
       const midX = px - 2.4;
       const midY = py + 2.4;
@@ -354,9 +362,9 @@ export class Oper707MissionBase {
           THREE.MathUtils.lerp(midZ, endZ, s)
         );
         this.briefingCamera.lookAt(
-          px,
-          THREE.MathUtils.lerp(py + 1.35, py + 1.62, s),
-          THREE.MathUtils.lerp(pz - 6.5, pz - 24.0, s)
+          px - Math.sin(this.player.yaw) * 16 * s,
+          THREE.MathUtils.lerp(py + 1.35, endY + Math.sin(this.player.pitch) * 16, s),
+          THREE.MathUtils.lerp(pz - 6.5, pz - Math.cos(this.player.yaw) * 16, s)
         );
       }
 

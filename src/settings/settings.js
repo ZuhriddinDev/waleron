@@ -76,13 +76,14 @@ export const DEFAULT_KEYBINDS = {
   crouch: 'KeyC',
   jump: 'Space',
   reload: 'KeyR',
-  grenade: 'KeyQ',
+  grenade: 'KeyG',
+  flash: 'KeyQ',
   interact: 'KeyE',
   weapon1: 'Digit1',
   weapon2: 'Digit2',
   weapon3: 'Digit3',
   weapon4: 'Digit4',
-  cmdAttack: 'KeyG',
+  cmdAttack: 'KeyH',
   cmdCover: 'KeyF',
   nvg: 'KeyN',
   inspect: 'KeyI',
@@ -180,12 +181,18 @@ class SettingsManager {
       gfx.preset = resolvedPreset;
       gfx.qualityPreset = resolvedPreset;
 
+      const controls = { ...(parsed.controls || {}) };
+      if (!controls.flash) {
+        if (controls.grenade === 'KeyQ') delete controls.grenade;
+        if (controls.cmdAttack === 'KeyG') delete controls.cmdAttack;
+      }
+
       return {
         language: parsed.language || def.language,
         graphics: gfx,
         gameplay: { ...def.gameplay, ...(parsed.gameplay || {}) },
         audio: { ...def.audio, ...(parsed.audio || {}) },
-        controls: { ...def.controls, ...(parsed.controls || {}) },
+        controls: { ...def.controls, ...controls },
         other: { ...def.other, ...(parsed.other || {}) },
       };
     } catch {

@@ -10,7 +10,7 @@ const _smokePos = new THREE.Vector3();
 const _smokeVel = new THREE.Vector3();
 
 /**
- * WALERON — F-1 Qo'l Granatasi ('Q') va RPG-7 PG-7V Reaktiv Raketa Fizikasi:
+ * WALERON — F-1 Qo'l Granatasi ('G') va RPG-7 PG-7V Reaktiv Raketa Fizikasi:
  *  - MUHIM TUZATISH: Three.js da `Object3D.lookAt(target)` mahalliy `+Z` o'qini targetga qaratadi!
  *    Shuning uchun PG-7V jangovar kallagi `+Z` (oldinga), stabilizator qanotchalari va reaktiv alanga `-Z` (orqaga)
  *    joylashtirildi — raketa hech qachon teskari uchmaydi!
@@ -24,12 +24,18 @@ export class GrenadeSystem {
     this.particles = particles;
     this.active = [];
     this.rockets = [];
+    this.rocketMeshPool = [];
     this.count = 3;
+    this.flashCount = 2;
+    this.flashGeo = new THREE.CylinderGeometry(0.038, 0.038, 0.15, 12);
+    this.flashBandGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.023, 12);
+    this.flashMat = new THREE.MeshStandardMaterial({ color: 0x363e46, metalness: 0.65, roughness: 0.44 });
+    this.bandMat = new THREE.MeshStandardMaterial({ color: 0xe4c465, metalness: 0.32, roughness: 0.46 });
+    this.flashLight = new THREE.PointLight(0xe2edff, 0, 16);
+    this.scene.add(this.flashLight);
 
     this.bodyGeo = new THREE.DodecahedronGeometry(0.075, 0);
-    this.ledGeo = new THREE.SphereGeometry(0.020, 6, 6);
     this.bodyMat = new THREE.MeshStandardMaterial({ color: 0x3b4d2b, roughness: 0.62, metalness: 0.32 });
-    this.ledMat = new THREE.MeshBasicMaterial({ color: 0xff3322 });
 
     // PG-7V jangovar raketa umumiy geometriya va materiallari (Pooled / Shared — 0 GC!)
     this.warheadMat = new THREE.MeshStandardMaterial({ color: 0x435b34, roughness: 0.48, metalness: 0.32 });
@@ -67,46 +73,105 @@ export class GrenadeSystem {
     this.scene.add(this.rocketLight);
   }
 
-  reset(count = 3) {
+  attachViewModel(weapons) {
+    this.throwRig = new THREE.Group();
+    this.throwHand = new THREE.Group();
+    const sleeve = weapons.rArm.clone();
+    sleeve.position.set(0, -0.09, 0.23);
+    sleeve.rotation.x = 0.3;
+    const glove = weapons.rHand.clone();
+    glove.position.set(0, 0, 0.03);
+    this.throwHand.add(sleeve, glove);
+    this.throwRig.add(this.throwHand);
+    this.held = { frag: this.buildBody('frag'), flash: this.buildBody('flash') };
+    for (const mesh of Object.values(this.held)) {
+      mesh.position.set(0.006, 0.047, -0.026);
+      mesh.rotation.z = -0.28;
+      this.throwHand.add(mesh);
+    }
+    this.throwRig.visible = false;
+    weapons.vmScene.add(this.throwRig);
+  }
+
+  buildBody(kind) {
+    const mesh = new THREE.Group();
+    if (kind === 'flash') {
+      mesh.add(new THREE.Mesh(this.flashGeo, this.flashMat));
+      for (const y of [-0.054, 0.054]) {
+        const band = new THREE.Mesh(this.flashBandGeo, this.bandMat);
+        band.position.y = y;
+        mesh.add(band);
+      }
+    } else {
+      mesh.add(new THREE.Mesh(this.bodyGeo, this.bodyMat));
+    }
+    return mesh;
+  }
+
+  beginThrow(kind) {
+    if (this.pendingThrow || (kind === 'flash' ? this.flashCount : this.count) <= 0) return;
+    this.pendingThrow = { kind, elapsed: 0 };
+    sound.grenadePin();
+  }
+
+  updateThrow(dt, origin, dir, colliders) {
+    const pending = this.pendingThrow;
+    if (!pending) return false;
+    const previous = pending.elapsed;
+    const time = pending.elapsed += dt;
+    const release = 0.28;
+    if (previous < release && time >= release) {
+      this.throwGrenade(origin, dir, pending.kind, colliders);
+    }
+    if (this.throwRig) {
+      this.throwRig.visible = time < 0.48;
+      const lift = THREE.MathUtils.smoothstep(time, 0, 0.15);
+      const sweep = THREE.MathUtils.smoothstep(time, 0.15, 0.34);
+      const lower = THREE.MathUtils.smoothstep(time, 0.33, 0.48);
+      this.throwHand.position.set(0.32 - 0.22 * sweep, -0.54 + 0.57 * lift - 0.58 * lower, -0.57 - 0.57 * sweep);
+      this.throwHand.rotation.set(-0.7 * lift + 1.6 * sweep, -0.2, -0.52 + 0.6 * sweep);
+      for (const [kind, mesh] of Object.entries(this.held)) mesh.visible = kind === pending.kind && time < release;
+    }
+    if (time >= 0.48) this.pendingThrow = null;
+    return true;
+  }
+
+  reset(count = 3, flashCount = 2) {
     for (const g of this.active) this.scene.remove(g.mesh);
-    for (const r of this.rockets) this.scene.remove(r.mesh);
+    for (const r of this.rockets) {
+      this.scene.remove(r.mesh);
+      this.rocketMeshPool.push(r.mesh);
+    }
     this.active = [];
     this.rockets = [];
     this.count = count;
+    this.flashCount = flashCount;
+    this.pendingThrow = null;
+    this.flashLight.intensity = 0;
+    if (this.throwRig) this.throwRig.visible = false;
     this.rocketLight.intensity = 0;
   }
 
-  throwGrenade(origin, dir) {
-    if (this.count <= 0) return false;
-    this.count--;
-    sound.grenadePin();
+  throwGrenade(origin, dir, kind, colliders) {
+    const inventory = kind === 'flash' ? 'flashCount' : 'count';
+    if (this[inventory] <= 0) return;
+    this[inventory]--;
 
-    const mesh = new THREE.Group();
-    const fallbackBody = new THREE.Mesh(this.bodyGeo, this.bodyMat);
-    mesh.add(fallbackBody);
-    const led = new THREE.Mesh(this.ledGeo, this.ledMat);
-    led.position.y = 0.08;
-    mesh.add(led);
-
-    // Real 3D F-1 "Limonka" qo'l granatasi modelini ulash (f1_grenade.glb)
-    assets.attachWhenReady(
-      'proj_f1_grenade',
-      { mode: 'character', targetHeight: 0.145, rotY: 0 },
-      (glb) => {
-        fallbackBody.visible = false;
+    const mesh = this.buildBody(kind);
+    if (kind === 'frag') {
+      const fallback = mesh.children[0];
+      assets.attachWhenReady('proj_f1_grenade', { mode: 'character', targetHeight: 0.145, rotY: 0 }, (glb) => {
+        fallback.visible = false;
         glb.position.y = -0.072;
         mesh.add(glb);
-      }
-    );
-
-    mesh.position.copy(origin).addScaledVector(dir, 0.65);
+      });
+    }
+    const nearWall = colliders && raycastWorld(origin, dir, 0.6, colliders, false);
+    mesh.position.copy(origin).addScaledVector(dir, nearWall ? 0 : 0.42);
     this.scene.add(mesh);
-
-    const vel = dir.clone().normalize().multiplyScalar(19.0);
+    const vel = dir.clone().multiplyScalar(19);
     vel.y += 4.2;
-
-    this.active.push({ mesh, led, vel, fuse: 2.5 });
-    return true;
+    this.active.push({ mesh, kind, vel, fuse: kind === 'flash' ? 1.6 : 2.5 });
   }
 
   _buildPG7VRocketMesh() {
@@ -138,7 +203,7 @@ export class GrenadeSystem {
   /** RPG-7 PG-7V reaktiv granatasini stvoldan to'g'ri yo'nalishda uchirish */
   launchRocket(origin, dir) {
     const cleanDir = dir.clone().normalize();
-    const mesh = this._buildPG7VRocketMesh();
+    const mesh = this.rocketMeshPool.pop() || this._buildPG7VRocketMesh();
 
     const startPos = origin.clone().addScaledVector(cleanDir, 0.55);
     mesh.position.copy(startPos);
@@ -178,6 +243,7 @@ export class GrenadeSystem {
   _detonateRocket(idx, pos, onDetonate) {
     const r = this.rockets[idx];
     this.scene.remove(r.mesh);
+    this.rocketMeshPool.push(r.mesh);
     this.rockets.splice(idx, 1);
     if (this.rockets.length === 0) this.rocketLight.intensity = 0;
     this.particles.spawnExplosion(pos, 1.95, 'rpg');
@@ -185,23 +251,30 @@ export class GrenadeSystem {
     onDetonate?.(pos, 12.0, 260);
   }
 
-  update(dt, onDetonate, colliders = null, enemies = null, vehicles = null) {
+  update(dt, onDetonate, colliders = null, enemies = null, vehicles = null, onFlash = null) {
+    this.flashLight.intensity *= Math.exp(-dt * 27);
     const terrainCfg = getActiveTerrainConfig();
 
     // 1. Qo'l granatalari
     for (let i = this.active.length - 1; i >= 0; i--) {
       const g = this.active[i];
       g.fuse -= dt;
-      g.led.visible = Math.floor(g.fuse * 10) % 2 === 0;
 
       _prev.copy(g.mesh.position);
       g.vel.y -= 20 * dt;
       const stepDist = g.vel.length() * dt;
       if (colliders && stepDist > 0.001) {
         _stepDir.copy(g.vel).normalize();
-        const wHit = raycastWorld(_prev, _stepDir, stepDist + 0.12, colliders, false);
+        const wHit = raycastWorld(_prev, _stepDir, stepDist, colliders, false);
         if (wHit && wHit.tag !== 'ground') {
-          g.vel.multiplyScalar(-0.38);
+          const box = wHit.collider;
+          const point = wHit.point;
+          const dx = Math.min(Math.abs(point.x - box.minx), Math.abs(point.x - box.maxx));
+          const dy = Math.min(Math.abs(point.y - box.miny), Math.abs(point.y - box.maxy));
+          const dz = Math.min(Math.abs(point.z - box.minz), Math.abs(point.z - box.maxz));
+          const axis = dx <= dy && dx <= dz ? 'x' : dy <= dz ? 'y' : 'z';
+          g.vel.multiplyScalar(0.82);
+          g.vel[axis] *= -0.5;
           sound.grenadeBounce(wHit.point);
         }
       }
@@ -233,9 +306,18 @@ export class GrenadeSystem {
         const pos = p.clone();
         this.scene.remove(g.mesh);
         this.active.splice(i, 1);
-        this.particles.spawnExplosion(pos, 1.15, 'grenade');
-        sound.explosion(pos);
-        onDetonate?.(pos, 9.8, 165);
+        if (g.kind === 'flash') {
+          this.flashLight.position.copy(pos).y += 0.25;
+          this.flashLight.intensity = 145;
+          this.particles.spawnBlastPuff(pos, _smokeVel.set(0, 0.8, 0), 0.16, 0.95, 1.7, 0xe5efff, 0.92, true);
+          this.particles.spawnBlastPuff(pos, _smokeVel.set(0, 0.6, 0), 0.95, 0.45, 1.9, 0xa8b4be, 0.48);
+          sound.flashBurst(pos);
+          onFlash?.(pos);
+        } else {
+          this.particles.spawnExplosion(pos, 1.15, 'grenade');
+          sound.explosion(pos);
+          onDetonate?.(pos, 9.8, 165);
+        }
       }
     }
 
@@ -309,24 +391,15 @@ export class GrenadeSystem {
         hitPos = new THREE.Vector3(p.x, gy, p.z);
       }
 
-      // Reaktiv tutun va cho'g' izi
+      // Emit the trail along the segment traveled in this frame.
       r.smokeAcc += dt;
-      const interval = 0.014;
-      let steps = 0;
-      while (r.smokeAcc >= interval && steps < 4) {
+      const interval = 0.025;
+      while (r.smokeAcc >= interval) {
         r.smokeAcc -= interval;
-        steps++;
-        _smokePos.copy(p).addScaledVector(_stepDir, -0.45 - steps * 0.25);
-        _smokeVel.set((Math.random() - 0.5) * 1.3, 0.45 + Math.random() * 0.8, (Math.random() - 0.5) * 1.3);
-        this.particles.spawnOne({
-          pos: _smokePos,
-          vel: _smokeVel,
-          life: 0.62 + Math.random() * 0.38,
-          size: 0.17,
-          grow: 2.5,
-          grav: -0.45,
-          color: Math.random() < 0.26 ? 0xff922b : 0x646b75,
-        });
+        const fraction = Math.max(0, 1 - r.smokeAcc / dt);
+        _smokePos.copy(_prev).lerp(hitPos || p, fraction).addScaledVector(_stepDir, -0.24);
+        _smokeVel.set((Math.random() - 0.5) * 0.5, 0.38 + Math.random() * 0.32, (Math.random() - 0.5) * 0.5);
+        this.particles.spawnBlastPuff(_smokePos, _smokeVel, 0.58, 0.24, 2.1, 0x92949a, 0.47);
       }
 
       if (i === 0) {
