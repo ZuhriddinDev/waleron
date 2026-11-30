@@ -59,6 +59,7 @@ export class Oper707Mission3 extends Oper707MissionBase {
     this.parleyDone = false;
     this.parleyActors = [];
     this.letterRead = false;
+    this.combatEntryTime = 0;
 
     this._buildEnvironment();
   }
@@ -122,6 +123,15 @@ export class Oper707Mission3 extends Oper707MissionBase {
     this.ammoCrates.addCrate(shCx + 5.2, -218);
   }
 
+  beginWithBriefing(onDeployReady) {
+    super.beginWithBriefing(() => {
+      if (this.sector === 1 && this.openingGuardsHeld) {
+        for (const enemy of this.enemies) enemy.holdFire = true;
+      }
+      onDeployReady?.();
+    });
+  }
+
   _clearParleyActors() {
     for (const a of this.parleyActors) this.root.remove(a);
     this.parleyActors = [];
@@ -136,6 +146,7 @@ export class Oper707Mission3 extends Oper707MissionBase {
       const sx = getCanyonCenterX(8);
       this.player.reset(new THREE.Vector3(sx, getTerrainHeight(sx, 8), 8), 0);
       this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true, onlyTwoStealth: true });
+      this.squad.setStealthHoldFire(true);
 
       // Glushitelli SR-3M Vixr quroli ham tayyor turadi
       this.pickups.spawnDroppedWeapon({ weaponId: 'sr3m', pos: new THREE.Vector3(sx + 1.8, getTerrainHeight(sx + 1.8, 4), 4), yaw: 0.1 });
@@ -148,6 +159,9 @@ export class Oper707Mission3 extends Oper707MissionBase {
         { x: c2 - 3.6, z: -152, role: 'assault' },
         { x: c2 + 3.8, z: -162, role: 'assault' },
       ]);
+
+      this.openingGuardsHeld = true;
+      for (const enemy of this.enemies) enemy.holdFire = true;
 
       this.hud.showToast('CHIMYON DOVONI · GLUSHITELLI YAQINLASHUV');
       this.hud.setObjective('SOQCHILARNI SOKIN ZARARSIZLANTIRIB BOSHPANAGA YAQINLASHING', this.shelter.parleySpot);
@@ -197,9 +211,12 @@ export class Oper707Mission3 extends Oper707MissionBase {
       this.cutsceneCamera = null;
       this.shelter.letterGroup.visible = true;
       this.letterRead = false;
+      this._letterPromptReady = false;
 
       const sp = this.shelter.parleySpot;
-      this.player.reset(sp.clone().add(new THREE.Vector3(-3.2, 0, 5.0)), 0);
+      const entry = sp.clone().add(new THREE.Vector3(-3.2, 0, 10));
+      entry.y = getTerrainHeight(entry.x, entry.z);
+      this.player.reset(entry, 0);
       if (this.squad.members.length === 0) {
         this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
       }
@@ -216,7 +233,9 @@ export class Oper707Mission3 extends Oper707MissionBase {
         { x: shCx + 2.2, z: -238, role: 'assault' },
       ]);
 
-      this.hud.showToast('DUSHMAN O‘T OCHDI! BOSHPANANI TOZALANG!');
+      this.combatEntryTime = 3.5;
+      for (const enemy of this.enemies) enemy.holdFire = true;
+      this.hud.showToast('BOSHPANA YO‘LIDASIZ — PANA TOPING VA HUJUMGA TAYYORLANING!');
       this.hud.setObjective('BOSHPANA VA ATROFDAGI JANGARILARNI YO‘Q QILING', this.shelter.doorPos);
 
       this.radio.play([
@@ -276,6 +295,19 @@ export class Oper707Mission3 extends Oper707MissionBase {
   _onUpdateMission(dt, worldTime) {
     const camPos = this.getActiveCamera().position;
     this.snow?.update(dt, worldTime, camPos);
+
+    if (this.sector === 1 && this.openingGuardsHeld && this.player.pos.z <= -48) {
+      this.openingGuardsHeld = false;
+      for (const enemy of this.enemies) enemy.holdFire = false;
+      this.hud.showToast('OLDINDA SOQCHILAR — QOYALAR ORASIDAN YAQINLASHING');
+    }
+
+    if (this.sector === 3 && this.combatEntryTime > 0) {
+      this.combatEntryTime = Math.max(0, this.combatEntryTime - dt);
+      if (this.combatEntryTime === 0) {
+        for (const enemy of this.enemies) enemy.holdFire = false;
+      }
+    }
 
     // 1-bosqichda o'yinchi boshpanaga yaqinlashsa ham (hatto soqchini chetlab o'tsa ham) muzokara sahnasini boshlaymiz!
     if (this.sector === 1 && this.player.pos.distanceTo(this.shelter.parleySpot) < 18) {
