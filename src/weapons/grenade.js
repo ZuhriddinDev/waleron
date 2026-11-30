@@ -24,6 +24,7 @@ export class GrenadeSystem {
     this.particles = particles;
     this.active = [];
     this.rockets = [];
+    this.rocketMeshPool = [];
     this.count = 3;
 
     this.bodyGeo = new THREE.DodecahedronGeometry(0.075, 0);
@@ -69,7 +70,10 @@ export class GrenadeSystem {
 
   reset(count = 3) {
     for (const g of this.active) this.scene.remove(g.mesh);
-    for (const r of this.rockets) this.scene.remove(r.mesh);
+    for (const r of this.rockets) {
+      this.scene.remove(r.mesh);
+      this.rocketMeshPool.push(r.mesh);
+    }
     this.active = [];
     this.rockets = [];
     this.count = count;
@@ -138,7 +142,7 @@ export class GrenadeSystem {
   /** RPG-7 PG-7V reaktiv granatasini stvoldan to'g'ri yo'nalishda uchirish */
   launchRocket(origin, dir) {
     const cleanDir = dir.clone().normalize();
-    const mesh = this._buildPG7VRocketMesh();
+    const mesh = this.rocketMeshPool.pop() || this._buildPG7VRocketMesh();
 
     const startPos = origin.clone().addScaledVector(cleanDir, 0.55);
     mesh.position.copy(startPos);
@@ -178,6 +182,7 @@ export class GrenadeSystem {
   _detonateRocket(idx, pos, onDetonate) {
     const r = this.rockets[idx];
     this.scene.remove(r.mesh);
+    this.rocketMeshPool.push(r.mesh);
     this.rockets.splice(idx, 1);
     if (this.rockets.length === 0) this.rocketLight.intensity = 0;
     this.particles.spawnExplosion(pos, 1.95, 'rpg');
@@ -309,24 +314,15 @@ export class GrenadeSystem {
         hitPos = new THREE.Vector3(p.x, gy, p.z);
       }
 
-      // Reaktiv tutun va cho'g' izi
+      // Emit the trail along the segment traveled in this frame.
       r.smokeAcc += dt;
-      const interval = 0.014;
-      let steps = 0;
-      while (r.smokeAcc >= interval && steps < 4) {
+      const interval = 0.025;
+      while (r.smokeAcc >= interval) {
         r.smokeAcc -= interval;
-        steps++;
-        _smokePos.copy(p).addScaledVector(_stepDir, -0.45 - steps * 0.25);
-        _smokeVel.set((Math.random() - 0.5) * 1.3, 0.45 + Math.random() * 0.8, (Math.random() - 0.5) * 1.3);
-        this.particles.spawnOne({
-          pos: _smokePos,
-          vel: _smokeVel,
-          life: 0.62 + Math.random() * 0.38,
-          size: 0.17,
-          grow: 2.5,
-          grav: -0.45,
-          color: Math.random() < 0.26 ? 0xff922b : 0x646b75,
-        });
+        const fraction = Math.max(0, 1 - r.smokeAcc / dt);
+        _smokePos.copy(_prev).lerp(hitPos || p, fraction).addScaledVector(_stepDir, -0.24);
+        _smokeVel.set((Math.random() - 0.5) * 0.5, 0.38 + Math.random() * 0.32, (Math.random() - 0.5) * 0.5);
+        this.particles.spawnBlastPuff(_smokePos, _smokeVel, 0.58, 0.24, 2.1, 0x92949a, 0.47);
       }
 
       if (i === 0) {

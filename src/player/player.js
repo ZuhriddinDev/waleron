@@ -46,7 +46,8 @@ export class Player {
     this.eyeHeight = 1.65;
     this.currentFov = 75;
     this.shake = 0;
-    this.recoilAccum = 0;
+    this.recoilPitch = 0;
+    this.recoilYaw = 0;
     this.stepDist = 0;
     this.nvg = false;
 
@@ -79,7 +80,8 @@ export class Player {
     this.currentFov = 75;
     this.camera.rotation.set(0, startYaw, 0);
     this.shake = 0;
-    this.recoilAccum = 0;
+    this.recoilPitch = 0;
+    this.recoilYaw = 0;
     this.nvg = false;
     this.breathLeft = 4.0;
     this.breathCooldown = 0;
@@ -317,6 +319,9 @@ export class Player {
     }
 
     // Otish (Left Click)
+    const recoilDecay = Math.exp(-dt * 13);
+    this.recoilPitch *= recoilDecay;
+    this.recoilYaw *= recoilDecay;
     const triggerPulled = curWep.auto ? inp.isMouseDown(0) : inp.wasMousePressed(0);
     this.weapons.tickFireCooldown(callbacks.fireDelta ?? dt, triggerPulled && curWep.auto);
     if (triggerPulled) {
@@ -331,9 +336,8 @@ export class Player {
         const crouchMul = this.crouched ? 0.75 : 1.0;
         const upKick = fired.recoilUp * adsMul * crouchMul * (0.85 + Math.random() * 0.3);
         const sideKick = (Math.random() - 0.5) * 2 * fired.recoilSide * adsMul;
-        this.pitch = Math.min(1.46, this.pitch + upKick);
-        this.yaw += sideKick;
-        this.recoilAccum = Math.min(0.22, this.recoilAccum + upKick * 0.65);
+        this.recoilPitch = Math.min(fired.auto ? 0.042 : 0.078, this.recoilPitch + upKick * 0.62);
+        this.recoilYaw = THREE.MathUtils.clamp(this.recoilYaw + sideKick * 0.58, -0.019, 0.019);
         const shakeAmt = fired.id === 'rpg' ? 0.34 : fired.id === 'svd' ? 0.14 : fired.id === 'pkm' ? 0.068 : 0.055;
         this.addShake(shakeAmt);
 
@@ -359,10 +363,6 @@ export class Player {
           callbacks.onPlayerShot?.(this.camera.position.clone(), shotDir, fired, p > 0);
         }
       }
-    } else if (this.recoilAccum > 0) {
-      const rec = Math.min(this.recoilAccum, dt * 0.48);
-      this.pitch -= rec;
-      this.recoilAccum -= rec;
     }
 
     // Kamera pozitsiyasi, Head Bob, Landing Dip va sozlanuvchi FOV
@@ -389,7 +389,7 @@ export class Player {
     this.slideRoll = (this.slideRoll || 0) + (targetRoll - (this.slideRoll || 0)) * (1 - Math.exp(-12 * dt));
 
     this.camera.position.set(this.pos.x, this.pos.y + this.eyeHeight + headBobOffset, this.pos.z);
-    this.camera.rotation.set(this.pitch + sy - this.landDip * 0.35, this.yaw + sx, this.slideRoll);
+    this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch + this.recoilPitch, -1.46, 1.46) + sy - this.landDip * 0.35, this.yaw + this.recoilYaw + sx, this.slideRoll);
 
     this.weapons.update(dt, {
       adsWanted,
@@ -403,8 +403,10 @@ export class Player {
   }
 
   getAimDirection(out = new THREE.Vector3()) {
-    const cp = Math.cos(this.pitch);
-    return out.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp).normalize();
+    const pitch = THREE.MathUtils.clamp(this.pitch + this.recoilPitch, -1.46, 1.46);
+    const yaw = this.yaw + this.recoilYaw;
+    const cp = Math.cos(pitch);
+    return out.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
   }
 
   /**
