@@ -60,6 +60,8 @@ export class CheckpointManager {
     player.vel.set(0, 0, 0);
     player.yaw = Number(d.playerYaw) || 0;
     player.pitch = 0;
+    player.recoilPitch = 0;
+    player.recoilYaw = 0;
     player.hp = 100;
     player.alive = true;
     player.timeSinceHit = 10;
