@@ -267,7 +267,14 @@ export class GrenadeSystem {
         _stepDir.copy(g.vel).normalize();
         const wHit = raycastWorld(_prev, _stepDir, stepDist, colliders, false);
         if (wHit && wHit.tag !== 'ground') {
-          g.vel.multiplyScalar(-0.38);
+          const box = wHit.collider;
+          const point = wHit.point;
+          const dx = Math.min(Math.abs(point.x - box.minx), Math.abs(point.x - box.maxx));
+          const dy = Math.min(Math.abs(point.y - box.miny), Math.abs(point.y - box.maxy));
+          const dz = Math.min(Math.abs(point.z - box.minz), Math.abs(point.z - box.maxz));
+          const axis = dx <= dy && dx <= dz ? 'x' : dy <= dz ? 'y' : 'z';
+          g.vel.multiplyScalar(0.82);
+          g.vel[axis] *= -0.5;
           sound.grenadeBounce(wHit.point);
         }
       }

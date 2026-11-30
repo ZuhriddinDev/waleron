@@ -1067,6 +1067,7 @@ export class FirstPersonWeapons {
     this.cooldown = 0;
     this.reloadLeft = 0;
     this.reloadStage = 0;
+    this.readyTime = 0;
     this.switchT = 0;
     this.kickZ = 0;
     this.kickPitch = 0;
@@ -1226,6 +1227,11 @@ export class FirstPersonWeapons {
     this.hemi.intensity = on ? 2.05 : 1.35;
   }
 
+  readyForDeployment() {
+    this.readyTime = 0.86;
+    this.switchT = 1;
+  }
+
   switchTo(idx) {
     if (idx === this.activeIdx || !this.weapons[idx]) return;
     this.reloadLeft = 0;
@@ -1319,7 +1325,7 @@ export class FirstPersonWeapons {
 
   tryFire(worldCamPos, worldCamDir) {
     const w = this.current;
-    if (this.cooldown > 0 || this.reloadLeft > 0 || this.switchT > 0.25 || this.stimT > 0.28) return null;
+    if (this.readyTime > 0 || this.cooldown > 0 || this.reloadLeft > 0 || this.switchT > 0.25 || this.stimT > 0.28) return null;
     if (w.mag <= 0) {
       this.cooldown = 0.25;
       sound.emptyClick();
@@ -1386,6 +1392,9 @@ export class FirstPersonWeapons {
 
   update(dt, { adsWanted, moveSpeed, onGround, sprinting, sliding = false, lookDX, lookDY }) {
     const w = this.current;
+    const previousReady = this.readyTime;
+    this.readyTime = Math.max(0, this.readyTime - dt);
+    if (previousReady > 0.32 && this.readyTime <= 0.32) sound.reloadStep('bolt');
     if (this.switchT > 0) this.switchT = Math.max(0, this.switchT - dt * 3.4);
     if (this.inspectT > 0) {
       if (adsWanted || sprinting) this.inspectT = 0;
@@ -1557,7 +1566,10 @@ export class FirstPersonWeapons {
       ud.mag.position.y = magY0;
       ud.mag.visible = w.id === 'rpg' ? w.mag > 0 : true;
       ud.bolt.position.z = boltZ0 + Math.min(0.065, this.kickZ * 1.05);
-      this._placeHands(0, 0);
+      const reach = this.readyTime > 0 ? Math.sin(Math.PI * THREE.MathUtils.smoothstep(0.86 - this.readyTime, 0.18, 0.72)) : 0;
+      ud.bolt.position.z += reach * 0.065;
+      rz -= reach * 0.17;
+      this._placeHands(0, reach);
     }
 
     this.holder.rotation.set(rx, ry, rz);
