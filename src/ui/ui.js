@@ -462,7 +462,10 @@ export class UIManager {
     const activeMeta = OPER707_MISSIONS[this.carouselIndex] || OPER707_MISSIONS[0];
     const heroPreview = getMissionPreviewDataUrl(activeMeta);
     const prog = loadOper707Progress();
-    const completedSet = new Set(prog.completed || []);
+    const completedIds = Array.isArray(prog.completed)
+      ? prog.completed
+      : Object.keys(prog.completed || {}).filter((k) => prog.completed[k]);
+    const completedSet = new Set(completedIds);
 
     this.root.innerHTML = `
       <div class="screen archive-screen anim-enter" id="archive-screen">
@@ -550,7 +553,10 @@ export class UIManager {
     }
 
     const prog = loadOper707Progress();
-    const completedSet = new Set(prog.completed || []);
+    const completedIds = Array.isArray(prog.completed)
+      ? prog.completed
+      : Object.keys(prog.completed || {}).filter((k) => prog.completed[k]);
+    const completedSet = new Set(completedIds);
     const unlocked = isMissionUnlocked(activeMeta.id);
     const done = completedSet.has(activeMeta.id);
     const cpInfo = this.getSavedCheckpointInfo?.(activeMeta.id);
