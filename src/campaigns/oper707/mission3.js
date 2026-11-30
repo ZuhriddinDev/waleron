@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { setActiveTerrain, getTerrainHeight, getCanyonCenterX } from '../../engine/physics.js';
+import { setActiveTerrain, getTerrainHeight, getCanyonCenterX, makeBoxCollider } from '../../engine/physics.js';
 import { createMapHelpers } from '../../level/mapBuilder.js';
 import { Oper707MissionBase } from './shared/oper707Shared.js';
 import {
@@ -60,6 +60,7 @@ export class Oper707Mission3 extends Oper707MissionBase {
     this.parleyActors = [];
     this.letterRead = false;
     this.combatEntryTime = 0;
+    this.combatEntryGuards = [];
 
     this._buildEnvironment();
   }
@@ -120,6 +121,15 @@ export class Oper707Mission3 extends Oper707MissionBase {
     this.map.addSandbagWall(shCx - 6.2, -220, 4.2, 0.18);
     this.map.addSandbagWall(shCx + 6.2, -220, 4.2, -0.18);
     this.map.addBarrel(shCx - 5.2, -226);
+    const approach = this.shelter.parleySpot;
+    const coverX = approach.x - 3.1;
+    const coverZ = approach.z + 7.9;
+    const coverY = getTerrainHeight(coverX, coverZ) + 1.025;
+    const cover = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.05, 1.26), this.map.mats.concrete);
+    cover.position.set(coverX, coverY, coverZ);
+    cover.castShadow = cover.receiveShadow = true;
+    this.root.add(cover);
+    this.colliders.push(makeBoxCollider(coverX, coverY, coverZ, 3.6, 2.05, 1.26, 'concrete'));
     this.ammoCrates.addCrate(shCx + 5.2, -218);
   }
 
@@ -233,9 +243,10 @@ export class Oper707Mission3 extends Oper707MissionBase {
         { x: shCx + 2.2, z: -238, role: 'assault' },
       ]);
 
-      this.combatEntryTime = 3.5;
-      for (const enemy of this.enemies) enemy.holdFire = true;
-      this.hud.showToast('BOSHPANA YO‘LIDASIZ — PANA TOPING VA HUJUMGA TAYYORLANING!');
+      this.combatEntryTime = 0;
+      this.combatEntryGuards = this.enemies.slice();
+      for (const enemy of this.combatEntryGuards) enemy.holdFire = true;
+      this.hud.showToast('BETON PANA ORQASIDASIZ — PANA ORTIDAN HUJUMNI BOSHLANG');
       this.hud.setObjective('BOSHPANA VA ATROFDAGI JANGARILARNI YO‘Q QILING', this.shelter.doorPos);
 
       this.radio.play([
@@ -302,10 +313,11 @@ export class Oper707Mission3 extends Oper707MissionBase {
       this.hud.showToast('OLDINDA SOQCHILAR — QOYALAR ORASIDAN YAQINLASHING');
     }
 
-    if (this.sector === 3 && this.combatEntryTime > 0) {
-      this.combatEntryTime = Math.max(0, this.combatEntryTime - dt);
-      if (this.combatEntryTime === 0) {
-        for (const enemy of this.enemies) enemy.holdFire = false;
+    if (this.sector === 3 && this.combatEntryGuards.length > 0) {
+      this.combatEntryTime += dt;
+      if (this.combatEntryTime >= 3.5) {
+        this.combatEntryGuards.shift().holdFire = false;
+        this.combatEntryTime -= 0.85;
       }
     }
 
