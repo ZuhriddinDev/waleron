@@ -67,8 +67,10 @@ export class SoundEngine {
       music: this.ctx.createGain(),
       sfx: this.ctx.createGain(),
       weapon: this.ctx.createGain(),
+      vehicle: this.ctx.createGain(),
       env: this.ctx.createGain(),
       voice: this.ctx.createGain(),
+      radio: this.ctx.createGain(),
     };
     for (const b of Object.values(this.buses)) b.connect(this.master);
 
@@ -151,12 +153,14 @@ export class SoundEngine {
 
   _syncBusGains() {
     if (!this.master) return;
-    this.master.gain.value = this.volumes.masterVolume;
-    this.buses.music.gain.value = this.volumes.musicVolume;
-    this.buses.sfx.gain.value = this.volumes.sfxVolume;
-    this.buses.weapon.gain.value = this.volumes.weaponVolume;
-    this.buses.env.gain.value = this.volumes.envVolume;
-    this.buses.voice.gain.value = this.volumes.voiceVolume;
+    this.master.gain.value = this.volumes.masterVolume ?? 0.82;
+    this.buses.music.gain.value = this.volumes.musicVolume ?? 0.55;
+    this.buses.sfx.gain.value = this.volumes.sfxVolume ?? 0.85;
+    this.buses.weapon.gain.value = this.volumes.weaponVolume ?? 0.90;
+    if (this.buses.vehicle) this.buses.vehicle.gain.value = this.volumes.vehicleVolume ?? 0.85;
+    this.buses.env.gain.value = this.volumes.envVolume ?? 0.75;
+    this.buses.voice.gain.value = this.volumes.voiceVolume ?? 0.95;
+    if (this.buses.radio) this.buses.radio.gain.value = this.volumes.radioVolume ?? 0.92;
   }
 
   applyAudioSettings(audioCfg = {}) {

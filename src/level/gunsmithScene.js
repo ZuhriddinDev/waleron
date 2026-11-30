@@ -33,37 +33,37 @@ export function buildGunsmithStudioScene(scene) {
   root.name = 'gunsmith_studio_root';
   scene.add(root);
 
-  // 1. Professional 3-Nuqtali Qurol Studiyasi Yoritilishi
-  const hemi = new THREE.HemisphereLight(0x9ec5ff, 0x151922, 1.35);
-  const keySpot = new THREE.SpotLight(0xfff1dc, 42, 14, Math.PI * 0.34, 0.55, 1.4);
-  keySpot.position.set(1.2, 2.75, 2.1);
-  keySpot.target.position.set(0, 1.05, 0);
+  // 1. Maxfiy OPER 707 Yer Osti Qurolxona Yoritilishi (Studiyaviy 3-nuqtali boshqariladigan nur)
+  const hemi = new THREE.HemisphereLight(0xc2d4ea, 0x10131a, 1.25);
+  const keySpot = new THREE.SpotLight(0xfff4e4, 46, 15, Math.PI * 0.34, 0.58, 1.35);
+  keySpot.position.set(1.15, 2.85, 2.15);
+  keySpot.target.position.set(0, 1.06, 0);
   keySpot.castShadow = true;
   keySpot.shadow.mapSize.set(1024, 1024);
   keySpot.shadow.bias = -0.0003;
 
-  const rimCyan = new THREE.DirectionalLight(0x5ba8ff, 1.45);
-  rimCyan.position.set(-2.4, 1.8, -2.2);
+  const rimSteel = new THREE.DirectionalLight(0x7ca2cf, 1.35);
+  rimSteel.position.set(-2.5, 1.9, -2.3);
 
-  const rimCrimson = new THREE.PointLight(0xdc2626, 2.6, 5.5);
-  rimCrimson.position.set(1.55, 1.18, -1.35);
+  const rimCrimson = new THREE.PointLight(0x991b1b, 2.2, 5.2);
+  rimCrimson.position.set(1.75, 1.28, -1.55);
 
-  const underFill = new THREE.DirectionalLight(0xdbeafe, 0.65);
-  underFill.position.set(0.4, 0.3, 2.2);
+  const underFill = new THREE.DirectionalLight(0xd6e2f0, 0.58);
+  underFill.position.set(0.35, 0.32, 2.2);
 
   const flashLight = new THREE.PointLight(0xffaa3b, 0, 5.5);
-  root.add(hemi, keySpot, keySpot.target, rimCyan, rimCrimson, underFill, flashLight);
+  root.add(hemi, keySpot, keySpot.target, rimSteel, rimCrimson, underFill, flashLight);
 
-  // 2. Harbiy Ustaxona Stoli, Taktik Gilamcha va Orqa Fon Detallari
+  // 2. Maxfiy Yer Osti Qurolxona (Brushed Metal devorlar, qurol javonlari va po'lat tekshiruv platformasi)
   const cTex = pbr.concreteTextures(6, 6);
   const mTex = pbr.gunmetalTextures();
   const wTex = pbr.woodTextures(2, 2);
 
   const floorMat = new THREE.MeshStandardMaterial({
-    color: 0x10141c,
+    color: 0x0d1016,
     map: cTex.map,
-    roughness: 0.88,
-    metalness: 0.16,
+    roughness: 0.86,
+    metalness: 0.22,
   });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(18, 18), floorMat);
   floor.rotation.x = -Math.PI / 2;
@@ -71,77 +71,66 @@ export function buildGunsmithStudioScene(scene) {
   root.add(floor);
 
   const benchSteel = new THREE.MeshStandardMaterial({
-    color: 0x1a2029,
+    color: 0x191f28,
     bumpMap: mTex.bumpMap,
     bumpScale: 0.006,
-    metalness: 0.82,
-    roughness: 0.34,
+    metalness: 0.84,
+    roughness: 0.32,
   });
-  const matPadMat = new THREE.MeshStandardMaterial({
-    color: 0x11161e,
-    roughness: 0.78,
-    metalness: 0.12,
+  const darkMetal = new THREE.MeshStandardMaterial({
+    color: 0x11151c,
+    bumpMap: mTex.bumpMap,
+    bumpScale: 0.005,
+    metalness: 0.78,
+    roughness: 0.42,
   });
-  const crimsonGlowMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-  const cyanLineMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28 });
+  const crimsonAccentMat = new THREE.MeshBasicMaterial({ color: 0xb91c1c });
 
-  // Asosiy po'lat dastgoh stoli (balandligi Y = 0.78m)
-  const tableTop = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.07, 1.32), benchSteel);
-  tableTop.position.set(0, 0.745, 0);
+  // Asosiy og'ir po'lat dastgoh (balandligi Y = 0.78m)
+  const tableTop = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.08, 1.38), benchSteel);
+  tableTop.position.set(0, 0.74, 0);
   tableTop.receiveShadow = true;
   root.add(tableTop);
 
-  // Stol old qirrasidagi WALERON qizil LED chizig'i
-  const ledStrip = new THREE.Mesh(new THREE.BoxGeometry(2.82, 0.008, 0.012), crimsonGlowMat);
-  ledStrip.position.set(0, 0.745, 0.662);
+  // Cheklangan to'q qizil taktik chegara chizig'i (ortiqcha neon yo'q!)
+  const ledStrip = new THREE.Mesh(new THREE.BoxGeometry(2.96, 0.006, 0.010), crimsonAccentMat);
+  ledStrip.position.set(0, 0.74, 0.692);
   root.add(ledStrip);
 
-  // Qurol ostidagi chizmakashlik taktik rezina gilamchasi (Gunsmith Mat)
-  const gunMat = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.010, 0.76), matPadMat);
-  gunMat.position.set(0, 0.785, 0.02);
+  // Qurol ostidagi tekis qora rezina-metall plita
+  const gunMat = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.012, 0.78), darkMetal);
+  gunMat.position.set(0, 0.786, 0.02);
   gunMat.receiveShadow = true;
   root.add(gunMat);
 
-  for (let gx = -3; gx <= 3; gx++) {
-    const line = new THREE.Mesh(new THREE.PlaneGeometry(0.003, 0.68), cyanLineMat);
-    line.rotation.x = -Math.PI / 2;
-    line.position.set(gx * 0.22, 0.791, 0.02);
-    root.add(line);
-  }
-  const hLine = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 0.003), cyanLineMat);
-  hLine.rotation.x = -Math.PI / 2;
-  hLine.position.set(0, 0.791, 0.02);
-  root.add(hLine);
-
-  // Aylanuvchi Taktik Podium Halqasi
-  const pedestalBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.026, 32), benchSteel);
-  pedestalBase.position.set(0, 0.802, 0.02);
+  // Aylanuvchi Tekshiruv Platformasi (Machined Gunmetal Turntable)
+  const pedestalBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.028, 36), benchSteel);
+  pedestalBase.position.set(0, 0.804, 0.02);
   const pedestalRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.245, 0.255, 40),
-    new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
+    new THREE.RingGeometry(0.285, 0.294, 48),
+    new THREE.MeshBasicMaterial({ color: 0xb91c1c, side: THREE.DoubleSide })
   );
   pedestalRing.rotation.x = -Math.PI / 2;
-  pedestalRing.position.set(0, 0.816, 0.02);
+  pedestalRing.position.set(0, 0.819, 0.02);
   root.add(pedestalBase, pedestalRing);
 
-  // Stol ustidagi bezak harbiy detallar (o'q yashigi, mis patronlar, asboblar qutisi)
-  const crateMat = new THREE.MeshStandardMaterial({ color: 0x32402b, map: wTex.map, roughness: 0.76 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xdca83a, metalness: 0.92, roughness: 0.20 });
-  const copperMat = new THREE.MeshStandardMaterial({ color: 0xb86b35, metalness: 0.86, roughness: 0.26 });
+  // Stol ustidagi harbiy detallar (o'q yashigi, mis patronlar, muhandislik keysi)
+  const crateMat = new THREE.MeshStandardMaterial({ color: 0x2a3326, map: wTex.map, roughness: 0.78 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xc99a36, metalness: 0.90, roughness: 0.22 });
+  const copperMat = new THREE.MeshStandardMaterial({ color: 0xa6602e, metalness: 0.84, roughness: 0.28 });
 
   const ammoCan = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.20, 0.18), crateMat);
-  ammoCan.position.set(-1.05, 0.88, -0.34);
-  ammoCan.rotation.y = 0.34;
+  ammoCan.position.set(-1.12, 0.88, -0.34);
+  ammoCan.rotation.y = 0.32;
   ammoCan.castShadow = true;
   root.add(ammoCan);
 
-  const toolCase = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.32), benchSteel);
-  toolCase.position.set(1.04, 0.835, -0.30);
-  toolCase.rotation.y = -0.28;
+  const toolCase = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.32), darkMetal);
+  toolCase.position.set(1.10, 0.835, -0.32);
+  toolCase.rotation.y = -0.26;
   toolCase.castShadow = true;
   root.add(toolCase);
 
-  // Stol burchagida terilgan 5 ta 7.62mm mis patron
   for (let i = 0; i < 5; i++) {
     const cartridge = new THREE.Group();
     const casing = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.0065, 0.044, 10), brassMat);
@@ -149,27 +138,48 @@ export function buildGunsmithStudioScene(scene) {
     bullet.position.y = 0.032;
     cartridge.add(casing, bullet);
     if (i < 4) {
-      cartridge.position.set(-0.76 + i * 0.022, 0.812, 0.26 + (i % 2) * 0.012);
+      cartridge.position.set(-0.82 + i * 0.022, 0.812, 0.28 + (i % 2) * 0.012);
     } else {
       cartridge.rotation.z = Math.PI / 2;
       cartridge.rotation.y = 0.45;
-      cartridge.position.set(-0.66, 0.796, 0.29);
+      cartridge.position.set(-0.72, 0.796, 0.31);
     }
     root.add(cartridge);
   }
 
-  // Orqa devor qurol javoni silueti (chuqurlik hissini berish uchun)
+  // Yer osti bunkeri orqa po'lat devori, ustunlar, qurol javoni (Weapon Racks) va shift yoritgichi!
   const backWall = new THREE.Mesh(
-    new THREE.BoxGeometry(7.5, 3.6, 0.12),
-    new THREE.MeshStandardMaterial({ color: 0x0c1017, roughness: 0.85, metalness: 0.28 })
+    new THREE.BoxGeometry(8.6, 3.8, 0.16),
+    new THREE.MeshStandardMaterial({ color: 0x0b0e14, bumpMap: mTex.bumpMap, bumpScale: 0.01, roughness: 0.76, metalness: 0.42 })
   );
-  backWall.position.set(0, 1.8, -2.35);
+  backWall.position.set(0, 1.85, -2.35);
   root.add(backWall);
 
+  // Shiftdagi po'lat balka va studiyaviy softbox chirog'i
+  const gantry = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.12, 0.22), darkMetal);
+  gantry.position.set(0, 2.75, 0.15);
+  const softbox = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.04, 0.34), new THREE.MeshBasicMaterial({ color: 0xe6eef8 }));
+  softbox.position.set(0, 2.68, 0.15);
+  root.add(gantry, softbox);
+
   for (let p = -2; p <= 2; p++) {
-    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.10, 3.4, 0.16), benchSteel);
-    pillar.position.set(p * 1.45, 1.7, -2.26);
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.6, 0.18), benchSteel);
+    pillar.position.set(p * 1.55, 1.8, -2.24);
     root.add(pillar);
+  }
+
+  // Orqa devorda chap va o'ng tomonda qurol javonlari (Armory Wall Racks + siluet stvollar)
+  for (const rackX of [-2.25, 2.25]) {
+    const rackPanel = new THREE.Mesh(new THREE.BoxGeometry(1.32, 1.48, 0.06), darkMetal);
+    rackPanel.position.set(rackX, 1.55, -2.24);
+    root.add(rackPanel);
+    for (let r = 0; r < 3; r++) {
+      const shelfBar = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.025, 0.09), benchSteel);
+      shelfBar.position.set(rackX, 1.15 + r * 0.40, -2.20);
+      const rifleBar = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.055, 0.04), benchSteel);
+      rifleBar.position.set(rackX, 1.24 + r * 0.40, -2.18);
+      root.add(shelfBar, rifleBar);
+    }
   }
 
   // 3. 360° Aylanuvchi Qurol Markazi (Turntable Pivot)
@@ -266,6 +276,41 @@ export function buildGunsmithStudioScene(scene) {
   let flashTimer = 0;
   let camShake = 0;
 
+  let defaultZoomForWeapon = 0.96;
+  const _frameBox = new THREE.Box3();
+  const _frameSize = new THREE.Vector3();
+  const _frameCenter = new THREE.Vector3();
+
+  /**
+   * Tanlangan qurolning real 3D chegarasidan (Bounding Box) avtomatik markazlashtirish va
+   * ideal kamera masofasini hisoblaydi (butun qurol ekranga chiroyli va kesilmasdan sig'adi!)
+   */
+  function autoFrameActiveWeapon(resetZoom = true) {
+    const activeMesh = meshes[activeWeaponId];
+    if (!activeMesh) return;
+    const prevRot = turntable.rotation.clone();
+    const prevScale = turntable.scale.clone();
+    turntable.rotation.set(0, 0, 0);
+    turntable.scale.set(1, 1, 1);
+    activeMesh.position.set(0, 0, 0);
+    turntable.updateMatrixWorld(true);
+
+    _frameBox.setFromObject(activeMesh);
+    if (!_frameBox.isEmpty()) {
+      _frameBox.getCenter(_frameCenter);
+      _frameBox.getSize(_frameSize);
+      // Qurol geometrik markazini turntable markaziga keltirish
+      turntable.worldToLocal(_frameCenter);
+      activeMesh.position.set(-_frameCenter.x, -_frameCenter.y, -_frameCenter.z);
+
+      const span = Math.max(_frameSize.x, _frameSize.y * 1.5, _frameSize.z, 0.28);
+      defaultZoomForWeapon = Math.max(0.56, Math.min(1.22, span * 0.92 + 0.18));
+      if (resetZoom) targetZoom = defaultZoomForWeapon;
+    }
+    turntable.rotation.copy(prevRot);
+    turntable.scale.copy(prevScale);
+  }
+
   function ensureStudioGLB(id) {
     if (glbLoaded.has(id) || !glbSpecs[id]) return;
     glbLoaded.add(id);
@@ -290,11 +335,12 @@ export function buildGunsmithStudioScene(scene) {
         glb.name = `studio_glb_${id}`;
         targetGroup.add(glb);
         applyAttachments3D(targetGroup, id);
+        if (id === activeWeaponId) autoFrameActiveWeapon(true);
       }
     );
   }
 
-  function syncWeaponModel(playPop = true) {
+  function syncWeaponModel(playPop = true, resetZoom = false) {
     for (const [id, m] of Object.entries(meshes)) {
       m.visible = id === activeWeaponId;
     }
@@ -302,13 +348,14 @@ export function buildGunsmithStudioScene(scene) {
     if (!activeMesh) return;
     ensureStudioGLB(activeWeaponId);
     applyAttachments3D(activeMesh, activeWeaponId);
+    autoFrameActiveWeapon(resetZoom);
     if (activeMesh.userData?.muzzle) {
       activeMesh.userData.muzzle.add(flashGroup);
     }
     if (playPop) popScale = 1.045;
   }
 
-  syncWeaponModel(false);
+  syncWeaponModel(false, true);
 
   const _worldMuzzle = new THREE.Vector3();
   const _worldForward = new THREE.Vector3();
@@ -327,24 +374,23 @@ export function buildGunsmithStudioScene(scene) {
       if (!meshes[weaponId]) return;
       activeWeaponId = weaponId;
       sound.weaponPickup?.();
-      syncWeaponModel(true);
+      syncWeaponModel(true, true);
     },
 
     refreshAttachments() {
       sound.reloadStep?.('in');
-      syncWeaponModel(true);
+      syncWeaponModel(true, false);
     },
 
     setCategoryFocus(catId) {
       const cat = GUNSMITH_CATEGORIES.find((c) => c.id === catId);
       if (!cat) {
         focusOffset.set(0, 0, 0);
-        targetZoom = 0.96;
+        targetZoom = defaultZoomForWeapon;
         return;
       }
-      // Qurol aylanishiga qarab tanlangan qismga engil e'tibor qaratish
-      focusOffset.set(cat.camFocus.zOff * -0.42, cat.camFocus.yOff, 0);
-      targetZoom = activeWeaponId === 'pm' ? cat.camFocus.zoom * 0.68 : cat.camFocus.zoom;
+      focusOffset.set(cat.camFocus.zOff * -0.35, cat.camFocus.yOff, 0);
+      targetZoom = Math.max(0.52, defaultZoomForWeapon * (cat.camFocus.zoom / 0.96));
     },
 
     rotateBy(dx, dy) {
@@ -355,14 +401,14 @@ export function buildGunsmithStudioScene(scene) {
 
     zoomBy(wheelDelta) {
       const step = wheelDelta > 0 ? 0.09 : -0.09;
-      targetZoom = Math.max(0.46, Math.min(1.48, targetZoom + step));
+      targetZoom = Math.max(0.42, Math.min(1.52, targetZoom + step));
     },
 
     resetView() {
       autoSpin = false;
       targetYaw = Math.PI * 0.40;
       targetPitch = 0.08;
-      targetZoom = activeWeaponId === 'pm' ? 0.68 : 0.96;
+      targetZoom = defaultZoomForWeapon;
       focusOffset.set(0, 0, 0);
     },
 

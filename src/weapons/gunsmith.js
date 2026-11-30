@@ -15,6 +15,72 @@ import * as THREE from 'three';
 
 const GUNSMITH_STORAGE_KEY = 'waleron_gunsmith_v1';
 
+export const WEAPON_CLASSES = [
+  { id: 'assault', label: 'HUJUM MILTIQLARI', short: 'HUJUM' },
+  { id: 'smg',     label: 'PISTOLET-PULEMYOT', short: 'SMG' },
+  { id: 'sniper',  label: 'MERGAN MILTIQLARI', short: 'MERGAN' },
+  { id: 'lmg',     label: 'PULEMYOTLAR',       short: 'PULEMYOT' },
+  { id: 'shotgun', label: 'DROBOVIKLAR',       short: 'DROBOVIK' },
+  { id: 'pistol',  label: 'PISTOLETLAR',       short: 'PISTOLET' },
+  { id: 'special', label: 'MAXSUS QUROLLAR',   short: 'MAXSUS' },
+];
+
+export const WEAPON_CLASS_MAP = {
+  ak74: 'assault',
+  akm: 'assault',
+  m4: 'assault',
+  sr3m: 'assault',
+  aksu: 'assault',
+  vityaz: 'smg',
+  svd: 'sniper',
+  orsis: 'sniper',
+  pkp: 'lmg',
+  pkm: 'lmg',
+  shotgun: 'shotgun',
+  pm: 'pistol',
+  rpg: 'special',
+};
+
+export function getWeaponThumbSVG(weaponId) {
+  const cls = WEAPON_CLASS_MAP[weaponId] || 'assault';
+  if (cls === 'pistol') {
+    return `<svg viewBox="0 0 120 44" fill="none" aria-hidden="true"><path d="M32 14 H86 V22 H60 L54 36 H42 L46 22 H32 Z" fill="currentColor" opacity="0.88"/><rect x="52" y="22" width="12" height="5" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>`;
+  }
+  if (cls === 'sniper') {
+    return `<svg viewBox="0 0 120 44" fill="none" aria-hidden="true"><path d="M6 20 H26 L34 17 H74 L76 19 H114 V22 H76 L72 25 H52 L48 31 H42 L44 24 H24 L12 29 H6 Z" fill="currentColor" opacity="0.9"/><rect x="42" y="10" width="24" height="5" rx="1" fill="#dc2626"/><path d="M46 15 V17 M62 15 V17" stroke="currentColor" stroke-width="1.8"/></svg>`;
+  }
+  if (cls === 'lmg') {
+    return `<svg viewBox="0 0 120 44" fill="none" aria-hidden="true"><path d="M8 18 H28 L34 15 H84 V18 H112 V22 H84 L80 25 H62 V35 H46 V25 H30 L14 29 H8 Z" fill="currentColor" opacity="0.9"/><path d="M88 23 L96 36 M84 23 L78 36" stroke="currentColor" stroke-width="2"/><rect x="48" y="25" width="12" height="9" fill="#dc2626" opacity="0.72"/></svg>`;
+  }
+  if (cls === 'shotgun') {
+    return `<svg viewBox="0 0 120 44" fill="none" aria-hidden="true"><path d="M10 22 L28 18 H108 V21 H64 V25 H40 L20 31 H10 Z" fill="currentColor" opacity="0.9"/><rect x="66" y="22" width="22" height="5" rx="1" fill="#dc2626" opacity="0.8"/></svg>`;
+  }
+  if (cls === 'special') {
+    return `<svg viewBox="0 0 120 44" fill="none" aria-hidden="true"><path d="M10 21 H88 L100 15 L112 22 L100 29 L88 24 H10 Z" fill="currentColor" opacity="0.92"/><path d="M10 17 L18 21 L10 26 Z" fill="#dc2626"/><rect x="42" y="24" width="6" height="10" fill="currentColor"/><rect x="62" y="24" width="6" height="9" fill="currentColor"/></svg>`;
+  }
+  if (cls === 'smg') {
+    return `<svg viewBox="0 0 120 44" fill="none" aria-hidden="true"><path d="M20 18 H38 L44 15 H82 V18 H98 V22 H82 L76 25 H62 L66 36 H58 L54 25 H40 L36 33 H28 L32 23 H20 Z" fill="currentColor" opacity="0.9"/><rect x="52" y="11" width="14" height="3.5" fill="#dc2626"/></svg>`;
+  }
+  // Assault rifle
+  return `<svg viewBox="0 0 120 44" fill="none" aria-hidden="true"><path d="M10 19 H30 L38 16 H82 V18 H108 V21 H82 L76 24 H64 L69 36 H60 L55 24 H42 L38 33 H31 L35 23 H22 L10 27 Z" fill="currentColor" opacity="0.9"/><rect x="48" y="11" width="16" height="4" fill="#dc2626" opacity="0.85"/></svg>`;
+}
+
+export function getAttachmentIconSVG(catId, optId) {
+  if (catId === 'optic') {
+    return `<svg viewBox="0 0 36 24" fill="none"><circle cx="18" cy="12" r="8" stroke="currentColor" stroke-width="1.6"/><path d="M18 2 V6 M18 18 V22 M8 12 H12 M24 12 H28" stroke="currentColor" stroke-width="1.4"/><circle cx="18" cy="12" r="2" fill="${optId === 'iron' ? '#94a3b8' : '#ef4444'}"/></svg>`;
+  }
+  if (catId === 'muzzle') {
+    return `<svg viewBox="0 0 36 24" fill="none"><rect x="4" y="9" width="10" height="6" fill="currentColor" opacity="0.65"/><rect x="14" y="7" width="18" height="10" rx="1.5" stroke="currentColor" stroke-width="1.6"/><path d="M19 7 V17 M24 7 V17" stroke="#ef4444" stroke-width="1.2"/></svg>`;
+  }
+  if (catId === 'underbarrel') {
+    return `<svg viewBox="0 0 36 24" fill="none"><rect x="4" y="6" width="28" height="4" fill="currentColor" opacity="0.75"/><path d="M14 10 H21 L19 20 H15 Z" fill="currentColor"/><circle cx="28" cy="12" r="2.2" fill="${optId.includes('green') ? '#22c55e' : optId.includes('red') ? '#ef4444' : '#94a3b8'}"/></svg>`;
+  }
+  if (catId === 'mag') {
+    return `<svg viewBox="0 0 36 24" fill="none"><path d="M12 4 H22 L25 20 H14 Z" stroke="currentColor" stroke-width="1.6" fill="rgba(255,255,255,0.06)"/><path d="M15 8 H20 M16 12 H21 M16 16 H22" stroke="#ef4444" stroke-width="1.4"/></svg>`;
+  }
+  return `<svg viewBox="0 0 36 24" fill="none"><rect x="5" y="5" width="26" height="14" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M5 13 L13 7 L21 15 L31 9" stroke="#ef4444" stroke-width="1.5"/></svg>`;
+}
+
 export const GUNSMITH_WEAPONS = [
   {
     id: 'ak74',

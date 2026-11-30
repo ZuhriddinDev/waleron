@@ -139,11 +139,27 @@ let launchToken = 0;
 let state = 'MENU'; // 'MENU' | 'BRIEFING' | 'INTRO' | 'PLAYING' | 'PAUSED' | 'DEAD' | 'VICTORY'
 let worldTime = 0;
 
+// Real FPS o'lchagich (faqat Tizim -> FPS Ko'rsatkichi yoqilganda ekranda ko'rinadi)
+const fpsBadge = document.createElement('div');
+fpsBadge.id = 'gameplay-fps-counter';
+fpsBadge.className = 'gameplay-fps-counter hidden';
+fpsBadge.textContent = '-- FPS';
+document.body.appendChild(fpsBadge);
+let _fpsFrames = 0;
+let _fpsLastTs = performance.now();
+
 function applyAllSettings(cfg = settings.current) {
   renderer.applyGraphicsSettings(cfg.graphics, scene);
   particles.setEffectsQuality(cfg.graphics.effectsQuality);
   player.applyGameplaySettings(cfg.gameplay);
   sound.applyAudioSettings(cfg.audio);
+  if (hudRoot) {
+    hudRoot.classList.toggle('hud-hidden-by-setting', cfg.gameplay?.hudVisibility === false);
+  }
+  fpsBadge.classList.toggle('hidden', !cfg.other?.fpsCounter);
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.classList.toggle('reduced-motion', !!cfg.other?.reducedMotion);
+  }
 }
 
 applyAllSettings(settings.current);
@@ -364,6 +380,19 @@ function continueFromCheckpoint() {
   }
 }
 
+function respawnAtDeathSpot() {
+  if (!activeMission) {
+    launchMission(currentMissionId, { withColdOpen: false });
+    return;
+  }
+  player.reviveAtCurrentSpot();
+  ui.hideAll();
+  state = 'PLAYING';
+  input.enabled = true;
+  hud.show(true);
+  input.lock();
+}
+
 window.addEventListener('mousedown', (e) => {
   if (state === 'PLAYING' && !input.locked && !e.target.closest('#ui-root .screen')) {
     input.lock();
@@ -396,6 +425,10 @@ ui.callbacks = {
   },
   onLaunchMission: (id, opts = {}) => launchMission(id, { fromSavedCheckpoint: false, withColdOpen: opts.withColdOpen !== false }),
   onResumeSavedCheckpoint: (id) => launchMission(id, { fromSavedCheckpoint: true, withColdOpen: false }),
+  onNewCampaign: () => {
+    checkpoints.clear(true);
+    launchMission('oper707_prologue', { fromSavedCheckpoint: false, withColdOpen: true });
+  },
   onOpenCampaign: () => {
     closeGunsmithStudio();
     input.enabled = false;
@@ -448,6 +481,7 @@ ui.callbacks = {
     input.lock();
   },
   onContinueCheckpoint: () => continueFromCheckpoint(),
+  onRespawnAtDeathSpot: () => respawnAtDeathSpot(),
   onRetry: () => launchMission(currentMissionId, { fromSavedCheckpoint: false, withColdOpen: false }),
   onMainMenu: () => {
     closeGunsmithStudio();
@@ -759,6 +793,17 @@ function gameLoop(now) {
   lastNow = now;
   worldTime += dt;
 
+  // Real FPS hisoblagich
+  _fpsFrames++;
+  if (now - _fpsLastTs >= 450) {
+    if (!fpsBadge.classList.contains('hidden')) {
+      const measured = Math.round((_fpsFrames * 1000) / Math.max(1, now - _fpsLastTs));
+      fpsBadge.textContent = `${measured} FPS`;
+    }
+    _fpsFrames = 0;
+    _fpsLastTs = now;
+  }
+
   particles.update(dt);
 
   // 3D Qurol Ustaxonasi ochiq bo'lganda asosiy yoki pauza sahnasini buzmasdan alohida 3D studiyani chizamiz!
@@ -773,8 +818,11 @@ function gameLoop(now) {
 
   if (state === 'MENU' || state === 'INTRO') {
     renderer.setMotionBlurVector(0, 0);
-    if (menuBackdrop) menuBackdrop.update(dt, worldTime, particles, menuCamera);
-    renderer.render(scene, menuCamera);
+    const fullOpaqueMenu = state === 'MENU' && (ui.activeView === 'MAIN' || ui.activeView === 'CAMPAIGN' || ui.activeView === 'SETTINGS');
+    if (!fullOpaqueMenu) {
+      if (menuBackdrop) menuBackdrop.update(dt, worldTime, particles, menuCamera);
+      renderer.render(scene, menuCamera);
+    }
     return;
   }
 

@@ -8,11 +8,21 @@ import {
   formatOper707Id,
   getMissionMeta,
   isMissionUnlocked,
+  resetOper707Campaign,
 } from '../campaign/missions.js';
-import { settings, formatKeyCode } from '../settings/settings.js';
+import { settings, formatKeyCode, detectMatchingPreset } from '../settings/settings.js';
 import { sound } from '../audio/sound.js';
 import { getMissionPreviewDataUrl, campaign3D } from './missionPreview.js';
-import { gunsmith, GUNSMITH_WEAPONS, GUNSMITH_CATEGORIES, GUNSMITH_OPTIONS } from '../weapons/gunsmith.js';
+import {
+  gunsmith,
+  GUNSMITH_WEAPONS,
+  GUNSMITH_CATEGORIES,
+  GUNSMITH_OPTIONS,
+  WEAPON_CLASSES,
+  WEAPON_CLASS_MAP,
+  getWeaponThumbSVG,
+  getAttachmentIconSVG,
+} from '../weapons/gunsmith.js';
 
 function formatTime(sec) {
   const m = Math.floor(sec / 60);
@@ -157,7 +167,7 @@ function drawOper707PosterCanvas(canvas) {
 
 const KEYBIND_LABELS = [
   ['moveForward', 'Oldinga yurish'],
-  ['moveBackward', 'Orqaga yurish'],
+  ['moveBack', 'Orqaga yurish'],
   ['moveLeft', 'Chapga yurish'],
   ['moveRight', "O'ngga yurish"],
   ['sprint', 'Sprint / Nafas ushlash'],
@@ -205,6 +215,8 @@ export class UIManager {
     this.settingsReturnTo = 'MAIN';
     this.gunsmithReturnTo = 'MAIN';
     this.gunsmithWeaponId = gunsmith.state.primarySlot || 'ak74';
+    this.gunsmithClassId = WEAPON_CLASS_MAP[this.gunsmithWeaponId] || 'assault';
+    this.gunsmithLeftTab = 'catalog'; // 'catalog' | 'mods'
     this.gunsmithCatId = 'optic';
     this.draftSettings = null;
     this.rebindingAction = null;
@@ -409,7 +421,7 @@ export class UIManager {
   }
 
   // =====================================================================
-  // 2. CALL OF DUTY USLUBIDAGI CHAPDAN-O'NGGA 12 MISSIYA TANLASH KARUSELI
+  // 2. KAMPANIYA ARXIVI — OPER 707 MAXFIY OPERATSIYALAR JADVALI (PROLOG + 12 BOB)
   // =====================================================================
   showCampaignMenu() {
     this.clearTimers();
@@ -423,62 +435,65 @@ export class UIManager {
 
     const activeMeta = OPER707_MISSIONS[this.carouselIndex] || OPER707_MISSIONS[0];
     const heroPreview = getMissionPreviewDataUrl(activeMeta);
+    const prog = loadOper707Progress();
+    const completedSet = new Set(prog.completed || []);
 
     this.root.innerHTML = `
-      <div class="screen cod-carousel-screen anim-enter" style="--hero-bg: url('${heroPreview}')">
-        <div class="cod-carousel-backdrop"></div>
+      <div class="screen archive-screen anim-enter" id="archive-screen">
+        <div class="archive-hero" id="archive-hero" style="background-image:url('${heroPreview}')"></div>
+        <div class="archive-vignette"></div>
 
-        <header class="cod-top-bar">
-          <div class="cod-brand-row">
-            <span class="cod-brand-logo">WALERON</span>
-            <span class="cod-brand-sep"></span>
-            <span class="cod-brand-sub">CAMPAIGN · PROLOG + 12 BOB</span>
+        <header class="archive-top-bar">
+          <div class="archive-brand">
+            <span class="archive-kicker">OPER 707 // MAXFIY OPERATSIYALAR ARXIVI</span>
+            <h2 class="archive-heading">KAMPANIYA TANLASH</h2>
           </div>
-          <button class="tac-btn ghost small" data-action="back-main">[ESC] ORQAGA</button>
+          <div class="archive-top-meta">
+            <span class="archive-pill">YAKUNLANGAN: <b>${sum.completedCount} / ${sum.totalCount}</b></span>
+            <span class="archive-pill">PROLOG + 12 BOB</span>
+            <button class="tac-btn ghost small" data-action="back-main">‹ ORQAGA [ESC]</button>
+          </div>
         </header>
 
-        <div class="cod-stage-viewport" id="cod-viewport">
-          <button class="cod-arrow-btn prev" data-carousel-step="-1" aria-label="Oldingi missiya">‹</button>
-          <div class="cod-track" id="cod-track">
-            ${OPER707_MISSIONS.map((m, idx) => {
-              const unlocked = isMissionUnlocked(m.id);
-              const thumb = getMissionPreviewDataUrl(m);
-              const numStr = (m.isPrologue || m.partNum === 0) ? 'PROLOG' : String(m.partNum).padStart(2, '0');
-              return `
-                <article class="cod-card ${idx === this.carouselIndex ? 'is-center' : ''}"
-                         data-card-idx="${idx}" data-mission-id="${m.id}">
-                  <div class="cod-card-art" style="background-image:url('${thumb}')"></div>
-                  <canvas class="cod-card-live"></canvas>
-                  <div class="cod-card-shade"></div>
-                  <span class="cod-card-status ${!unlocked ? 'locked' : idx === this.carouselIndex ? 'selected' : ''}">
-                    ${!unlocked ? 'YOPIQ' : idx === this.carouselIndex ? 'TANLANGAN' : 'OCHIQ'}
-                  </span>
-                  <div class="cod-card-bottom">
-                    <div>
-                      <span class="cod-card-num">${numStr}</span>
-                      <h3 class="cod-card-title">${m.title}</h3>
-                    </div>
-                  </div>
-                </article>
-              `;
-            }).join('')}
-          </div>
-          <button class="cod-arrow-btn next" data-carousel-step="1" aria-label="Keyingi missiya">›</button>
-        </div>
+        <main class="archive-main">
+          <section class="archive-dossier" id="archive-dossier"></section>
+        </main>
 
-        <footer class="cod-bottom-bar">
-          <div class="cod-dots">
-            ${OPER707_MISSIONS.map((m, idx) => `
-              <button class="cod-dot ${idx === this.carouselIndex ? 'active' : ''}" data-dot-idx="${idx}" aria-label="${m.partNum === 0 ? 'Prolog' : `${m.partNum}-bob`}"></button>
-            `).join('')}
+        <footer class="archive-timeline-wrap">
+          <div class="archive-timeline-head">
+            <span class="archive-timeline-label">OPERATSIYALAR XRONOLOGIYASI · 2000-YIL YOZI</span>
+            <span class="archive-controls-hint">[← / →] TANLASH · [ENTER] BOSHLASH · [ESC] ORQAGA</span>
           </div>
-          <div class="cod-controls-hint">[← / →] TANLASH · [ENTER] BOSHLASH · [ESC] ORQAGA</div>
+          <div class="archive-strip-row">
+            <button class="archive-nav-arrow" data-carousel-step="-1" aria-label="Oldingi bob">‹</button>
+            <div class="archive-filmstrip" id="archive-filmstrip">
+              ${OPER707_MISSIONS.map((m, idx) => {
+                const unlocked = isMissionUnlocked(m.id);
+                const done = completedSet.has(m.id);
+                const thumb = getMissionPreviewDataUrl(m);
+                const code = (m.isPrologue || m.partNum === 0) ? 'PROLOG' : String(m.partNum).padStart(2, '0');
+                const shortTitle = m.title.replace(/^PROLOGUE\s*[—-]\s*/i, '').replace(/^\d+\s*[—-]\s*/, '');
+                return `
+                  <button class="archive-strip-card ${idx === this.carouselIndex ? 'active' : ''} ${!unlocked ? 'locked' : ''} ${done ? 'done' : ''}"
+                          data-archive-idx="${idx}" data-mission-id="${m.id}" type="button">
+                    <div class="asc-thumb" style="background-image:url('${thumb}')"></div>
+                    <div class="asc-shade"></div>
+                    <div class="asc-top">
+                      <span class="asc-code">${code}</span>
+                      <span class="asc-badge">${!unlocked ? 'YOPIQ' : done ? '✓' : 'OCHIQ'}</span>
+                    </div>
+                    <div class="asc-title">${shortTitle}</div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+            <button class="archive-nav-arrow" data-carousel-step="1" aria-label="Keyingi bob">›</button>
+          </div>
         </footer>
       </div>
     `;
 
-    this._layoutCarouselCards();
-    this._mountCarouselLive3D();
+    this._renderArchiveSelection();
     this._bindMenuKeyboard(0, 'CAROUSEL');
     this._bindCarouselWheelAndDrag();
   }
@@ -488,8 +503,7 @@ export class UIManager {
     if (next === this.carouselIndex) return;
     this.carouselIndex = next;
     sound.uiHover();
-    this._layoutCarouselCards();
-    this._mountCarouselLive3D();
+    this._renderArchiveSelection();
   }
 
   _setCarouselIndex(idx) {
@@ -497,60 +511,82 @@ export class UIManager {
     if (clamped === this.carouselIndex) return;
     this.carouselIndex = clamped;
     sound.uiHover();
-    this._layoutCarouselCards();
-    this._mountCarouselLive3D();
+    this._renderArchiveSelection();
   }
 
-  _layoutCarouselCards() {
-    const cards = this.root.querySelectorAll('.cod-card');
-    const screen = this.root.querySelector('.cod-carousel-screen');
-    const activeMeta = OPER707_MISSIONS[this.carouselIndex];
-    if (screen && activeMeta) {
-      screen.style.setProperty('--hero-bg', `url('${getMissionPreviewDataUrl(activeMeta)}')`);
+  _renderArchiveSelection() {
+    const activeMeta = OPER707_MISSIONS[this.carouselIndex] || OPER707_MISSIONS[0];
+    if (!activeMeta) return;
+
+    const heroEl = this.root.querySelector('#archive-hero');
+    if (heroEl) {
+      heroEl.style.backgroundImage = `url('${getMissionPreviewDataUrl(activeMeta)}')`;
     }
 
-    cards.forEach((card, idx) => {
-      const diff = idx - this.carouselIndex;
-      const abs = Math.abs(diff);
-      const isCenter = diff === 0;
-      const unlocked = isMissionUnlocked(OPER707_MISSIONS[idx].id);
+    const prog = loadOper707Progress();
+    const completedSet = new Set(prog.completed || []);
+    const unlocked = isMissionUnlocked(activeMeta.id);
+    const done = completedSet.has(activeMeta.id);
+    const cpInfo = this.getSavedCheckpointInfo?.(activeMeta.id);
+    const diffLabels = { EASY: 'OSON', NORMAL: 'O‘RTA (TAVSIYA)', HARD: 'QIYIN (VETERAN)' };
+    const diffLabel = diffLabels[settings.current.gameplay.difficulty] || 'O‘RTA';
+    const chapterTag = (activeMeta.isPrologue || activeMeta.partNum === 0)
+      ? 'PROLOG · KIRISH QISMI'
+      : `${String(activeMeta.partNum).padStart(2, '0')}-BOB · OPERATSIYA`;
 
-      card.classList.toggle('is-center', isCenter);
-      const statusEl = card.querySelector('.cod-card-status');
-      if (statusEl) {
-        statusEl.className = `cod-card-status ${!unlocked ? 'locked' : isCenter ? 'selected' : ''}`;
-        statusEl.textContent = !unlocked ? 'YOPIQ' : isCenter ? 'TANLANGAN' : 'OCHIQ';
+    const statusClass = !unlocked ? 'locked' : done ? 'done' : 'open';
+    const statusText = !unlocked ? 'YOPIQ — OLDINGI BOBNI YAKUNLANG' : done ? 'YAKUNLANGAN' : 'FAOL / OCHIQ';
+
+    const dossierEl = this.root.querySelector('#archive-dossier');
+    if (dossierEl) {
+      dossierEl.innerHTML = `
+        <div class="ad-top-badges">
+          <span class="ad-chapter-tag">${chapterTag}</span>
+          <span class="ad-status-tag ${statusClass}">${statusText}</span>
+          ${cpInfo ? `<span class="ad-cp-tag">● SAQLANGAN NAZORAT NUQTASI</span>` : ''}
+        </div>
+
+        <h1 class="ad-title">${activeMeta.title}</h1>
+        <p class="ad-briefing">${activeMeta.briefing || ''}</p>
+
+        <div class="ad-meta-grid">
+          <div class="ad-meta-cell">
+            <span>HUDUD</span>
+            <b>${activeMeta.region || 'SURXONDARYO'}</b>
+          </div>
+          <div class="ad-meta-cell">
+            <span>OTRYAD</span>
+            <b>${activeMeta.squad || 'OPER 707'}</b>
+          </div>
+          <div class="ad-meta-cell">
+            <span>QIYINLIK</span>
+            <b>${diffLabel}</b>
+          </div>
+        </div>
+
+        <div class="ad-actions">
+          ${unlocked ? `
+            ${cpInfo ? `
+              <button class="tac-btn primary" data-resume-cp="${activeMeta.id}">NAZORAT NUQTASIDAN DAVOM</button>
+              <button class="tac-btn" data-launch="${activeMeta.id}">BOBNI BOSHIDAN BOSHLASH</button>
+            ` : `
+              <button class="tac-btn primary" data-launch="${activeMeta.id}">OPERATSIYANI BOSHLASH [ENTER]</button>
+            `}
+          ` : `
+            <button class="tac-btn ghost" disabled>BOB YOPIQ</button>
+          `}
+          <button class="tac-btn ghost" data-action="continue-direct">OXIRGI NUQTADAN DAVOM</button>
+          <button class="tac-btn danger small" data-action="new-campaign">YANGI KAMPANIYA</button>
+        </div>
+      `;
+    }
+
+    this.root.querySelectorAll('.archive-strip-card').forEach((card, idx) => {
+      const isAct = idx === this.carouselIndex;
+      card.classList.toggle('active', isAct);
+      if (isAct && typeof card.scrollIntoView === 'function') {
+        card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
       }
-
-      if (abs > 3) {
-        card.style.opacity = '0';
-        card.style.pointerEvents = 'none';
-        card.style.transform = `translate3d(${diff * 460}px, 0, 0) scale(0.68)`;
-        card.style.zIndex = '1';
-      } else {
-        const shiftX = diff * 470 - (diff > 0 ? (abs - 1) * 45 : diff < 0 ? -(abs - 1) * 45 : 0);
-        const scale = isCenter ? 1.0 : Math.max(0.72, 0.84 - (abs - 1) * 0.08);
-        const opacity = isCenter ? 1.0 : Math.max(0.28, 0.68 - (abs - 1) * 0.22);
-        card.style.opacity = String(opacity);
-        card.style.pointerEvents = 'auto';
-        card.style.transform = `translate3d(${shiftX}px, 0, 0) scale(${scale})`;
-        card.style.filter = isCenter ? 'brightness(1)' : 'brightness(0.62)';
-        card.style.zIndex = String(10 - abs);
-      }
-    });
-
-    this.root.querySelectorAll('.cod-dot').forEach((d, idx) => {
-      d.classList.toggle('active', idx === this.carouselIndex);
-    });
-  }
-
-  _mountCarouselLive3D() {
-    const centerCard = this.root.querySelector('.cod-card.is-center .cod-card-live');
-    if (!centerCard) return;
-    campaign3D.startLive({
-      heroCanvas: centerCard,
-      getSelectedMission: () => OPER707_MISSIONS[this.carouselIndex] || OPER707_MISSIONS[0],
-      getHoveredCard: () => null,
     });
   }
 
@@ -559,53 +595,13 @@ export class UIManager {
     this._wheelHandler = (e) => {
       if (this.activeView !== 'CAMPAIGN') return;
       const now = performance.now();
-      if (now - wheelLock < 140) return;
+      if (now - wheelLock < 120) return;
       const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       if (Math.abs(delta) < 12) return;
       wheelLock = now;
       this._stepCarousel(delta > 0 ? 1 : -1);
     };
     window.addEventListener('wheel', this._wheelHandler, { passive: true });
-
-    const viewport = this.root.querySelector('#cod-viewport');
-    if (!viewport) return;
-
-    let dragging = false;
-    let startX = 0;
-    let moved = false;
-
-    const onDown = (e) => {
-      if (e.target.closest('button')) return;
-      dragging = true;
-      moved = false;
-      startX = e.clientX;
-    };
-    const onMove = (e) => {
-      if (!dragging) return;
-      const dx = e.clientX - startX;
-      if (Math.abs(dx) > 58) {
-        moved = true;
-        startX = e.clientX;
-        this._stepCarousel(dx < 0 ? 1 : -1);
-      }
-    };
-    const onUp = () => {
-      if (moved) {
-        this._suppressNextCardClick = true;
-        setTimeout(() => { this._suppressNextCardClick = false; }, 80);
-      }
-      dragging = false;
-    };
-
-    viewport.addEventListener('pointerdown', onDown);
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-
-    this._dragCleanup = () => {
-      viewport.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-    };
   }
 
   // =====================================================================
@@ -798,7 +794,7 @@ export class UIManager {
   }
 
   // =====================================================================
-  // 4. SOZLAMALAR — TO'LIQ 5-BO'LIMLI SETTINGS PANELI
+  // 4. PROFESSIONAL CONTROL CENTER — 5-BO'LIMLI SOZLAMALAR MARKAZI
   // =====================================================================
   showSettingsMenu(returnTo = this.settingsReturnTo || 'MAIN') {
     this.clearTimers();
@@ -807,72 +803,118 @@ export class UIManager {
     if (!this.draftSettings) this.draftSettings = settings.clone();
 
     const s = this.draftSettings;
+    const matchedPreset = detectMatchingPreset(s.graphics);
+    s.graphics.preset = matchedPreset;
+    s.graphics.qualityPreset = matchedPreset;
+
     const tabs = [
-      { id: 'graphics', label: 'GRAFIKA' },
-      { id: 'gameplay', label: "O'YIN JARAYONI" },
-      { id: 'audio', label: 'AUDIO VA OVOZ' },
-      { id: 'controls', label: 'BOSHQARUV' },
-      { id: 'other', label: 'TIZIM' },
+      { id: 'graphics', code: '01', label: 'GRAFIKA', sub: 'SIFAT · SOYA · FPS' },
+      { id: 'gameplay', code: '02', label: 'O‘YIN JARAYONI', sub: 'FOV · HUD · QIYINCHILIK' },
+      { id: 'audio',    code: '03', label: 'AUDIO VA OVOZ', sub: '7 KANALLI MIKSHER' },
+      { id: 'controls', code: '04', label: 'BOSHQARUV', sub: 'KLAVIATURA · SICHQONCHA' },
+      { id: 'other',    code: '05', label: 'TIZIM', sub: 'EKRAN · TELEMETRIYA' },
     ];
 
     this.root.innerHTML = `
-      <div class="screen subpage-screen anim-enter">
-        <div class="subpage-container settings-shell">
-          <div class="subpage-header">
+      <div class="screen subpage-screen settings-cc-screen anim-enter">
+        <div class="subpage-container settings-cc-shell">
+          <div class="subpage-header settings-cc-header">
             <div>
-              <div class="brand-kicker">WALERON · KONFIGURATSIYA</div>
+              <div class="brand-kicker">WALERON // BOSHQARUV MARKAZI</div>
               <h2>SOZLAMALAR</h2>
             </div>
-            <button class="tac-btn ghost small" data-action="settings-cancel">‹ ORQAGA [ESC]</button>
+            <div class="scc-header-right">
+              <div class="scc-fps-pill"><span>JONLI FPS:</span> <b id="settings-live-fps">--</b></div>
+              <button class="tac-btn ghost small" data-action="settings-cancel">‹ ORQAGA [ESC]</button>
+            </div>
           </div>
 
-          <div class="settings-tabs">
-            ${tabs.map((t) => `
-              <button class="stab-btn ${this.settingsTab === t.id ? 'active' : ''}" data-stab="${t.id}">${t.label}</button>
-            `).join('')}
-          </div>
+          <div class="scc-layout">
+            <nav class="scc-sidebar" role="tablist">
+              ${tabs.map((t) => `
+                <button class="scc-tab-btn ${this.settingsTab === t.id ? 'active' : ''}" data-stab="${t.id}">
+                  <span class="scc-tab-code">${t.code}</span>
+                  <span class="scc-tab-meta">
+                    <b>${t.label}</b>
+                    <small>${t.sub}</small>
+                  </span>
+                </button>
+              `).join('')}
+            </nav>
 
-          <div class="settings-body">
-            ${this._renderSettingsTabContent(s)}
+            <div class="scc-content">
+              ${this._renderSettingsTabContent(s)}
+            </div>
           </div>
 
           <div class="settings-footer">
             <button class="tac-btn ghost" data-action="settings-reset">STANDART HOLATGA QAYTARISH</button>
             <div class="settings-footer-right">
               <button class="tac-btn" data-action="settings-cancel">BEKOR QILISH</button>
-              <button class="tac-btn primary" data-action="settings-save">SAQLASH VA QO'LLASH</button>
+              <button class="tac-btn primary" data-action="settings-save">SAQLASH VA QO‘LLASH</button>
             </div>
           </div>
         </div>
       </div>
     `;
+
+    // Haqiqiy requestAnimationFrame asosida real FPS o'lchovi (to'qima raqam ishlatilmaydi!)
+    let frames = 0;
+    let lastT = performance.now();
+    let fpsRaf = 0;
+    const measureFps = (now) => {
+      if (this.activeView !== 'SETTINGS') return;
+      frames++;
+      const dtMs = now - lastT;
+      if (dtMs >= 500) {
+        const realFps = Math.round((frames * 1000) / dtMs);
+        const el = this.root.querySelector('#settings-live-fps');
+        if (el) el.textContent = `${realFps}`;
+        frames = 0;
+        lastT = now;
+      }
+      fpsRaf = requestAnimationFrame(measureFps);
+    };
+    fpsRaf = requestAnimationFrame(measureFps);
+    const prevCleanup = this._dragCleanup;
+    this._dragCleanup = () => {
+      cancelAnimationFrame(fpsRaf);
+      prevCleanup?.();
+    };
+
     this._bindMenuKeyboard(0, 'SUBPAGE');
   }
 
   _renderSettingsTabContent(s) {
     if (this.settingsTab === 'graphics') {
       const g = s.graphics;
+      const curPreset = g.preset || detectMatchingPreset(g);
       return `
+        <div class="scc-section-head">
+          <h3>GRAFIKA VA RENDER SOZLAMALARI</h3>
+          <span>Preset tanlang yoki har bir parametrni alohida (CUSTOM) sozlang</span>
+        </div>
         <div class="settings-grid">
-          <label class="s-row">
-            <span>Umumiy grafik sifat</span>
-            <select data-skey="graphics.qualityPreset">
-              <option value="LOW" ${g.qualityPreset === 'LOW' ? 'selected' : ''}>PAST (LOW)</option>
-              <option value="MEDIUM" ${g.qualityPreset === 'MEDIUM' ? 'selected' : ''}>O'RTA (MEDIUM)</option>
-              <option value="HIGH" ${g.qualityPreset === 'HIGH' ? 'selected' : ''}>YUQORI (HIGH)</option>
-              <option value="ULTRA" ${g.qualityPreset === 'ULTRA' ? 'selected' : ''}>MAKSIMAL (ULTRA)</option>
+          <label class="s-row s-row-accent">
+            <span>Umumiy grafik profil (Preset)</span>
+            <select id="sel-gfx-preset" data-skey="graphics.preset">
+              <option value="LOW" ${curPreset === 'LOW' ? 'selected' : ''}>PAST (LOW)</option>
+              <option value="MEDIUM" ${curPreset === 'MEDIUM' ? 'selected' : ''}>O‘RTA (MEDIUM)</option>
+              <option value="HIGH" ${curPreset === 'HIGH' ? 'selected' : ''}>YUQORI (HIGH)</option>
+              <option value="ULTRA" ${curPreset === 'ULTRA' ? 'selected' : ''}>MAKSIMAL (ULTRA)</option>
+              <option value="CUSTOM" ${curPreset === 'CUSTOM' ? 'selected' : ''}>MAXSUS (CUSTOM)</option>
             </select>
           </label>
           <label class="s-row">
-            <span>Render Masshtabi: <b id="lbl-res">${Math.round(g.resolutionScale * 100)}%</b></span>
-            <input type="range" min="0.6" max="1.25" step="0.05" value="${g.resolutionScale}" data-skey="graphics.resolutionScale" data-num="1" />
+            <span>Render masshtabi: <b id="lbl-res">${Math.round((g.resolutionScale ?? 1) * 100)}%</b></span>
+            <input type="range" min="0.6" max="1.25" step="0.05" value="${g.resolutionScale ?? 1}" data-skey="graphics.resolutionScale" data-num="1" />
           </label>
           <label class="s-row">
             <span>Soyalar sifati</span>
             <select data-skey="graphics.shadowQuality">
-              <option value="OFF" ${g.shadowQuality === 'OFF' ? 'selected' : ''}>O'CHIRILGAN</option>
+              <option value="OFF" ${g.shadowQuality === 'OFF' ? 'selected' : ''}>O‘CHIRILGAN</option>
               <option value="LOW" ${g.shadowQuality === 'LOW' ? 'selected' : ''}>PAST</option>
-              <option value="MEDIUM" ${g.shadowQuality === 'MEDIUM' ? 'selected' : ''}>O'RTA</option>
+              <option value="MEDIUM" ${g.shadowQuality === 'MEDIUM' ? 'selected' : ''}>O‘RTA</option>
               <option value="HIGH" ${g.shadowQuality === 'HIGH' ? 'selected' : ''}>YUQORI</option>
               <option value="ULTRA" ${g.shadowQuality === 'ULTRA' ? 'selected' : ''}>ULTRA</option>
             </select>
@@ -881,26 +923,44 @@ export class UIManager {
             <span>Tekstura sifati</span>
             <select data-skey="graphics.textureQuality">
               <option value="LOW" ${g.textureQuality === 'LOW' ? 'selected' : ''}>PAST</option>
-              <option value="MEDIUM" ${g.textureQuality === 'MEDIUM' ? 'selected' : ''}>O'RTA</option>
+              <option value="MEDIUM" ${g.textureQuality === 'MEDIUM' ? 'selected' : ''}>O‘RTA</option>
               <option value="HIGH" ${g.textureQuality === 'HIGH' ? 'selected' : ''}>YUQORI</option>
               <option value="ULTRA" ${g.textureQuality === 'ULTRA' ? 'selected' : ''}>ULTRA</option>
             </select>
           </label>
           <label class="s-row">
-            <span>Anti-Aliasing</span>
+            <span>Anti-Aliasing (Silliqlash)</span>
             <select data-skey="graphics.antiAliasing">
-              <option value="OFF" ${g.antiAliasing === 'OFF' ? 'selected' : ''}>O'CHIQ</option>
+              <option value="OFF" ${g.antiAliasing === 'OFF' ? 'selected' : ''}>O‘CHIQ</option>
               <option value="FXAA" ${g.antiAliasing === 'FXAA' ? 'selected' : ''}>FXAA</option>
               <option value="SMAA" ${g.antiAliasing === 'SMAA' ? 'selected' : ''}>SMAA</option>
             </select>
           </label>
           <label class="s-row">
-            <span>Effektlar va zarrachalar</span>
+            <span>Zarrachalar va effektlar</span>
             <select data-skey="graphics.effectsQuality">
               <option value="LOW" ${g.effectsQuality === 'LOW' ? 'selected' : ''}>PAST</option>
-              <option value="MEDIUM" ${g.effectsQuality === 'MEDIUM' ? 'selected' : ''}>O'RTA</option>
+              <option value="MEDIUM" ${g.effectsQuality === 'MEDIUM' ? 'selected' : ''}>O‘RTA</option>
               <option value="HIGH" ${g.effectsQuality === 'HIGH' ? 'selected' : ''}>YUQORI</option>
               <option value="ULTRA" ${g.effectsQuality === 'ULTRA' ? 'selected' : ''}>ULTRA</option>
+            </select>
+          </label>
+          <label class="s-row">
+            <span>Ko‘rinish masofasi (Draw Distance)</span>
+            <select data-skey="graphics.viewDistance">
+              <option value="NEAR" ${g.viewDistance === 'NEAR' ? 'selected' : ''}>YAQIN</option>
+              <option value="MEDIUM" ${g.viewDistance === 'MEDIUM' ? 'selected' : ''}>O‘RTA</option>
+              <option value="FAR" ${g.viewDistance === 'FAR' ? 'selected' : ''}>UZOQ</option>
+              <option value="ULTRA" ${g.viewDistance === 'ULTRA' ? 'selected' : ''}>MAKSIMAL</option>
+            </select>
+          </label>
+          <label class="s-row">
+            <span>FPS chegarasi</span>
+            <select data-skey="graphics.fpsLimit" data-num="1">
+              <option value="0" ${Number(g.fpsLimit) === 0 ? 'selected' : ''}>CHEKLANMAGAN</option>
+              <option value="30" ${Number(g.fpsLimit) === 30 ? 'selected' : ''}>30 FPS</option>
+              <option value="60" ${Number(g.fpsLimit) === 60 ? 'selected' : ''}>60 FPS</option>
+              <option value="120" ${Number(g.fpsLimit) === 120 ? 'selected' : ''}>120 FPS</option>
             </select>
           </label>
           <label class="s-row">
@@ -908,8 +968,12 @@ export class UIManager {
             <input type="checkbox" ${g.ambientOcclusion ? 'checked' : ''} data-skey="graphics.ambientOcclusion" data-bool="1" />
           </label>
           <label class="s-row">
-            <span>Post-Processing va Bloom</span>
-            <input type="checkbox" ${g.postProcessing ? 'checked' : ''} data-skey="graphics.postProcessing" data-bool="1" />
+            <span>Bloom (Yorug‘lik nurlanishi)</span>
+            <input type="checkbox" ${g.bloom ? 'checked' : ''} data-skey="graphics.bloom" data-bool="1" />
+          </label>
+          <label class="s-row">
+            <span>To‘liq ekran rejimi</span>
+            <button class="tac-btn small" data-action="toggle-fullscreen">TO‘LIQ EKRAN [F11]</button>
           </label>
         </div>
       `;
@@ -918,35 +982,52 @@ export class UIManager {
     if (this.settingsTab === 'gameplay') {
       const gp = s.gameplay;
       return `
+        <div class="scc-section-head">
+          <h3>O‘YIN JARAYONI VA TAKTIK INTERFEYS</h3>
+          <span>Ko‘rish burchagi, qiyinchilik, nishon va kinematik sahnalar</span>
+        </div>
         <div class="settings-grid">
           <label class="s-row">
             <span>Qiyinchilik darajasi</span>
             <select data-skey="gameplay.difficulty">
               <option value="EASY" ${gp.difficulty === 'EASY' ? 'selected' : ''}>OSON</option>
-              <option value="NORMAL" ${gp.difficulty === 'NORMAL' ? 'selected' : ''}>O'RTA</option>
+              <option value="NORMAL" ${gp.difficulty === 'NORMAL' ? 'selected' : ''}>O‘RTA</option>
               <option value="HARD" ${gp.difficulty === 'HARD' ? 'selected' : ''}>QIYIN</option>
-              <option value="REALISTIC" ${gp.difficulty === 'REALISTIC' ? 'selected' : ''}>REALISTIK</option>
+              <option value="VETERAN" ${gp.difficulty === 'VETERAN' ? 'selected' : ''}>VETERAN</option>
             </select>
           </label>
           <label class="s-row">
-            <span>Sichqoncha sezgirligi: <b id="lbl-sens">${gp.mouseSensitivity.toFixed(2)}</b></span>
-            <input type="range" min="0.25" max="2.5" step="0.05" value="${gp.mouseSensitivity}" data-skey="gameplay.mouseSensitivity" data-num="1" />
+            <span>Ko‘rish burchagi (FOV): <b id="lbl-fov">${gp.fov ?? 75}°</b></span>
+            <input type="range" min="65" max="100" step="1" value="${gp.fov ?? 75}" data-skey="gameplay.fov" data-num="1" />
           </label>
           <label class="s-row">
-            <span>ADS nishon sezgirligi: <b id="lbl-ads">${gp.adsSensitivity.toFixed(2)}</b></span>
-            <input type="range" min="0.25" max="1.25" step="0.05" value="${gp.adsSensitivity}" data-skey="gameplay.adsSensitivity" data-num="1" />
+            <span>Kamera silkinishi: <b id="lbl-shake">${Math.round((gp.cameraShake ?? 1) * 100)}%</b></span>
+            <input type="range" min="0" max="1.5" step="0.1" value="${gp.cameraShake ?? 1}" data-skey="gameplay.cameraShake" data-num="1" />
           </label>
           <label class="s-row">
-            <span>Ko'rish burchagi (FOV): <b id="lbl-fov">${gp.fov}°</b></span>
-            <input type="range" min="65" max="100" step="1" value="${gp.fov}" data-skey="gameplay.fov" data-num="1" />
+            <span>Nishon (Crosshair) uslubi</span>
+            <select data-skey="gameplay.crosshairStyle">
+              <option value="DYNAMIC" ${gp.crosshairStyle === 'DYNAMIC' ? 'selected' : ''}>DINAMIK</option>
+              <option value="STATIC" ${gp.crosshairStyle === 'STATIC' ? 'selected' : ''}>STATIK</option>
+              <option value="DOT" ${gp.crosshairStyle === 'DOT' ? 'selected' : ''}>MARKAZIY NUQTA</option>
+              <option value="OFF" ${gp.crosshairStyle === 'OFF' ? 'selected' : ''}>O‘CHIRILGAN</option>
+            </select>
           </label>
           <label class="s-row">
-            <span>O'zbekcha subtitrlar</span>
-            <input type="checkbox" ${gp.subtitles ? 'checked' : ''} data-skey="gameplay.subtitles" data-bool="1" />
+            <span>O‘zbekcha subtitrlar</span>
+            <input type="checkbox" ${gp.subtitles !== false ? 'checked' : ''} data-skey="gameplay.subtitles" data-bool="1" />
           </label>
           <label class="s-row">
-            <span>Hitmarker ko'rsatkichi</span>
-            <input type="checkbox" ${gp.hitmarker ? 'checked' : ''} data-skey="gameplay.hitmarker" data-bool="1" />
+            <span>HUD ko‘rinishi</span>
+            <input type="checkbox" ${gp.hudVisibility !== false ? 'checked' : ''} data-skey="gameplay.hudVisibility" data-bool="1" />
+          </label>
+          <label class="s-row">
+            <span>Kinematik sahnalarni o‘tkazib yuborish [SPACE]</span>
+            <input type="checkbox" ${gp.cinematicSkip !== false ? 'checked' : ''} data-skey="gameplay.cinematicSkip" data-bool="1" />
+          </label>
+          <label class="s-row">
+            <span>Hitmarker ko‘rsatkichi</span>
+            <input type="checkbox" ${gp.hitmarker !== false ? 'checked' : ''} data-skey="gameplay.hitmarker" data-bool="1" />
           </label>
         </div>
       `;
@@ -954,27 +1035,40 @@ export class UIManager {
 
     if (this.settingsTab === 'audio') {
       const a = s.audio;
+      const pct = (v, def = 0.8) => Math.round((v ?? def) * 100);
       return `
+        <div class="scc-section-head">
+          <h3>AUDIO VA 7 KANALLI OVOZ MIKSHERI</h3>
+          <span>Har bir kanal alohida WebAudio kuchaytirgichiga ulangan</span>
+        </div>
         <div class="settings-grid">
-          <label class="s-row">
-            <span>Umumiy ovoz: <b id="lbl-am">${Math.round(a.master * 100)}%</b></span>
-            <input type="range" min="0" max="1" step="0.05" value="${a.master}" data-skey="audio.master" data-num="1" />
+          <label class="s-row s-row-accent">
+            <span>Umumiy ovoz (Master): <b id="lbl-am">${pct(a.masterVolume, 0.82)}%</b></span>
+            <input type="range" min="0" max="1" step="0.05" value="${a.masterVolume ?? 0.82}" data-skey="audio.masterVolume" data-num="1" />
           </label>
           <label class="s-row">
-            <span>Musiqa ovozi: <b id="lbl-amu">${Math.round(a.music * 100)}%</b></span>
-            <input type="range" min="0" max="1" step="0.05" value="${a.music}" data-skey="audio.music" data-num="1" />
+            <span>Musiqa: <b id="lbl-amu">${pct(a.musicVolume, 0.55)}%</b></span>
+            <input type="range" min="0" max="1" step="0.05" value="${a.musicVolume ?? 0.55}" data-skey="audio.musicVolume" data-num="1" />
           </label>
           <label class="s-row">
-            <span>Qurol ovozlari: <b id="lbl-aw">${Math.round(a.weapons * 100)}%</b></span>
-            <input type="range" min="0" max="1" step="0.05" value="${a.weapons}" data-skey="audio.weapons" data-num="1" />
+            <span>Dialoglar: <b id="lbl-av">${pct(a.voiceVolume, 0.95)}%</b></span>
+            <input type="range" min="0" max="1" step="0.05" value="${a.voiceVolume ?? 0.95}" data-skey="audio.voiceVolume" data-num="1" />
           </label>
           <label class="s-row">
-            <span>Dialog va ratsiya: <b id="lbl-av">${Math.round(a.voice * 100)}%</b></span>
-            <input type="range" min="0" max="1" step="0.05" value="${a.voice}" data-skey="audio.voice" data-num="1" />
+            <span>Qurollar va effektlar: <b id="lbl-aw">${pct(a.weaponVolume, 0.90)}%</b></span>
+            <input type="range" min="0" max="1" step="0.05" value="${a.weaponVolume ?? 0.90}" data-skey="audio.weaponVolume" data-num="1" />
           </label>
           <label class="s-row">
-            <span>Atrof-muhit ovozlari: <b id="lbl-aa">${Math.round(a.ambient * 100)}%</b></span>
-            <input type="range" min="0" max="1" step="0.05" value="${a.ambient}" data-skey="audio.ambient" data-num="1" />
+            <span>Texnikalar va vertolyotlar: <b id="lbl-aveh">${pct(a.vehicleVolume, 0.85)}%</b></span>
+            <input type="range" min="0" max="1" step="0.05" value="${a.vehicleVolume ?? 0.85}" data-skey="audio.vehicleVolume" data-num="1" />
+          </label>
+          <label class="s-row">
+            <span>Atrof-muhit ovozlari: <b id="lbl-aa">${pct(a.envVolume, 0.75)}%</b></span>
+            <input type="range" min="0" max="1" step="0.05" value="${a.envVolume ?? 0.75}" data-skey="audio.envVolume" data-num="1" />
+          </label>
+          <label class="s-row">
+            <span>Ratsiya aloqasi: <b id="lbl-arad">${pct(a.radioVolume, 0.92)}%</b></span>
+            <input type="range" min="0" max="1" step="0.05" value="${a.radioVolume ?? 0.92}" data-skey="audio.radioVolume" data-num="1" />
           </label>
         </div>
       `;
@@ -982,31 +1076,69 @@ export class UIManager {
 
     if (this.settingsTab === 'controls') {
       const kb = s.controls;
+      const gp = s.gameplay;
+      // Ziddiyatli (bir xil klavishga ulangan) tugmalarni aniqlash
+      const codeCounts = {};
+      for (const [k] of KEYBIND_LABELS) {
+        const c = kb[k];
+        if (c) codeCounts[c] = (codeCounts[c] || 0) + 1;
+      }
+      const conflictCount = Object.values(codeCounts).filter((n) => n > 1).length;
+
       return `
-        <p class="rebind-hint">Kerakli harakat qarshisidagi tugmani bosing va yangi klavishni kiriting.</p>
+        <div class="scc-section-head">
+          <h3>SICHQONCHA VA KLAVIATURA BOSHQARUVI</h3>
+          <span>${conflictCount > 0 ? `<b class="kb-conflict-banner">⚠ ${conflictCount} TA KLAVISH ZIDDIYATI ANIQLANDI</b>` : 'Tugmani bosing va yangi klavishni kiriting'}</span>
+        </div>
+        <div class="settings-grid" style="margin-bottom:14px;">
+          <label class="s-row">
+            <span>Sichqoncha sezgirligi: <b id="lbl-sens">${(gp.mouseSensitivity ?? 1).toFixed(2)}</b></span>
+            <input type="range" min="0.25" max="2.5" step="0.05" value="${gp.mouseSensitivity ?? 1}" data-skey="gameplay.mouseSensitivity" data-num="1" />
+          </label>
+          <label class="s-row">
+            <span>ADS nishon sezgirligi: <b id="lbl-ads">${(gp.adsSensitivity ?? 0.65).toFixed(2)}</b></span>
+            <input type="range" min="0.25" max="1.25" step="0.05" value="${gp.adsSensitivity ?? 0.65}" data-skey="gameplay.adsSensitivity" data-num="1" />
+          </label>
+          <label class="s-row">
+            <span>Sichqoncha Y o‘qini teskari qilish</span>
+            <input type="checkbox" ${gp.invertY ? 'checked' : ''} data-skey="gameplay.invertY" data-bool="1" />
+          </label>
+        </div>
         <div class="keybind-list">
-          ${KEYBIND_LABELS.map(([key, label]) => `
-            <div class="kb-row">
-              <span>${label}</span>
-              <button class="kb-btn ${this.rebindingAction === key ? 'listening' : ''}" data-rebind="${key}">
-                ${this.rebindingAction === key ? 'TUGMANI BOSING...' : formatKeyCode(kb[key])}
-              </button>
-            </div>
-          `).join('')}
+          ${KEYBIND_LABELS.map(([key, label]) => {
+            const code = kb[key];
+            const isConflict = code && codeCounts[code] > 1;
+            return `
+              <div class="kb-row ${isConflict ? 'conflict' : ''}">
+                <span>${label} ${isConflict ? '<em class="kb-conflict-tag">⚠ ZIDDIYAT</em>' : ''}</span>
+                <button class="kb-btn ${this.rebindingAction === key ? 'listening' : ''} ${isConflict ? 'conflict' : ''}" data-rebind="${key}">
+                  ${this.rebindingAction === key ? 'TUGMANI BOSING...' : formatKeyCode(code)}
+                </button>
+              </div>
+            `;
+          }).join('')}
         </div>
       `;
     }
 
-    const other = s.other;
+    const other = s.other || { fpsCounter: false, reducedMotion: false };
     return `
+      <div class="scc-section-head">
+        <h3>TIZIM VA QULAYLIK SOZLAMALARI</h3>
+        <span>Ekran, telemetriya va animatsiya boshqaruvi</span>
+      </div>
       <div class="settings-grid">
         <label class="s-row">
-          <span>To'liq ekran rejimi</span>
-          <button class="tac-btn small" data-action="toggle-fullscreen">TO'LIQ EKRAN [F11]</button>
+          <span>To‘liq ekran rejimi</span>
+          <button class="tac-btn small" data-action="toggle-fullscreen">TO‘LIQ EKRAN [F11]</button>
         </label>
         <label class="s-row">
-          <span>FPS va telemetriya hisoblagichi</span>
+          <span>O‘yin ichida FPS ko‘rsatkichi</span>
           <input type="checkbox" ${other.fpsCounter ? 'checked' : ''} data-skey="other.fpsCounter" data-bool="1" />
+        </label>
+        <label class="s-row">
+          <span>Kamaytirilgan animatsiya (Reduced Motion)</span>
+          <input type="checkbox" ${other.reducedMotion ? 'checked' : ''} data-skey="other.reducedMotion" data-bool="1" />
         </label>
       </div>
     `;
@@ -1033,7 +1165,7 @@ export class UIManager {
   }
 
   // =====================================================================
-  // 4B. UNIVERSAL 3D QUROL USTAXONASI (GUNSMITH STUDIO INTERFEYSI)
+  // 4B. PREMIUM ARMORY — OPER 707 YER OSTI QUROL USTAXONASI
   // =====================================================================
   showGunsmithMenu(returnTo = 'MAIN') {
     this.clearTimers();
@@ -1042,6 +1174,7 @@ export class UIManager {
     if (!this.gunsmithWeaponId) {
       this.gunsmithWeaponId = gunsmith.state.primarySlot || 'ak74';
     }
+    this.gunsmithClassId = WEAPON_CLASS_MAP[this.gunsmithWeaponId] || 'assault';
     const meta = gunsmith.getWeaponMeta(this.gunsmithWeaponId);
     if (!meta.allowedCats.includes(this.gunsmithCatId)) {
       this.gunsmithCatId = meta.allowedCats[0] || 'camo';
@@ -1050,14 +1183,13 @@ export class UIManager {
     this.callbacks.onOpenGunsmith?.(this.gunsmithWeaponId, this.gunsmithCatId);
 
     this.root.innerHTML = `
-      <div class="screen gunsmith-screen anim-enter">
+      <div class="screen gunsmith-screen armory-screen anim-enter">
         <div class="gs-vignette"></div>
 
-        <!-- Yuqori Qurol Tanlash va Ekipirovka Paneli -->
-        <header class="gs-top-bar">
-          <div class="gs-brand-block">
-            <span class="gs-kicker">WALERON // QUROLSOZ STENDI</span>
-            <h2 class="gs-main-title">QUROL USTAXONASI</h2>
+        <header class="armory-top-bar">
+          <div class="armory-brand-block">
+            <span class="armory-kicker">OPER 707 // MAXFIY YER OSTI QUROLXONA</span>
+            <h2 class="armory-main-title">QUROL USTAXONASI</h2>
           </div>
 
           <div id="gs-loadout-summary" class="gs-loadout-summary"></div>
@@ -1065,28 +1197,23 @@ export class UIManager {
           <button class="tac-btn ghost small" data-action="gs-close">‹ ORQAGA [ESC]</button>
         </header>
 
-        <div id="gs-weapon-strip" class="gs-weapon-strip" role="tablist" aria-label="Qurollar ro'yxati"></div>
+        <div class="armory-workspace">
+          <aside id="gs-left-panel" class="armory-panel armory-left"></aside>
 
-        <!-- Asosiy 3-ustunli Ustaxona Maydoni: Chap modullar | Markaziy 360° 3D sahna | O'ng ballistika -->
-        <div class="gs-workspace">
-          <aside id="gs-left-panel" class="gs-left-panel"></aside>
-
-          <div id="gs-stage" class="gs-center-stage" title="Sichqoncha bilan ushlab 360° aylantiring · G'ildirak bilan yaqinlashtiring">
-            <div class="gs-stage-hint">
-              <span>🖱 TORTIB 360° AYLANTIRING</span>
-              <span>⚙ SCROLL — YAQINLASHTIRISH</span>
-              <span>[SPACE] — JONLI OTIB KO‘RISH</span>
-            </div>
-
-            <div class="gs-stage-toolbar">
-              <button class="gs-tool-btn fire" data-action="gs-fire">🔥 OTIB KO‘RISH [SPACE]</button>
-              <button class="gs-tool-btn" data-action="gs-spin">↻ 360° AVTO</button>
-              <button class="gs-tool-btn" data-action="gs-reset-cam">⌖ RAKURSNI TIKLASH</button>
+          <div id="gs-stage" class="armory-center-stage" title="Sichqoncha bilan ushlab 360° aylantiring · Scroll bilan yaqinlashtiring">
+            <div class="armory-stage-hint">
+              <span>360° TORTIB AYLANTIRISH</span>
+              <span>·</span>
+              <span>SCROLL — YAQINLASHTIRISH</span>
+              <span>·</span>
+              <span>[SPACE] — SINOV O‘QI</span>
             </div>
           </div>
 
-          <aside id="gs-right-panel" class="gs-right-panel"></aside>
+          <aside id="gs-right-panel" class="armory-panel armory-right"></aside>
         </div>
+
+        <footer id="gs-bottom-dock" class="armory-bottom-dock"></footer>
       </div>
     `;
 
@@ -1167,6 +1294,8 @@ export class UIManager {
     const sSlot = gunsmith.state.secondarySlot;
     const pMeta = gunsmith.getWeaponMeta(pSlot);
     const sMeta = gunsmith.getWeaponMeta(sSlot);
+    const isSlot1 = pSlot === wId;
+    const isSlot2 = sSlot === wId;
 
     const sumEl = this.root.querySelector('#gs-loadout-summary');
     if (sumEl) {
@@ -1176,70 +1305,92 @@ export class UIManager {
       `;
     }
 
-    const stripEl = this.root.querySelector('#gs-weapon-strip');
-    if (stripEl) {
-      stripEl.innerHTML = GUNSMITH_WEAPONS.map((w) => {
-        const isAct = w.id === wId;
-        const slotBadge = w.id === pSlot ? '1-SLOT' : (w.id === sSlot ? '2-SLOT' : '');
-        const modCount = Object.entries(gunsmith.getConfig(w.id)).filter(([k, v]) => {
-          const defVal = { optic: 'iron', muzzle: 'standard', underbarrel: 'none', mag: 'std_mag', camo: 'factory' }[k];
-          return v && v !== defVal;
-        }).length;
-        return `
-          <button class="gs-wep-tab ${isAct ? 'active' : ''}" data-gs-weapon="${w.id}">
-            <span class="gwt-top">
-              <span class="gwt-role">${w.caliber}</span>
-              ${slotBadge ? `<span class="gwt-slot">${slotBadge}</span>` : modCount > 0 ? `<span class="gwt-mods">+${modCount}</span>` : ''}
-            </span>
-            <span class="gwt-name">${w.name}</span>
-          </button>
-        `;
-      }).join('');
-    }
-
     const leftEl = this.root.querySelector('#gs-left-panel');
     if (leftEl) {
-      const availCats = GUNSMITH_CATEGORIES.filter((c) => meta.allowedCats.includes(c.id));
-      const options = gunsmith.getOptionsForWeapon(wId, this.gunsmithCatId);
-      const selectedOptId = cfg[this.gunsmithCatId];
-
-      leftEl.innerHTML = `
-        <div class="gs-cat-tabs">
-          ${availCats.map((c) => `
-            <button class="gs-cat-btn ${c.id === this.gunsmithCatId ? 'active' : ''}" data-gs-cat="${c.id}">
-              <span class="gcb-title">${c.label}</span>
-              <span class="gcb-sub">${c.sub}</span>
-            </button>
-          `).join('')}
-        </div>
-
-        <div class="gs-options-list">
-          ${options.map((opt) => {
-            const equipped = opt.id === selectedOptId;
-            const swatchHtml = opt.swatch
-              ? `<span class="gs-camo-swatch" style="background: linear-gradient(135deg, ${opt.swatch[0]} 50%, ${opt.swatch[1]} 50%)"></span>`
-              : '';
-            return `
-              <button class="gs-opt-card ${equipped ? 'equipped' : ''}" data-gs-opt="${opt.id}">
-                <div class="goc-head">
-                  <div class="goc-title-wrap">
-                    ${swatchHtml}
-                    <span class="goc-name">${opt.name}</span>
-                  </div>
-                  <span class="goc-badge ${equipped ? 'on' : ''}">${equipped ? '✓ O‘RNATILGAN' : opt.badge}</span>
-                </div>
-                <p class="goc-desc">${opt.desc}</p>
-                ${(opt.pros?.length || opt.cons?.length) ? `
-                  <div class="goc-tags">
-                    ${(opt.pros || []).map((p) => `<span class="goc-pro">▲ ${p}</span>`).join('')}
-                    ${(opt.cons || []).map((c) => `<span class="goc-con">▼ ${c}</span>`).join('')}
-                  </div>
-                ` : ''}
-              </button>
-            `;
-          }).join('')}
+      const modeTabs = `
+        <div class="armory-mode-switch">
+          <button class="armory-mode-btn ${this.gunsmithLeftTab === 'catalog' ? 'active' : ''}" data-gs-left-tab="catalog">QUROL KATALOGI</button>
+          <button class="armory-mode-btn ${this.gunsmithLeftTab === 'mods' ? 'active' : ''}" data-gs-left-tab="mods">MODIFIKATSIYA</button>
         </div>
       `;
+
+      if (this.gunsmithLeftTab === 'catalog') {
+        const classWeapons = GUNSMITH_WEAPONS.filter((w) => (WEAPON_CLASS_MAP[w.id] || 'assault') === this.gunsmithClassId);
+        leftEl.innerHTML = `
+          ${modeTabs}
+          <div class="armory-class-grid">
+            ${WEAPON_CLASSES.map((c) => `
+              <button class="armory-class-btn ${c.id === this.gunsmithClassId ? 'active' : ''}" data-gs-class="${c.id}">
+                ${c.short}
+              </button>
+            `).join('')}
+          </div>
+          <div class="armory-weapon-list">
+            ${classWeapons.map((w) => {
+              const isAct = w.id === wId;
+              const slotBadge = w.id === pSlot ? '1-ASOSIY' : (w.id === sSlot ? '2-QO‘SHIMCHA' : '');
+              const modCount = Object.entries(gunsmith.getConfig(w.id)).filter(([k, v]) => {
+                const defVal = { optic: 'iron', muzzle: 'standard', underbarrel: 'none', mag: 'std_mag', camo: 'factory' }[k];
+                return v && v !== defVal;
+              }).length;
+              return `
+                <button class="armory-wep-card ${isAct ? 'active' : ''}" data-gs-weapon="${w.id}">
+                  <div class="awc-thumb">${getWeaponThumbSVG(w.id)}</div>
+                  <div class="awc-meta">
+                    <div class="awc-top">
+                      <span class="awc-name">${w.name}</span>
+                      ${slotBadge ? `<span class="gwt-slot">${slotBadge}</span>` : modCount > 0 ? `<span class="gwt-mods">+${modCount}</span>` : ''}
+                    </div>
+                    <div class="awc-sub">${w.caliber} · ${w.role}</div>
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else {
+        const availCats = GUNSMITH_CATEGORIES.filter((c) => meta.allowedCats.includes(c.id));
+        const options = gunsmith.getOptionsForWeapon(wId, this.gunsmithCatId);
+        const selectedOptId = cfg[this.gunsmithCatId];
+
+        leftEl.innerHTML = `
+          ${modeTabs}
+          <div class="gs-cat-tabs">
+            ${availCats.map((c) => `
+              <button class="gs-cat-btn ${c.id === this.gunsmithCatId ? 'active' : ''}" data-gs-cat="${c.id}">
+                <span class="gcb-title">${c.label}</span>
+                <span class="gcb-sub">${c.sub}</span>
+              </button>
+            `).join('')}
+          </div>
+          <div class="gs-options-list">
+            ${options.map((opt) => {
+              const equipped = opt.id === selectedOptId;
+              const iconHtml = opt.swatch
+                ? `<span class="gs-camo-swatch" style="background: linear-gradient(135deg, ${opt.swatch[0]} 50%, ${opt.swatch[1]} 50%)"></span>`
+                : `<span class="armory-att-icon">${getAttachmentIconSVG(this.gunsmithCatId, opt.id)}</span>`;
+              return `
+                <button class="gs-opt-card ${equipped ? 'equipped' : ''}" data-gs-opt="${opt.id}">
+                  <div class="goc-head">
+                    <div class="goc-title-wrap">
+                      ${iconHtml}
+                      <span class="goc-name">${opt.name}</span>
+                    </div>
+                    <span class="goc-badge ${equipped ? 'on' : ''}">${equipped ? '✓ O‘RNATILGAN' : opt.badge}</span>
+                  </div>
+                  <p class="goc-desc">${opt.desc}</p>
+                  ${(opt.pros?.length || opt.cons?.length) ? `
+                    <div class="goc-tags">
+                      ${(opt.pros || []).map((p) => `<span class="goc-pro">▲ ${p}</span>`).join('')}
+                      ${(opt.cons || []).map((c) => `<span class="goc-con">▼ ${c}</span>`).join('')}
+                    </div>
+                  ` : ''}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
     }
 
     const rightEl = this.root.querySelector('#gs-right-panel');
@@ -1255,8 +1406,6 @@ export class UIManager {
         const o = (GUNSMITH_OPTIONS[cat] || []).find((x) => x.id === cfg[cat]);
         return o ? o.name : 'STANDART';
       };
-      const isSlot1 = pSlot === wId;
-      const isSlot2 = sSlot === wId;
       const magDiff = final.mag - base.mag;
 
       rightEl.innerHTML = `
@@ -1302,15 +1451,25 @@ export class UIManager {
           <div class="gib-row"><span>O‘q / Magazin:</span><b>${findOptName('mag')}</b></div>
           <div class="gib-row"><span>Qoplama:</span><b>${findOptName('camo')}</b></div>
         </div>
+      `;
+    }
 
-        <div class="gs-slot-actions">
+    const dockEl = this.root.querySelector('#gs-bottom-dock');
+    if (dockEl) {
+      dockEl.innerHTML = `
+        <div class="armory-dock-group">
+          <button class="gs-tool-btn fire" data-action="gs-fire">OTIB KO‘RISH [SPACE]</button>
+          <button class="gs-tool-btn" data-action="gs-spin">↻ 360° AYLANTIRISH</button>
+          <button class="gs-tool-btn" data-action="gs-reset-cam">⌖ RAKURSNI TIKLASH</button>
+          <button class="gs-tool-btn" data-action="gs-reset-weapon">↺ ZAVOD HOLATI</button>
+        </div>
+        <div class="armory-dock-group">
           <button class="tac-btn small ${isSlot1 ? 'primary' : ''}" data-action="gs-slot-1">
-            ${isSlot1 ? '✓ [1] ASOSIY QUROL TANLANGAN' : '[1] ASOSIY QUROL QILISH'}
+            ${isSlot1 ? '✓ [1] ASOSIY QUROL' : '[1] ASOSIY QILISH'}
           </button>
           <button class="tac-btn small ${isSlot2 ? 'primary' : ''}" data-action="gs-slot-2">
-            ${isSlot2 ? '✓ [2] QO‘SHIMCHA TANLANGAN' : '[2] QO‘SHIMCHA QUROL QILISH'}
+            ${isSlot2 ? '✓ [2] QO‘SHIMCHA QUROL' : '[2] QO‘SHIMCHA QILISH'}
           </button>
-          <button class="tac-btn ghost small" data-action="gs-reset-weapon">↺ ZAVOD HOLATIGA QAYTARISH</button>
         </div>
       `;
     }
@@ -1358,40 +1517,71 @@ export class UIManager {
   }
 
   /**
-   * O'yinchi halok bo'lganda ortiqcha tanlov oynasisiz 3 soniyalik taymer bilan
-   * avtomatik oxirgi nazorat nuqtasidan (yoki missiya boshidan) davom etadi!
+   * O'yinchi halok bo'lganda qonli sahna paydo bo'ladi, hech qanday sanoq ko'rinmaydi,
+   * WALERON nomi va logotipi chiqadi va 3 soniyadan so'ng aynan o'lgan joyidan davom etadi!
    */
-  showDeathScreen(hasCheckpoint, callsign = 'Tarpeda') {
+  showDeathScreen() {
     this.clearTimers();
     this.activeView = 'DEAD';
-    let secLeft = 3;
 
     this.root.innerHTML = `
-      <div class="screen death-screen anim-enter">
-        <div class="tac-modal center">
-          <div class="brand-kicker">WALERON</div>
-          <h1 class="death-title">SAFDAN CHIQDINGIZ</h1>
-          <p class="death-sub">${callsign} og‘ir yaralandi.</p>
-          <div id="respawn-countdown" class="auto-respawn-timer">3</div>
-          <p class="death-sub">
-            ${hasCheckpoint
-              ? 'Oxirgi nazorat nuqtasidan tiklanmoqda...'
-              : 'Operatsiya boshlanish nuqtasidan tiklanmoqda...'}
-          </p>
+      <div class="screen death-blood-screen">
+        <div class="death-blood-vignette" aria-hidden="true"></div>
+        <svg class="death-blood-splatter" viewBox="0 0 1920 1080" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <radialGradient id="dbSpl1" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#991b1b" stop-opacity="0.92"/>
+              <stop offset="65%" stop-color="#7f1d1d" stop-opacity="0.55"/>
+              <stop offset="100%" stop-color="#450a0a" stop-opacity="0"/>
+            </radialGradient>
+            <radialGradient id="dbSpl2" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#b91c1c" stop-opacity="0.88"/>
+              <stop offset="70%" stop-color="#450a0a" stop-opacity="0.4"/>
+              <stop offset="100%" stop-color="#220404" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <ellipse cx="140" cy="120" rx="260" ry="180" fill="url(#dbSpl1)"/>
+          <ellipse cx="1790" cy="150" rx="290" ry="210" fill="url(#dbSpl1)"/>
+          <ellipse cx="190" cy="950" rx="340" ry="220" fill="url(#dbSpl2)"/>
+          <ellipse cx="1720" cy="940" rx="360" ry="240" fill="url(#dbSpl2)"/>
+          <circle cx="320" cy="240" r="36" fill="#7f1d1d" opacity="0.65"/>
+          <circle cx="375" cy="275" r="14" fill="#991b1b" opacity="0.72"/>
+          <circle cx="1540" cy="260" r="44" fill="#7f1d1d" opacity="0.62"/>
+          <circle cx="1480" cy="310" r="18" fill="#b91c1c" opacity="0.68"/>
+          <circle cx="440" cy="840" r="28" fill="#7f1d1d" opacity="0.58"/>
+          <circle cx="1490" cy="810" r="34" fill="#991b1b" opacity="0.6"/>
+          <path d="M210 0 L226 0 L222 195 C220 220 212 220 210 195 Z" fill="#7f1d1d" opacity="0.75"/>
+          <path d="M510 0 L520 0 L517 130 C516 146 511 146 510 130 Z" fill="#991b1b" opacity="0.62"/>
+          <path d="M1360 0 L1374 0 L1371 175 C1369 198 1362 198 1360 175 Z" fill="#7f1d1d" opacity="0.7"/>
+          <path d="M1685 0 L1702 0 L1698 235 C1695 262 1688 262 1685 235 Z" fill="#991b1b" opacity="0.76"/>
+        </svg>
+        <div class="death-blood-darken" aria-hidden="true"></div>
+
+        <div class="death-waleron-logo-wrap" id="death-waleron-logo">
+          <svg class="death-waleron-emblem" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M32 4 L57 13 V33 C57 47 45 56 32 61 C19 56 7 47 7 33 V13 Z" stroke="#dc2626" stroke-width="3.2" fill="rgba(10,12,16,0.92)"/>
+            <path d="M32 10 L51 17 V32 C51 43 41 50 32 55 C23 50 13 43 13 32 V17 Z" stroke="rgba(255,255,255,0.22)" stroke-width="1.3" fill="none"/>
+            <path d="M19 22 L25.5 41 L32 27.5 L38.5 41 L45 22" stroke="#f8fafc" stroke-width="3.8" stroke-linecap="square" stroke-linejoin="miter"/>
+          </svg>
+          <div class="death-waleron-wordmark">WALER<em class="w-red-o">O</em>N</div>
+          <div class="death-waleron-rule"></div>
         </div>
       </div>
     `;
 
-    const iv = setInterval(() => {
-      secLeft -= 1;
-      const el = this.root.querySelector('#respawn-countdown');
-      if (el && secLeft > 0) el.textContent = String(secLeft);
-    }, 1000);
-    this._intervals.push(iv);
+    this._timers.push(setTimeout(() => {
+      sound.logoImpact?.();
+      const logoEl = this.root.querySelector('#death-waleron-logo');
+      if (logoEl) logoEl.classList.add('visible');
+    }, 680));
 
     this._timers.push(setTimeout(() => {
       this.clearTimers();
-      this.callbacks.onContinueCheckpoint?.();
+      if (this.callbacks.onRespawnAtDeathSpot) {
+        this.callbacks.onRespawnAtDeathSpot();
+      } else {
+        this.callbacks.onContinueCheckpoint?.();
+      }
     }, 3000));
   }
 
@@ -1493,17 +1683,30 @@ export class UIManager {
       return;
     }
 
-    const cardEl = e.target.closest('.cod-card');
-    if (cardEl) {
-      if (this._suppressNextCardClick) return;
-      const idx = Number(cardEl.dataset.cardIdx);
-      const mid = parseMissionId(cardEl.dataset.missionId);
+    const archiveCard = e.target.closest('[data-archive-idx]');
+    if (archiveCard) {
+      const idx = Number(archiveCard.dataset.archiveIdx);
+      const mid = parseMissionId(archiveCard.dataset.missionId);
       if (idx !== this.carouselIndex) {
         this._setCarouselIndex(idx);
       } else if (isMissionUnlocked(mid)) {
         sound.uiClick();
         this.callbacks.onRequestPointerLock?.();
         this.callbacks.onLaunchMission?.(mid);
+      }
+      return;
+    }
+
+    const resumeCpBtn = e.target.closest('[data-resume-cp]');
+    if (resumeCpBtn) {
+      sound.uiClick();
+      const id = parseMissionId(resumeCpBtn.dataset.resumeCp);
+      if (!isMissionUnlocked(id)) return;
+      this.callbacks.onRequestPointerLock?.();
+      if (this.getSavedCheckpointInfo?.(id)) {
+        this.callbacks.onResumeSavedCheckpoint?.(id);
+      } else {
+        this.callbacks.onLaunchMission?.(id);
       }
       return;
     }
@@ -1530,6 +1733,36 @@ export class UIManager {
       sound.uiClick();
       this.settingsTab = stabBtn.dataset.stab;
       this.showSettingsMenu(this.settingsReturnTo);
+      return;
+    }
+
+    const gsLeftTabBtn = e.target.closest('[data-gs-left-tab]');
+    if (gsLeftTabBtn) {
+      sound.uiClick();
+      this.gunsmithLeftTab = gsLeftTabBtn.dataset.gsLeftTab;
+      if (this.gunsmithLeftTab === 'mods') {
+        this.callbacks.onGunsmithFocusCategory?.(this.gunsmithCatId);
+      } else {
+        this.callbacks.onGunsmithResetView?.();
+      }
+      this._refreshGunsmithDOM();
+      return;
+    }
+
+    const gsClassBtn = e.target.closest('[data-gs-class]');
+    if (gsClassBtn) {
+      sound.uiClick();
+      this.gunsmithClassId = gsClassBtn.dataset.gsClass;
+      const firstInClass = GUNSMITH_WEAPONS.find((w) => (WEAPON_CLASS_MAP[w.id] || 'assault') === this.gunsmithClassId);
+      if (firstInClass && firstInClass.id !== this.gunsmithWeaponId) {
+        this.gunsmithWeaponId = firstInClass.id;
+        const meta = gunsmith.getWeaponMeta(firstInClass.id);
+        if (!meta.allowedCats.includes(this.gunsmithCatId)) {
+          this.gunsmithCatId = meta.allowedCats[0] || 'camo';
+        }
+        this.callbacks.onGunsmithSelectWeapon?.(firstInClass.id);
+      }
+      this._refreshGunsmithDOM();
       return;
     }
 
@@ -1603,12 +1836,26 @@ export class UIManager {
       this._refreshGunsmithDOM();
     } else if (act === 'continue-direct') {
       const sum = getOper707StatsSummary();
-      const targetId = sum.continueId || 'oper707_01';
+      const targetId = sum.continueId || 'oper707_prologue';
       this.callbacks.onRequestPointerLock?.();
       if (this.getSavedCheckpointInfo?.(targetId)) {
         this.callbacks.onResumeSavedCheckpoint?.(targetId);
       } else {
         this.callbacks.onLaunchMission?.(targetId);
+      }
+    } else if (act === 'new-campaign') {
+      if (btn.dataset.confirm !== '1') {
+        btn.dataset.confirm = '1';
+        btn.textContent = 'TASDIQLASH: YANGI KAMPANIYA?';
+        return;
+      }
+      resetOper707Campaign();
+      this.carouselIndex = 0;
+      this.callbacks.onRequestPointerLock?.();
+      if (this.callbacks.onNewCampaign) {
+        this.callbacks.onNewCampaign();
+      } else {
+        this.callbacks.onLaunchMission?.('oper707_prologue');
       }
     } else if (act === 'back-main') {
       this.showMainMenu();
@@ -1625,6 +1872,7 @@ export class UIManager {
       else this.showMainMenu();
     } else if (act === 'settings-cancel') {
       this.draftSettings = null;
+      sound.applyAudioSettings(settings.current.audio);
       if (this.settingsReturnTo === 'PAUSE') this.showPauseMenu();
       else this.showMainMenu();
     } else if (act === 'settings-reset') {
@@ -1661,24 +1909,42 @@ export class UIManager {
     if (el.dataset.bool) val = el.checked;
     else if (el.dataset.num) val = Number(el.value);
 
-    if (sec === 'graphics' && prop === 'qualityPreset') {
-      settings.applyPresetToDraft(this.draftSettings, val);
+    if (sec === 'graphics' && (prop === 'preset' || prop === 'qualityPreset')) {
+      if (val !== 'CUSTOM') {
+        settings.applyPresetToDraft(this.draftSettings, val);
+      } else {
+        this.draftSettings.graphics.preset = 'CUSTOM';
+        this.draftSettings.graphics.qualityPreset = 'CUSTOM';
+      }
       this.showSettingsMenu(this.settingsReturnTo);
       return;
     }
 
+    if (!this.draftSettings[sec]) this.draftSettings[sec] = {};
     this.draftSettings[sec][prop] = val;
+
+    if (sec === 'graphics') {
+      if (prop === 'bloom') this.draftSettings.graphics.postProcessing = !!val || this.draftSettings.graphics.antiAliasing !== 'OFF';
+      const nextPreset = detectMatchingPreset(this.draftSettings.graphics);
+      this.draftSettings.graphics.preset = nextPreset;
+      this.draftSettings.graphics.qualityPreset = nextPreset;
+      const presetSel = this.root.querySelector('#sel-gfx-preset');
+      if (presetSel) presetSel.value = nextPreset;
+    }
 
     const lblMap = {
       'graphics.resolutionScale': ['#lbl-res', (v) => `${Math.round(v * 100)}%`],
       'gameplay.mouseSensitivity': ['#lbl-sens', (v) => v.toFixed(2)],
       'gameplay.adsSensitivity': ['#lbl-ads', (v) => v.toFixed(2)],
       'gameplay.fov': ['#lbl-fov', (v) => `${v}°`],
-      'audio.master': ['#lbl-am', (v) => `${Math.round(v * 100)}%`],
-      'audio.music': ['#lbl-amu', (v) => `${Math.round(v * 100)}%`],
-      'audio.weapons': ['#lbl-aw', (v) => `${Math.round(v * 100)}%`],
-      'audio.voice': ['#lbl-av', (v) => `${Math.round(v * 100)}%`],
-      'audio.ambient': ['#lbl-aa', (v) => `${Math.round(v * 100)}%`],
+      'gameplay.cameraShake': ['#lbl-shake', (v) => `${Math.round(v * 100)}%`],
+      'audio.masterVolume': ['#lbl-am', (v) => `${Math.round(v * 100)}%`],
+      'audio.musicVolume': ['#lbl-amu', (v) => `${Math.round(v * 100)}%`],
+      'audio.weaponVolume': ['#lbl-aw', (v) => `${Math.round(v * 100)}%`],
+      'audio.vehicleVolume': ['#lbl-aveh', (v) => `${Math.round(v * 100)}%`],
+      'audio.voiceVolume': ['#lbl-av', (v) => `${Math.round(v * 100)}%`],
+      'audio.envVolume': ['#lbl-aa', (v) => `${Math.round(v * 100)}%`],
+      'audio.radioVolume': ['#lbl-arad', (v) => `${Math.round(v * 100)}%`],
     };
     if (lblMap[skey]) {
       const [sel, fn] = lblMap[skey];

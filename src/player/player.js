@@ -91,9 +91,32 @@ export class Player {
     this.slideCooldown = 0;
     this.slideDir = new THREE.Vector3();
     this.slideRoll = 0;
+    this.respawnInvuln = 0;
     this.stats = { shots: 0, hits: 0, headshots: 0, kills: 0, stealthKills: 0 };
     this.weapons.reset();
     this.grenades.reset(3);
+  }
+
+  reviveAtCurrentSpot() {
+    this.alive = true;
+    this.hp = 100;
+    this.timeSinceHit = 10;
+    this.crouched = false;
+    this.sprinting = false;
+    this.sliding = false;
+    this.slideTimer = 0;
+    this.eyeHeight = 1.65;
+    this.pitch = 0;
+    this.vel.set(0, 0, 0);
+    this.shake = 0;
+    this.recoilAccum = 0;
+    this.respawnInvuln = 2.5;
+    this.camera.rotation.set(0, this.yaw, 0);
+    this.camera.position.set(this.pos.x, this.pos.y + this.eyeHeight, this.pos.z);
+    const cur = this.weapons?.current;
+    if (cur && cur.mag <= 0) {
+      cur.mag = cur.magSize || 30;
+    }
   }
 
   refillAllAmmo() {
@@ -125,7 +148,7 @@ export class Player {
   }
 
   takeDamage(amount) {
-    if (!this.alive) return;
+    if (!this.alive || this.respawnInvuln > 0) return;
     const diffMul = { EASY: 0.65, NORMAL: 1.0, HARD: 1.32, VETERAN: 1.65 }[this.difficulty] || 1.0;
     this.hp = Math.max(0, this.hp - amount * diffMul);
     this.timeSinceHit = 0;
@@ -144,6 +167,10 @@ export class Player {
       this.camera.position.set(this.pos.x, this.pos.y + this.eyeHeight, this.pos.z);
       this.camera.rotation.z += (0.42 - this.camera.rotation.z) * Math.min(1, dt * 4);
       return;
+    }
+
+    if (this.respawnInvuln > 0) {
+      this.respawnInvuln = Math.max(0, this.respawnInvuln - dt);
     }
 
     // [L] Taktik Ukol orqali tez va silliq 100% sog'liq tiklanishi + Adrenalin effekti

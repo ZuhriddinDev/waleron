@@ -90,12 +90,44 @@ export const DEFAULT_KEYBINDS = {
   tacticalMap: 'Tab',
 };
 
+export function detectMatchingPreset(gfx) {
+  if (!gfx) return 'HIGH';
+  const keys = [
+    'resolutionScale',
+    'shadowQuality',
+    'textureQuality',
+    'antiAliasing',
+    'ambientOcclusion',
+    'viewDistance',
+    'effectsQuality',
+    'bloom',
+    'fpsLimit',
+  ];
+  for (const [name, presetCfg] of Object.entries(GRAPHICS_PRESETS)) {
+    let match = true;
+    for (const k of keys) {
+      if (k === 'resolutionScale') {
+        if (Math.abs((Number(gfx[k]) || 1) - presetCfg[k]) > 0.01) {
+          match = false;
+          break;
+        }
+      } else if (gfx[k] !== presetCfg[k]) {
+        match = false;
+        break;
+      }
+    }
+    if (match) return name;
+  }
+  return 'CUSTOM';
+}
+
 export function createDefaultSettings() {
   const preset = detectRecommendedPreset();
   return {
-    language: 'uz', // 'uz' | 'en'
+    language: 'uz',
     graphics: {
       preset,
+      qualityPreset: preset,
       ...GRAPHICS_PRESETS[preset],
     },
     gameplay: {
@@ -109,6 +141,8 @@ export function createDefaultSettings() {
       headBob: true,
       hitmarker: true,
       subtitles: true,
+      hudVisibility: true,
+      cinematicSkip: true,
       difficulty: 'NORMAL', // 'EASY' | 'NORMAL' | 'HARD' | 'VETERAN'
     },
     audio: {
@@ -116,10 +150,16 @@ export function createDefaultSettings() {
       musicVolume: 0.55,
       sfxVolume: 0.85,
       weaponVolume: 0.90,
+      vehicleVolume: 0.85,
       envVolume: 0.75,
       voiceVolume: 0.95,
+      radioVolume: 0.92,
     },
     controls: { ...DEFAULT_KEYBINDS },
+    other: {
+      fpsCounter: false,
+      reducedMotion: false,
+    },
   };
 }
 
@@ -135,12 +175,18 @@ class SettingsManager {
       const raw = localStorage.getItem(SETTINGS_KEY);
       if (!raw) return def;
       const parsed = JSON.parse(raw);
+      const gfx = { ...def.graphics, ...(parsed.graphics || {}) };
+      const resolvedPreset = detectMatchingPreset(gfx);
+      gfx.preset = resolvedPreset;
+      gfx.qualityPreset = resolvedPreset;
+
       return {
         language: parsed.language || def.language,
-        graphics: { ...def.graphics, ...(parsed.graphics || {}) },
+        graphics: gfx,
         gameplay: { ...def.gameplay, ...(parsed.gameplay || {}) },
         audio: { ...def.audio, ...(parsed.audio || {}) },
         controls: { ...def.controls, ...(parsed.controls || {}) },
+        other: { ...def.other, ...(parsed.other || {}) },
       };
     } catch {
       return def;
@@ -148,10 +194,19 @@ class SettingsManager {
   }
 
   save(nextSettings = this.current) {
-    this.current = JSON.parse(JSON.stringify(nextSettings));
+    const copy = JSON.parse(JSON.stringify(nextSettings));
+    if (copy.graphics) {
+      const matched = detectMatchingPreset(copy.graphics);
+      copy.graphics.preset = matched;
+      copy.graphics.qualityPreset = matched;
+    }
+    this.current = copy;
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.current));
     } catch {}
+    if (typeof document !== 'undefined' && document.body?.classList) {
+      document.body.classList.toggle('reduced-motion', !!this.current.other?.reducedMotion);
+    }
     for (const fn of this.listeners) fn(this.current);
     return this.current;
   }
