@@ -226,7 +226,7 @@ export class HUD {
     this.el.nvgBadge.classList.toggle('on', on);
   }
 
-  setObjective(text, targetZ = -100, targetX = 0) {
+  setObjective(text, targetZ, targetX = 0) {
     this.el.obj.textContent = `VAZIFA: ${text}`;
     const point = typeof targetZ === 'object' && targetZ !== null ? targetZ : { x: targetX, z: targetZ };
     this.objectivePos = Number.isFinite(point.x) && Number.isFinite(point.z) ? point : null;

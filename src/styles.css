@@ -2653,3 +2653,48 @@ html, body {
   line-height: 1 !important;
   white-space: nowrap;
 }
+
+.objective-guide,
+.objective-guide-caption {
+  position: absolute;
+  pointer-events: none;
+  z-index: 14;
+  color: #fff3cb;
+  font: 700 13px var(--font-mono);
+  text-shadow: 0 2px 4px #000;
+}
+
+.objective-guide:not([hidden]) {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  transform: translate(-50%, -50%);
+}
+
+.objective-guide i {
+  width: 13px;
+  height: 13px;
+  border: 2px solid #ffd46e;
+  background: #28230e;
+  box-shadow: 0 0 12px #ffc6519e;
+}
+
+.objective-guide.offscreen i {
+  width: 17px;
+  height: 16px;
+  border: 0;
+  background: #ffd46e;
+  clip-path: polygon(0 0, 100% 50%, 0 100%, 24% 50%);
+}
+
+.objective-guide-caption {
+  left: 50%;
+  top: 15%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(90%, 620px);
+  padding: 9px 15px;
+  background: #0b1019de;
+  border-bottom: 2px solid #e9b953;
+  text-align: center;
+}

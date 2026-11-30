@@ -23,7 +23,7 @@ import { settings } from './settings/settings.js';
 import { sound } from './audio/sound.js';
 import { HUD } from './ui/hud.js';
 import { UIManager } from './ui/ui.js';
-import { TacticalMap } from './ui/tacticalMap.js';
+import { ObjectiveGuide } from './ui/objectiveGuide.js';
 
 /**
  * WALERON — Dinamik ES-modul missiya yuklagichlari (Code-Splitting):
@@ -69,22 +69,15 @@ const renderer = new Renderer(canvasContainer);
 const input = new InputManager(renderer.canvas);
 const hud = new HUD(hudRoot);
 const ui = new UIManager(uiRoot);
-const tacticalMap = new TacticalMap();
+const objectiveGuide = new ObjectiveGuide(hudRoot);
 const checkpoints = new CheckpointManager();
 
 window.addEventListener('keydown', (e) => {
-  const mapKey = settings.current.controls?.tacticalMap || 'Tab';
-  if (state === 'PLAYING' && e.code === mapKey) {
-    e.preventDefault();
-    tacticalMap.setVisible(true);
-  }
+  if (state !== 'PLAYING' || e.code !== settings.current.controls.tacticalMap) return;
+  e.preventDefault();
+  if (!e.repeat) objectiveGuide.showFor(performance.now());
 });
-window.addEventListener('keyup', (e) => {
-  const mapKey = settings.current.controls?.tacticalMap || 'Tab';
-  if (e.code === mapKey) {
-    tacticalMap.setVisible(false);
-  }
-});
+window.addEventListener('blur', () => objectiveGuide.hide());
 
 ui.getSavedCheckpointInfo = (missionId) => {
   const norm = normalizeOper707Id(missionId);
@@ -181,7 +174,7 @@ function clearActiveMission() {
   hud.setWaveCounter(null);
   hud.setInteractPrompt(null);
   hud.setCallsign('BURGUT-1');
-  tacticalMap.setVisible(false);
+  objectiveGuide.hide();
 }
 
 function ensureMenuBackdrop() {
@@ -378,7 +371,7 @@ input.onLockChange = (locked) => {
   if (state === 'PLAYING' && !locked) {
     if (activeMission?.finaleActive || activeMission?.cutsceneCamera || activeMission?.modalOpen) return;
     state = 'PAUSED';
-    tacticalMap.setVisible(false);
+    objectiveGuide.hide();
     hud.show(false);
     renderer.setMotionBlurVector(0, 0);
     ui.showPauseMenu();
@@ -898,18 +891,6 @@ function gameLoop(now) {
     sound.updateListener(activeCam.position, player.yaw);
     sound.updateGeneratorHum();
     hud.update(dt, player);
-    if (tacticalMap.visible) {
-      const meta = getMissionMeta(currentMissionId);
-      tacticalMap.render({
-        mission: activeMission,
-        player,
-        squad,
-        objectivePos: hud.objectivePos || null,
-        objectiveText: hud.el?.objText?.textContent || meta?.title || '',
-        missionTitle: meta?.title || 'OPER 707',
-        time: worldTime,
-      });
-    }
     if (!input.locked && !inCutscene) {
       hud.setInteractPrompt('[SICHQONCHA CHAP TUGMASINI BOSING] — NISHON VA HARAKATNI YOQISH');
     }
@@ -918,6 +899,11 @@ function gameLoop(now) {
   }
 
   const cam = activeMission ? activeMission.getActiveCamera() : player.camera;
+  if (state === 'PLAYING' && player.alive && !inCutscene) {
+    objectiveGuide.update(now, cam, player.pos, hud.objectivePos, hud.el.obj.textContent);
+  } else {
+    objectiveGuide.hide();
+  }
   const showVM = (state === 'PLAYING' || state === 'PAUSED') && player.alive && !inVehicle && !inCutscene;
   playableOperator.update(player, state === 'PLAYING' ? dt : 0,
     showVM && cam === player.camera && String(currentMissionId).startsWith('oper707_'));
