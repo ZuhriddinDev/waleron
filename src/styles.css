@@ -2603,3 +2603,46 @@ html, body {
   .gs-stage-toolbar { gap: 4px; }
   .gs-tool-btn { padding-inline: 7px; font-size: 10px; }
 }
+
+/* Combat HUD: persistent compass and event-driven feedback. */
+#hud-root .hud-top-left,
+#hud-root .hud-bottom-left,
+#hud-root .ally-markers,
+#hud-root .crosshair,
+#hud-root .hud-reload-panel,
+#hud-root .hud-reload-panel .grenade-badge,
+#hud-root .hud-reload-panel .slot-hint {
+  display: none;
+}
+#hud-root .hud-reload-panel.is-reloading {
+  display: block;
+  min-width: min(245px, 82vw);
+  padding: 11px 14px;
+}
+.hud-reload-progress {
+  height: 3px;
+  margin-top: 8px;
+  background: #e4edff35;
+}
+.hud-reload-progress i {
+  display: block;
+  height: 100%;
+  background: #f5e4b7;
+  transform: scaleX(var(--reload-progress, 0));
+  transform-origin: left;
+}
+
+.waleron-title-lockup {
+  container-type: inline-size;
+  gap: clamp(8px, 1.2vw, 16px);
+}
+.waleron-title-lockup .waleron-emblem {
+  width: clamp(30px, 13cqi, 58px);
+  height: auto;
+}
+.waleron-title-lockup .waleron-monument-title {
+  font-size: clamp(21px, 14cqi, 68px) !important;
+  letter-spacing: .075em !important;
+  line-height: 1 !important;
+  white-space: nowrap;
+}
