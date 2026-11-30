@@ -866,6 +866,13 @@ export class SoundEngine {
     this._burstNoise(out, 1800, 2, 0.08, 0.3, 'bandpass', 0.05);
   }
 
+  flashBurst(worldPos) {
+    if (!this.ctx) return;
+    const out = this._spatialOut(worldPos, 0.7);
+    this._burstNoise(out, 4400, 1.1, 0.10, 0.72, 'bandpass');
+    this._tone(out, 220, 95, 0.12, 0.26, 'sine');
+  }
+
   grenadeBounce(worldPos) {
     if (!this.ctx) return;
     const out = this._spatialOut(worldPos, 0.38);

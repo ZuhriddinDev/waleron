@@ -307,10 +307,9 @@ export class Player {
     if (inp.wasPressed(kb.stim || 'KeyL')) {
       this.tryUseStim(callbacks);
     }
-    if (inp.wasPressed(kb.grenade)) {
-      const lookDir = this.getAimDirection();
-      this.grenades.throwGrenade(this.camera.position, lookDir);
-    }
+    if (inp.wasPressed(kb.grenade)) this.grenades.beginThrow('frag');
+    if (inp.wasPressed(kb.flash)) this.grenades.beginThrow('flash');
+    const throwing = this.grenades.pendingThrow && this.grenades.updateThrow(dt, this.camera.position, this.getAimDirection(), colliders);
     if (inp.wasPressed(kb.cmdAttack)) callbacks.onCommandAttack?.();
     if (inp.wasPressed(kb.cmdCover)) callbacks.onCommandCover?.();
     if (inp.wasPressed(kb.nvg)) {
@@ -323,7 +322,7 @@ export class Player {
     const recoilDecay = Math.exp(-dt * 13);
     this.recoilPitch *= recoilDecay;
     this.recoilYaw *= recoilDecay;
-    const triggerPulled = curWep.auto ? inp.isMouseDown(0) : inp.wasMousePressed(0);
+    const triggerPulled = !throwing && (curWep.auto ? inp.isMouseDown(0) : inp.wasMousePressed(0));
     this.weapons.tickFireCooldown(callbacks.fireDelta ?? dt, triggerPulled && curWep.auto);
     if (triggerPulled) {
       this.sprinting = false;
@@ -393,7 +392,7 @@ export class Player {
     this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch + this.recoilPitch, -1.46, 1.46) + sy - this.landDip * 0.35, this.yaw + this.recoilYaw + sx, this.slideRoll);
 
     this.weapons.update(dt, {
-      adsWanted,
+      adsWanted: adsWanted && !throwing,
       moveSpeed: hSpeed,
       onGround: this.onGround,
       sprinting: this.sprinting,
@@ -401,6 +400,7 @@ export class Player {
       lookDX,
       lookDY,
     });
+    if (throwing && this.grenades.throwRig?.visible) this.weapons.holder.visible = false;
   }
 
   getAimDirection(out = new THREE.Vector3()) {

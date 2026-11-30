@@ -486,6 +486,13 @@ html, body {
 
 /* ============ IN-GAME TACTICAL HUD ============ */
 #hud-root { position: fixed; inset: 0; z-index: 15; pointer-events: none; }
+.hud-flash-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, #fff 28%, #edf3ff 70%, #b4c1d4 100%);
+}
 
 .nvg-overlay {
   position: fixed; inset: 0;

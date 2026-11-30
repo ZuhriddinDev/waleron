@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Renderer } from './engine/renderer.js';
 import { ParticleSystem } from './engine/particles.js';
 import { CheckpointManager } from './engine/checkpoint.js';
-import { raycastWorld, traceBallisticRay, getWeaponBallisticPower } from './engine/physics.js';
+import { hasLineOfSight, raycastWorld, traceBallisticRay, getWeaponBallisticPower } from './engine/physics.js';
 import { disposeSceneGraph } from './engine/dispose.js';
 import { InputManager } from './player/input.js';
 import { Player } from './player/player.js';
@@ -100,6 +100,7 @@ if (renderer.envMap) {
   weapons.vmScene.environment = renderer.envMap;
 }
 const grenades = new GrenadeSystem(scene, particles);
+grenades.attachViewModel(weapons);
 const classicPickups = new WeaponPickupManager(scene);
 const player = new Player(input, weapons, grenades);
 const playableOperator = new PlayableOperator(scene);
@@ -171,6 +172,7 @@ function clearActiveMission() {
   }
   particles.clear();
   grenades.reset(3);
+  hud.clearFlash();
   renderer.setNVG(false);
   renderer.setMotionBlurVector(0, 0);
   weapons.setNVG(false);
@@ -666,6 +668,28 @@ const _blastOrigin = new THREE.Vector3();
 const _blastTarget = new THREE.Vector3();
 const _blastDir = new THREE.Vector3();
 
+function detonateFlash(center) {
+  const { colliders, enemies } = activeMission;
+  const camera = activeMission.getActiveCamera();
+  const range = 14;
+  _blastOrigin.copy(center).y += 0.18;
+  const distance = camera.position.distanceTo(_blastOrigin);
+  if (distance < range && hasLineOfSight(_blastOrigin, camera.position, colliders)) {
+    _blastDir.subVectors(_blastOrigin, camera.position).normalize();
+    camera.getWorldDirection(_blastTarget);
+    const facing = THREE.MathUtils.smoothstep(_blastTarget.dot(_blastDir), -0.05, 0.85);
+    hud.showFlash((1 - distance / range) * (0.18 + 0.82 * facing));
+  }
+  for (const enemy of enemies) {
+    if (!enemy.alive || enemy.disposed || enemy.pos.distanceToSquared(center) >= range * range) continue;
+    _blastTarget.copy(enemy.pos).y += 1.3;
+    if (!hasLineOfSight(_blastOrigin, _blastTarget, colliders)) continue;
+    enemy.fireCooldown = Math.max(enemy.fireCooldown, 2.2);
+    enemy.suppressedTimer = Math.max(enemy.suppressedTimer, 2.2);
+    enemy.burstLeft = 0;
+  }
+}
+
 function detonateArea(center, radius, maxDamage) {
   if (!activeMission) return;
   activeMission.onExplosion?.(center, radius);
@@ -843,7 +867,8 @@ function gameLoop(now) {
       (pos, radius, dmg) => detonateArea(pos, radius, dmg),
       activeMission.colliders,
       activeMission.enemies,
-      activeMission.vehicles
+      activeMission.vehicles,
+      detonateFlash
     );
 
     activeMission.update(dt, worldTime, {

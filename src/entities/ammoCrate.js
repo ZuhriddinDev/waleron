@@ -68,6 +68,7 @@ export class AmmoCrateManager {
       if (input.wasPressed(settings.current.controls.interact)) {
         player.weapons.refillAllReserve();
         player.grenades.count = Math.max(player.grenades.count, 3);
+        player.grenades.flashCount = Math.max(player.grenades.flashCount, 2);
         if (typeof player.stims === 'number') {
           player.stims = Math.max(player.stims, player.maxStims || 3);
         }

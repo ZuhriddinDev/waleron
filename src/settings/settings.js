@@ -76,13 +76,14 @@ export const DEFAULT_KEYBINDS = {
   crouch: 'KeyC',
   jump: 'Space',
   reload: 'KeyR',
-  grenade: 'KeyQ',
+  grenade: 'KeyG',
+  flash: 'KeyQ',
   interact: 'KeyE',
   weapon1: 'Digit1',
   weapon2: 'Digit2',
   weapon3: 'Digit3',
   weapon4: 'Digit4',
-  cmdAttack: 'KeyG',
+  cmdAttack: 'KeyH',
   cmdCover: 'KeyF',
   nvg: 'KeyN',
   inspect: 'KeyI',
@@ -135,12 +136,17 @@ class SettingsManager {
       const raw = localStorage.getItem(SETTINGS_KEY);
       if (!raw) return def;
       const parsed = JSON.parse(raw);
+      const controls = { ...parsed.controls };
+      if (!controls.flash) {
+        if (controls.grenade === 'KeyQ') delete controls.grenade;
+        if (controls.cmdAttack === 'KeyG') delete controls.cmdAttack;
+      }
       return {
         language: parsed.language || def.language,
         graphics: { ...def.graphics, ...(parsed.graphics || {}) },
         gameplay: { ...def.gameplay, ...(parsed.gameplay || {}) },
         audio: { ...def.audio, ...(parsed.audio || {}) },
-        controls: { ...def.controls, ...(parsed.controls || {}) },
+        controls: { ...def.controls, ...controls },
       };
     } catch {
       return def;
