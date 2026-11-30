@@ -6,6 +6,7 @@ import { createStoryCharacter3D } from './shared/worldKit.js';
 import { buildAnatomicalSoldier, updateSoldierAnimation } from '../../entities/characterRig.js';
 import { buildMi24Mesh, buildMi8TransportMesh } from '../../entities/helicopter.js';
 import { sound } from '../../audio/sound.js';
+import { PrologueFilm } from './shared/PrologueFilm.js';
 
 function faceNegZ(obj, target) {
   const dx = target.x - obj.position.x;
@@ -37,7 +38,7 @@ export class Oper707Prologue extends Oper707MissionBase {
         'PROLOG: SARIOSIYO YO‘LI (IYUN–AVGUST 2000)',
         'Surxondaryo viloyati · Sariosiyo va Uzun tog‘ oldi harbiy bazasi',
         'Harbiy bo‘linma tog‘li chegara hududini himoya qilish uchun tayyorgarlikka yetib keldi.',
-        'Saf ko‘rigi, jangovar mashg‘ulotlar va Sariosiyo tog‘laridagi ikki kunlik jang.',
+        'Uzun postidan kelgan yarimta xabar Tarpedaning yo‘lini o‘zgartiradi.',
       ],
       briefingDialogues: [
         { speaker: 'TARIXIY MA’LUMOT', text: '2000-yil yozi. Janubiy sarhadlarni mustahkamlash uchun tog‘li Sariosiyo bazasiga maxsus bo‘linmalar jamlandi.', dur: 5.2 },
@@ -73,6 +74,7 @@ export class Oper707Prologue extends Oper707MissionBase {
       },
     });
 
+    this.film = new PrologueFilm(this.hud.root);
     this.formationSoldiers = [];
     this.friendlyLine = [];
     this.propHelis = [];
@@ -80,7 +82,6 @@ export class Oper707Prologue extends Oper707MissionBase {
     this.montageActors = [];
     this.flyingRockets = [];
     this.skipKeyCooldown = 0;
-    this.salutePulse = 0;
     this.rangeHits = 0;
     this.heliDownTriggered = false;
     this.crashingGunship = null;
@@ -91,13 +92,19 @@ export class Oper707Prologue extends Oper707MissionBase {
     this._buildEnvironment();
   }
 
-  _buildEnvironment() {
-    this.scene.background = new THREE.Color(0x6fa4d4);
-    this.scene.fog = new THREE.FogExp2(0x9bc0de, 0.0038);
+  dispose() {
+    this.openingTransition = false;
+    this.film.dispose();
+    super.dispose();
+  }
 
-    const hemi = new THREE.HemisphereLight(0xe0f0ff, 0x454a3c, 1.45);
-    const sun = new THREE.DirectionalLight(0xfff0d2, 2.75);
-    sun.position.set(58, 92, 42);
+  _buildEnvironment() {
+    this.scene.background = new THREE.Color(0x7c909e);
+    this.scene.fog = new THREE.FogExp2(0xa4a69c, 0.0048);
+
+    const hemi = new THREE.HemisphereLight(0xc7d9ee, 0x5b492f, 1.2);
+    const sun = new THREE.DirectionalLight(0xffd09a, 2.55);
+    sun.position.set(76, 44, -30);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;
@@ -293,6 +300,8 @@ export class Oper707Prologue extends Oper707MissionBase {
     this.interactables = [];
     this.skipKeyCooldown = 0.45;
     this.sceneTimer = 0;
+    this.openingTransition = false;
+    this.film.hide();
 
     if (sector === 1) {
       // =========================================================================
@@ -304,20 +313,12 @@ export class Oper707Prologue extends Oper707MissionBase {
 
       this.cutsceneCamera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 420);
       this.hud.setObjective('IYUN–IYUL 2000 · SARIOSIYO HARBIY BAZASI — [SPACE] O‘TKAZIB YUBORISH');
-      this.hud.showToast('PROLOG · 1-SAHNA: SARIOSIYO HARBIY SAF KO‘RIGI (IYUN–IYUL 2000)');
-
-      this.roarTriggered = [false, false, false];
+      this.film.show('2000-YIL YOZI · SURXONDARYO', 'Sariosiyo yo‘li');
+      sound.prologueCue();
       this.radio.play([
-        {
-          delay: 1200,
-          speaker: 'GENERAL',
-          text: '"Jangchilar! Davlat chegaramiz xavf ostida. Jangarilar chegarani buzib o‘tdi. Sizlarning vazifangiz — ularni to‘xtatish va Vatanimizni himoya qilish."',
-          dur: 7.4,
-        },
-        { delay: 9100, speaker: 'BO‘LINMA (60 ASKAR)', text: '"O‘ZBEKISTON BUYUK!"', dur: 2.0 },
-        { delay: 11500, speaker: 'BO‘LINMA (60 ASKAR)', text: '"O‘ZBEKISTON BUYUK!"', dur: 2.0 },
-        { delay: 13900, speaker: 'BO‘LINMA (60 ASKAR)', text: '"O‘ZBEKISTON BUYUK!"', dur: 2.2 },
-        { delay: 16800, speaker: 'GENERAL', text: '"Vatan sizlarni unutmaydi."', dur: 4.0 },
+        { delay: 900, speaker: 'ALOQA', text: '«Sariosiyo, javob bering. Uzun postidan oxirgi xabar uzilib qoldi…»', dur: 4.4 },
+        { delay: 7000, speaker: 'GENERAL', text: '«Bu yo‘lning narigi tomonida odamlar bizga qarab turibdi. Bugun safda yoningizdagi odamning yuzini eslab qoling.»', dur: 6.7 },
+        { delay: 14300, speaker: 'GENERAL', text: '«Aloqa uzilishi mumkin. Bir-biringizni ko‘zdan qochirmang. Saf tarqalsin.»', dur: 5.2 },
       ]);
       return;
     }
@@ -582,6 +583,7 @@ export class Oper707Prologue extends Oper707MissionBase {
   _launchFinalRPGRocketCinematic(fromPos) {
     if (this.rpgCinematicDone) return;
     this.rpgCinematicDone = true;
+    this.film.show();
     this.interactables = [];
     this.hud.setInteractPrompt(null);
     this.hud.setObjective('SNIPER NUQTASIGA RPG ZARBASI!');
@@ -667,7 +669,6 @@ export class Oper707Prologue extends Oper707MissionBase {
   _onUpdateMission(dt, worldTime) {
     this.sceneTimer += dt;
     if (this.skipKeyCooldown > 0) this.skipKeyCooldown -= dt;
-    if (this.salutePulse > 0) this.salutePulse = Math.max(0, this.salutePulse - dt * 1.6);
 
     const spaceSkip = this.skipKeyCooldown <= 0 && this.input.wasPressed('Space');
 
@@ -680,9 +681,8 @@ export class Oper707Prologue extends Oper707MissionBase {
         speed: this.sector === 3 ? 1.8 : 0,
         walkPhase: worldTime * 3.5 + s.seed,
         crouched: this.sector === 2 && i < 10 && (i % 2 === 1),
-        aiming: this.sector === 2 || this.salutePulse > 0.1,
-        shootKick: shootingMontage ? 0.75 : this.salutePulse * 0.65,
-        talking: this.salutePulse > 0.2,
+        aiming: this.sector === 2,
+        shootKick: shootingMontage ? 0.75 : 0,
         idleSeed: s.seed,
       });
     }
@@ -747,48 +747,16 @@ export class Oper707Prologue extends Oper707MissionBase {
         });
       }
 
-      // 3 marta "O'ZBEKISTON BUYUK!" hayqirig'i (9.1s, 11.5s, 13.9s)
-      const roarTimes = [9.1, 11.5, 13.9];
-      for (let k = 0; k < 3; k++) {
-        if (!this.roarTriggered[k] && this.sceneTimer >= roarTimes[k]) {
-          this.roarTriggered[k] = true;
-          this.salutePulse = 1.0;
-          sound.platoonRoar();
-          this.hud.showToast('O‘ZBEKISTON BUYUK!');
-        }
-      }
-
-      // Kinematografik kamera saf bo'ylab silliq suzib o'tadi
       const t = this.sceneTimer;
-      if (t < 8.8) {
-        const p = t / 8.8;
-        this.cutsceneCamera.position.set(
-          THREE.MathUtils.lerp(-14.5, 13.5, p),
-          THREE.MathUtils.lerp(2.3, 2.8, p),
-          THREE.MathUtils.lerp(-9.5, -7.8, p)
-        );
-        this.cutsceneCamera.lookAt(THREE.MathUtils.lerp(-4, 3, p), 1.55, 0.5);
-      } else if (t < 16.2) {
-        const p = (t - 8.8) / 7.4;
-        this.cutsceneCamera.position.set(
-          THREE.MathUtils.lerp(9.5, 0.0, p),
-          THREE.MathUtils.lerp(4.6, 3.2, p),
-          THREE.MathUtils.lerp(9.5, -15.8, p)
-        );
-        this.cutsceneCamera.lookAt(0, 1.65, -2.5);
-      } else {
-        const p = Math.min(1, (t - 16.2) / 5.2);
-        this.cutsceneCamera.position.set(
-          THREE.MathUtils.lerp(-2.2, 2.2, p),
-          1.85,
-          -9.6
-        );
-        this.cutsceneCamera.lookAt(0, 1.58, -12.8);
-      }
-
-      if (spaceSkip || this.sceneTimer >= 21.5) {
+      this.film.updateOpening(this.cutsceneCamera, t, this.generalActor?.position.z ?? -12.8);
+      if (t >= 5.7) this.film.clearTitle();
+      if (!this.openingTransition && (spaceSkip || t >= 20.7)) {
+        this.openingTransition = true;
+        this.radio.clear();
         this.saveCheckpoint(2);
-        this.ui.playBlackFadeTransition(500, () => this.startFromSector(2), '◈ 2-SAHNA: HARBIY TAYYORGARLIK...');
+        this.ui.playBlackFadeTransition(500, () => {
+          if (this.openingTransition) this.startFromSector(2);
+        }, 'SARIOSIYO BAZASI · TONG');
       }
       return;
     }
@@ -796,6 +764,7 @@ export class Oper707Prologue extends Oper707MissionBase {
     // === 2-SAHNA LOGIKASI (TAYYORGARLIK MONTAJI -> AMALIY OTISH) ===
     if (this.sector === 2) {
       if (!this.montageDone && this.cutsceneCamera) {
+        this.film.show();
         this.cutsceneCamera.aspect = window.innerWidth / window.innerHeight;
         this.cutsceneCamera.updateProjectionMatrix();
         const t = this.sceneTimer;
@@ -859,6 +828,7 @@ export class Oper707Prologue extends Oper707MissionBase {
 
         if (spaceSkip || t >= 14.8) {
           this.montageDone = true;
+          this.film.hide();
           this.cutsceneCamera = null;
           this.player.reset(new THREE.Vector3(-1.5, 0, -44), 0);
           this.hud.setObjective('POLIGON NISHONLARIGA 5 MARTA O‘T OCHING (AK / SVD / RPG)', new THREE.Vector3(0, 1.2, -68));
@@ -870,8 +840,11 @@ export class Oper707Prologue extends Oper707MissionBase {
 
     // === 3-SAHNA LOGIKASI (VERTOLYOT PARVOZI VA YUQORI RAKURSLI BTR KARVONI) ===
     if (this.sector === 3 && this.convoyCutscene && this.cutsceneCamera) {
+      const previousTime = this.convoyTime;
       this.convoyTime += dt;
       const t = this.convoyTime;
+      if (previousTime === 0) this.film.show('UZUN YO‘LI · AVGUST', 'Aloqa uzildi');
+      if (t >= 4 && previousTime < 4) this.film.clearTitle();
       this.cutsceneCamera.aspect = window.innerWidth / window.innerHeight;
       this.cutsceneCamera.updateProjectionMatrix();
 
@@ -920,10 +893,14 @@ export class Oper707Prologue extends Oper707MissionBase {
         }
 
         // Yuqoridan kino darajasidagi kuzatuv kamerasi (Aerial Convoy Cam)
+        const sideShot = t >= 10.5;
+        const cameraZ = leadZ + (sideShot ? 9 : 34);
+        const side = sideShot ? THREE.MathUtils.lerp(-17, -10, (t - 10.5) / 3.5) : 18;
+        const cameraX = getCanyonCenterX(cameraZ) + side;
         this.cutsceneCamera.position.set(
-          getCanyonCenterX(leadZ + 28) + 18,
-          getTerrainHeight(0, leadZ + 28) + 32,
-          leadZ + 34
+          cameraX,
+          getTerrainHeight(cameraX, cameraZ) + (sideShot ? 5.8 : 32),
+          cameraZ
         );
         this.cutsceneCamera.lookAt(getCanyonCenterX(leadZ - 6), getTerrainHeight(0, leadZ - 6) + 4, leadZ - 8);
         sound.tickHeliRotor(this.cutsceneCamera.position, dt, 0.9);
@@ -931,6 +908,7 @@ export class Oper707Prologue extends Oper707MissionBase {
 
       if (spaceSkip || t >= 14.0) {
         this.convoyCutscene = false;
+        this.film.hide();
         this.cutsceneCamera = null;
         this.saveCheckpoint(4);
         this.ui.playBlackFadeTransition(600, () => this.startFromSector(4), '◈ 4-SAHNA: SARIOSIYO TOG‘ JANGI...');
@@ -1123,6 +1101,7 @@ export class Oper707Prologue extends Oper707MissionBase {
 
           if (rf.postTimer >= 2.75 || spaceSkip) {
             this.rpgFollowRocket = null;
+            this.film.hide();
             this.completeMission(0.05, 'PROLOG YAKUNLANDI', 'SARIOSIYO YO‘LI — ASOSIY KAMPANIYAGA O‘TISH');
           }
         }
