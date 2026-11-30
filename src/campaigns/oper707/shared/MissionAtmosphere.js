@@ -87,7 +87,7 @@ export function addMissionAtmosphere(root, scene, partNumber) {
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(250, 24, 14), material);
   dome.name = 'oper707_atmosphere';
-  dome.renderOrder = -10;
+  dome.renderOrder = 1000;
   dome.frustumCulled = false;
   dome.onBeforeRender = (_renderer, _scene, camera) => {
     const fogColor = scene.fog?.color;

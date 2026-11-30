@@ -266,11 +266,12 @@ export class Player {
 
     this.wasOnGround = this.onGround;
     const bodyH = this.crouched ? 1.15 : 1.75;
-    const steps = Math.max(1, Math.ceil(dt * 60));
-    const stepTime = dt / steps;
+    const movementDelta = callbacks.movementDelta ?? dt;
+    const steps = Math.max(1, Math.ceil(movementDelta * 60));
+    const stepTime = movementDelta / steps;
     let landingSpeed = 0;
     for (let step = 0; step < steps; step++) {
-      const accel = this.sliding ? 18 : this.onGround ? (mLen > 0 ? 16 : 20) : 3.5;
+      const accel = this.sliding ? 18 : this.onGround ? (mLen > 0 ? 25 : 29) : 3.5;
       const blend = 1 - Math.exp(-accel * stepTime);
       this.vel.x += (mx * topSpeed - this.vel.x) * blend;
       this.vel.z += (mz * topSpeed - this.vel.z) * blend;
@@ -289,7 +290,7 @@ export class Player {
 
     const hSpeed = Math.hypot(this.vel.x, this.vel.z);
     if (this.onGround && hSpeed > 1.2 && !this.crouched) {
-      this.stepDist += hSpeed * dt;
+      this.stepDist += hSpeed * movementDelta;
       if (this.stepDist > (this.sprinting ? 2.35 : 1.95)) {
         this.stepDist = 0;
         sound.footstep(this.sprinting);
