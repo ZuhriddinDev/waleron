@@ -1,3 +1,4 @@
+import { buildChapterArchitecture } from './ChapterArchitecture.js';
 import { addMissionAtmosphere } from './MissionAtmosphere.js';
 import * as THREE from 'three';
 import { AmmoCrateManager } from '../../../entities/ammoCrate.js';
@@ -167,7 +168,9 @@ export class Oper707MissionBase {
   }
 
   applyEnvironmentArt() {
-    if (!this.atmosphere) this.atmosphere = addMissionAtmosphere(this.root, this.scene, this.partNum);
+    if (this.atmosphere) return;
+    buildChapterArchitecture(this.root, this.colliders, this.partNum);
+    this.atmosphere = addMissionAtmosphere(this.root, this.scene, this.partNum);
   }
 
   get enemies() {
