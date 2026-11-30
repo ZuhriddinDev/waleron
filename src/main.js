@@ -491,9 +491,12 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
   if (!activeMission) return;
   if (!isExtraPellet) activeMission.onPlayerFired?.(weapon);
 
-  const alertRadius = weapon.suppressed ? 7.0 : 65.0;
-  for (const e of activeMission.enemies) {
-    if (e.alive && e.pos.distanceTo(origin) < alertRadius) e.alert();
+  if (!isExtraPellet) {
+    const alertRadius = weapon.suppressed ? 7 : 65;
+    const alertDistanceSq = alertRadius * alertRadius;
+    for (const enemy of activeMission.enemies) {
+      if (enemy.alive && enemy.pos.distanceToSquared(origin) < alertDistanceSq) enemy.alert();
+    }
   }
 
   _shotRight.set(1, 0, 0).applyQuaternion(player.camera.quaternion);
@@ -511,7 +514,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
   }
 
   if (!isExtraPellet) {
-    if (!weapon.suppressed) particles.spawnMuzzleSmoke(_muzzleWorld, dir);
+    if (!weapon.suppressed && (!weapon.auto || player.stats.shots % 3 === 1)) particles.spawnMuzzleSmoke(_muzzleWorld, dir);
     _ejectPos.copy(origin)
       .addScaledVector(dir, 0.42)
       .addScaledVector(_shotRight, 0.18)
@@ -750,7 +753,6 @@ function detonateBarrel(barrel) {
 
 ui.showMainMenu();
 
-const _aimCheckDir = new THREE.Vector3();
 let lastNow = performance.now();
 let nextFrameAt = lastNow;
 let lastFpsCap = 0;
@@ -798,7 +800,7 @@ function gameLoop(now) {
   if (state === 'BRIEFING' && activeMission) {
     renderer.setMotionBlurVector(0, 0);
     activeMission.update(dt, worldTime, {});
-    hud.update(dt, player, squad, false);
+    hud.update(dt, player);
     renderer.render(scene, activeMission.getActiveCamera());
     input.endFrame();
     return;
@@ -810,6 +812,7 @@ function gameLoop(now) {
   if (state === 'PLAYING' && activeMission) {
     if (!inVehicle && !inCutscene) {
       player.update(dt, activeMission.colliders, {
+        fireDelta: Math.min(elapsedMs / 1000, 0.16),
         onPlayerShot: handlePlayerShot,
         onCommandAttack: () => squad.commandAttack(),
         onCommandCover: () => squad.commandCover(),
@@ -864,13 +867,10 @@ function gameLoop(now) {
       if (!promptAlreadyShown && pkPrompt) hud.setInteractPrompt(pkPrompt);
     }
 
-    player.getAimDirection(_aimCheckDir);
-    const aimingAlly = !inVehicle && !!squad.raycastAlly(player.camera.position, _aimCheckDir, 65);
-
     const activeCam = activeMission.getActiveCamera();
     sound.updateListener(activeCam.position, player.yaw);
     sound.updateGeneratorHum();
-    hud.update(dt, player, squad, aimingAlly);
+    hud.update(dt, player);
     if (tacticalMap.visible) {
       const meta = getMissionMeta(currentMissionId);
       tacticalMap.render({

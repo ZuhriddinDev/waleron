@@ -217,7 +217,7 @@ export class Player {
     if (this.slideTimer > 0) this.slideTimer = Math.max(0, this.slideTimer - dt);
 
     const adsWanted = inp.isMouseDown(2);
-    const wantSprint = inp.isDown(kb.sprint) && fwd > 0 && !crouchHeld && !adsWanted && !inp.isMouseDown(0) && this.slideTimer <= 0;
+    const wantSprint = inp.isDown(kb.sprint) && fwd > 0 && !crouchHeld && !adsWanted && !inp.isMouseDown(0) && !this.weapons.isReloading && this.slideTimer <= 0;
 
     // Yugurish paytida [C] bosilsa — Call of Duty Taktik Sirpanish (Slide)!
     if (crouchPressed && this.sprinting && this.onGround && this.slideCooldown <= 0) {
@@ -318,11 +318,14 @@ export class Player {
 
     // Otish (Left Click)
     const triggerPulled = curWep.auto ? inp.isMouseDown(0) : inp.wasMousePressed(0);
+    this.weapons.tickFireCooldown(callbacks.fireDelta ?? dt, triggerPulled && curWep.auto);
     if (triggerPulled) {
       this.sprinting = false;
-      const lookDir = this.getAimDirection();
-      const fired = this.weapons.tryFire(this.camera.position, lookDir);
-      if (fired) {
+      const shotLimit = curWep.auto ? 3 : 1;
+      for (let shot = 0; shot < shotLimit; shot++) {
+        const lookDir = this.getAimDirection();
+        const fired = this.weapons.tryFire(this.camera.position, lookDir);
+        if (!fired) break;
         this.stats.shots++;
         const adsMul = 1 - this.weapons.adsT * 0.42;
         const crouchMul = this.crouched ? 0.75 : 1.0;

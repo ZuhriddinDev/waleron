@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+
+const tracerAxis = new THREE.Vector3(0, 0, 1);
 import { getTerrainHeight } from './physics.js';
 
 const decalForward = new THREE.Vector3(0, 0, 1);
@@ -25,6 +27,7 @@ export class ParticleSystem {
       color: new THREE.Color(1, 1, 1),
     }));
     this.cursor = 0;
+    this.colorsChanged = false;
     this.dummy = new THREE.Object3D();
 
     // Tezkor o'q trasserlari (AK-74 sariq-olovrang, dushman qizil-olovrang)
@@ -135,7 +138,8 @@ export class ParticleSystem {
   }
 
   spawnOne(opts) {
-    const p = this.items[this.cursor];
+    const index = this.cursor;
+    const p = this.items[index];
     this.cursor = (this.cursor + 1) % this.max;
     p.alive = true;
     p.wasZeroed = false;
@@ -146,6 +150,8 @@ export class ParticleSystem {
     p.grow = opts.grow || 0;
     p.grav = opts.grav ?? 12;
     p.color.setHex(opts.color ?? 0xffcc66);
+    this.mesh.setColorAt(index, p.color);
+    this.colorsChanged = true;
   }
 
   spawnTracer(from, to, color = 0xffd478, speed = 220, width = 0.034) {
@@ -157,11 +163,13 @@ export class ParticleSystem {
     t.dist = dist;
     t.head = Math.min(dist, 1.4);
     t.speed = speed;
-    t.len = Math.min(dist, 3.6);
-    t.width = width;
-    t.life = (dist + t.len) / speed + 0.04;
+    t.len = Math.min(dist, 5.2);
+    t.width = Math.max(0.032, width);
+    t.life = dist / speed + 0.065;
     t.mesh.material.color.setHex(color);
-    t.mesh.lookAt(to);
+    t.mesh.position.copy(from).addScaledVector(t.dir, t.head * 0.5);
+    t.mesh.quaternion.setFromUnitVectors(tracerAxis, t.dir);
+    t.mesh.scale.set(t.width, t.width, t.head);
     t.mesh.visible = true;
   }
 
@@ -397,7 +405,6 @@ export class ParticleSystem {
   update(dt) {
     const d = this.dummy;
     let matrixDirty = false;
-    let colorDirty = false;
     for (let i = 0; i < this.max; i++) {
       const p = this.items[i];
       if (!p.alive) {
@@ -432,12 +439,13 @@ export class ParticleSystem {
       d.scale.setScalar(s);
       d.updateMatrix();
       this.mesh.setMatrixAt(i, d.matrix);
-      this.mesh.setColorAt(i, p.color);
       matrixDirty = true;
-      colorDirty = true;
     }
     if (matrixDirty) this.mesh.instanceMatrix.needsUpdate = true;
-    if (colorDirty && this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    if (this.colorsChanged) {
+      this.mesh.instanceColor.needsUpdate = true;
+      this.colorsChanged = false;
+    }
 
     for (let i = 0; i < this.tracers.length; i++) {
       const t = this.tracers[i];
@@ -445,7 +453,7 @@ export class ParticleSystem {
       t.life -= dt;
       t.head += t.speed * dt;
       const head = Math.min(t.dist, t.head);
-      const tail = Math.max(0, t.head - t.len);
+      const tail = Math.max(0, head - t.len);
       const seg = head - tail;
       if (seg <= 0.05 || t.life <= 0) {
         t.life = 0;

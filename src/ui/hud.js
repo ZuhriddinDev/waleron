@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { sound } from '../audio/sound.js';
 import { settings, formatKeyCode } from '../settings/settings.js';
 
@@ -13,8 +12,6 @@ const COMPASS_POINTS = [
   { deg: 315, label: "SH-G'" },
 ];
 
-const _proj = new THREE.Vector3();
-
 export class HUD {
   constructor(root) {
     this.root = root;
@@ -26,7 +23,7 @@ export class HUD {
     this.hitTimer = 0;
     this.stealthTimer = 0;
     this.dmgArcTimer = 0;
-    this.hpTrail = 100;
+    this.lastCompass = null;
     this.minimalMode = false;
 
     this.root.innerHTML = `
@@ -119,7 +116,7 @@ export class HUD {
         </div>
 
         <!-- Pastki o'ng: Qurol, Kalibr, O'q-dori va Granata -->
-        <div class="hud-bottom-right">
+        <div class="hud-bottom-right hud-reload-panel">
           <div class="wep-head-row">
             <span id="hud-wep-cal" class="wep-cal">5.45×39MM</span>
             <span id="hud-wep-name" class="wep-name">AK-74</span>
@@ -130,7 +127,8 @@ export class HUD {
             <span id="hud-ammo-res" class="ammo-res">120</span>
           </div>
           <div id="hud-grenades" class="grenade-badge">[Q] GRANATA: 3</div>
-          <div id="hud-reload-msg" class="reload-msg hidden">O'QLANMOQDA...</div>
+          <div id="hud-reload-msg" class="reload-msg">O‘QLANMOQDA</div>
+          <div class="hud-reload-progress" aria-hidden="true"><i></i></div>
           <div id="hud-slot-hint" class="slot-hint">[1] ASOSIY · [2] QO'SHIMCHA</div>
         </div>
       </div>
@@ -183,7 +181,7 @@ export class HUD {
       wepName: q('#hud-wep-name'),
       ammoMag: q('#hud-ammo-mag'),
       ammoRes: q('#hud-ammo-res'),
-      reloadMsg: q('#hud-reload-msg'),
+      reloadPanel: q('.hud-reload-panel'),
       slotHint: q('#hud-slot-hint'),
     };
   }
@@ -224,8 +222,11 @@ export class HUD {
 
   setObjective(text, targetZ = -100, targetX = 0) {
     this.el.obj.textContent = `VAZIFA: ${text}`;
-    this.objectiveZ = targetZ;
-    this.objectiveX = targetX;
+    const point = typeof targetZ === 'object' && targetZ !== null ? targetZ : { x: targetX, z: targetZ };
+    this.objectivePos = Number.isFinite(point.x) && Number.isFinite(point.z) ? point : null;
+    this.objectiveX = this.objectivePos?.x ?? 0;
+    this.objectiveZ = this.objectivePos?.z ?? -100;
+    this.lastCompass = null;
   }
 
   setInteractPrompt(text) {
@@ -313,7 +314,7 @@ export class HUD {
     this.killScoreTimer = 1.15;
   }
 
-  update(dt, player, squad, aimingAtAlly = false) {
+  update(dt, player) {
     if (this.radioTimer > 0) {
       this.radioTimer -= dt;
       if (this.radioTimer <= 0) this.el.radio.classList.add('hidden');
@@ -361,54 +362,17 @@ export class HUD {
     }
 
     const kb = settings.current.controls;
-    const gp = settings.current.gameplay;
-    const hpInt = Math.ceil(player.hp);
-    this.hpTrail += (player.hp - this.hpTrail) * Math.min(1, dt * 4.5);
-    this.el.hpNum.textContent = hpInt;
-    this.el.hpFill.style.width = `${hpInt}%`;
-    if (this.el.hpTrail) this.el.hpTrail.style.width = `${Math.max(hpInt, Math.ceil(this.hpTrail))}%`;
-    this.el.hpFill.style.background = player.adrenalineTimer > 0
-      ? 'linear-gradient(90deg, #10b981, #34d399)'
-      : (hpInt < 35 ? '#ef4444' : '#4ade80');
-    this.el.stance.textContent = player.crouched ? "CHO'KKALAGAN" : (player.sprinting ? 'SPRINT' : 'TIK');
-    this.el.grenades.textContent = `GRANATA: ${player.grenades.count} [${formatKeyCode(kb.grenade)}]`;
-
-    // [L] Taktik Ukol (3 ta shpris) holati
-    if (this.el.stimRow) {
-      const stims = player.stims ?? 3;
-      const maxStims = player.maxStims ?? 3;
-      const stimKey = formatKeyCode(kb.stim || 'KeyL');
-      const urgent = hpInt < 60 && stims > 0 && player.stimActiveTimer <= 0;
-      this.el.stimLabel.textContent = urgent ? `[${stimKey}] UKOL BOSING!` : `[${stimKey}] UKOL:`;
-      this.el.stimCount.textContent = `${stims}/${maxStims}`;
-      this.el.stimRow.classList.toggle('urgent', urgent);
-      this.el.stimRow.classList.toggle('empty', stims <= 0);
-      this.el.stimRow.classList.toggle('active', (player.adrenalineTimer || 0) > 0);
-      if (this.el.stimPips && this._lastRenderedStims !== stims) {
-        this._lastRenderedStims = stims;
-        let pipHtml = '';
-        for (let i = 0; i < maxStims; i++) {
-          pipHtml += `<i class="${i < stims ? 'on' : ''}"></i>`;
-        }
-        this.el.stimPips.innerHTML = pipHtml;
-      }
-    }
-
-    // Qurol, Kalibr, O'q-dori va PSO-1 Optika
     const w = player.weapons.current;
-    const allW = player.weapons.weapons;
-    const calMap = { ak74: '5.45×39MM', akm: '7.62×39MM', m4: '5.56×45MM', shotgun: '12-KALIBR', svd: '7.62×54R', sniper: '7.62×54R', pkm: '7.62×54R LENTA', rpg: 'PG-7V 85MM', pm: '9×18MM PM' };
-    if (this.el.wepCal) this.el.wepCal.textContent = w.caliber || calMap[w.id] || 'HARBIY';
-    this.el.wepName.textContent = w.name;
-    this.el.ammoMag.textContent = w.mag;
-    this.el.ammoRes.textContent = w.reserve;
-    this.el.ammoMag.classList.toggle('low', w.mag <= Math.ceil(w.magMax * 0.25));
-    this.el.reloadMsg.classList.toggle('hidden', !player.weapons.isReloading);
-    const slotKeys = [kb.weapon1, kb.weapon2, kb.weapon3, kb.weapon4];
-    this.el.slotHint.textContent = allW
-      .slice(0, 4)
-      .map((item, idx) => `[${formatKeyCode(slotKeys[idx])}] ${item.name.split(' ')[0]}`)
-      .join(' · ');
+    const reloading = player.weapons.isReloading;
+    this.el.reloadPanel.classList.toggle('is-reloading', reloading);
+    if (reloading) {
+      this.el.wepCal.textContent = w.caliber || '';
+      this.el.wepName.textContent = w.name;
+      this.el.ammoMag.textContent = w.mag;
+      this.el.ammoRes.textContent = w.reserve;
+      this.el.reloadPanel.style.setProperty('--reload-progress',
+        String(Math.max(0, Math.min(1, 1 - player.weapons.reloadLeft / w.reloadTime))));
+    }
 
     const scoped = player.weapons.isScopeOverlayActive;
     this.el.psoScope.classList.toggle('hidden', !scoped);
@@ -427,44 +391,16 @@ export class HUD {
       holoEl.style.opacity = showHolo ? Math.min(1, (ads - 0.35) * 2.2).toFixed(2) : '0';
       holoEl.classList.toggle('reddot-only', w.opticType === 'reddot' || (w.opticType === 'iron' && w.id !== 'm4'));
     }
-    const chStyle = gp.crosshairStyle || 'DYNAMIC';
-    if (chStyle === 'OFF' || ads > 0.35) {
-      this.el.crosshair.style.opacity = '0';
-    } else {
-      this.el.crosshair.style.opacity = (1 - ads * 2.5).toFixed(2);
-    }
-    this.el.crosshair.classList.toggle('ally', aimingAtAlly);
-    this.el.crosshair.classList.toggle('dot-only', chStyle === 'DOT');
-    this.el.crosshair.style.setProperty('--ch-color', aimingAtAlly ? '#4ade80' : (gp.crosshairColor || '#ffffff'));
-    const gap = chStyle === 'STATIC' ? 9 : Math.min(36, Math.round(player.getCrosshairSpread()));
-    this.el.crosshair.style.setProperty('--gap', `${gap}px`);
-
-    // "Burgut" guruhi askarlari ustida suzuvchi yashil markerlar (▼ Kapitan Temur, Sardor, Jasur)
-    if (squad && squad.members.length > 0) {
-      const sw = window.innerWidth, sh = window.innerHeight;
-      let mHtml = '';
-      for (const ally of squad.members) {
-        const dist = player.pos.distanceTo(ally.pos);
-        if (dist > 160) continue;
-        _proj.set(ally.pos.x, ally.pos.y + 2.08, ally.pos.z).project(player.camera);
-        if (_proj.z > 0 && _proj.z < 1) {
-          const sx = (_proj.x * 0.5 + 0.5) * sw;
-          const sy = (-_proj.y * 0.5 + 0.5) * sh;
-          if (sx > 20 && sx < sw - 20 && sy > 20 && sy < sh - 20) {
-            mHtml += `<div class="ally-tag" style="left:${sx}px;top:${sy}px"><span class="chev">▼</span> ${ally.name}</div>`;
-          }
-        }
-      }
-      this.el.allyMarkers.innerHTML = mHtml;
-    } else {
-      this.el.allyMarkers.innerHTML = '';
-    }
-
     // Taktik kompas
     let heading = ((-player.yaw * 180) / Math.PI) % 360;
     if (heading < 0) heading += 360;
     const dirName = COMPASS_POINTS[Math.round(heading / 45) % 8].label;
-    this.el.compassDeg.textContent = `${String(Math.round(heading)).padStart(3, '0')}° ${dirName}`;
+    const roundedHeading = Math.round(heading) % 360;
+    const objectiveAngle = (Math.atan2(this.objectiveX - player.pos.x, -(this.objectiveZ - player.pos.z)) * 180) / Math.PI;
+    const compassKey = `${roundedHeading}:${Math.round(objectiveAngle)}`;
+    if (compassKey === this.lastCompass) return;
+    this.lastCompass = compassKey;
+    this.el.compassDeg.textContent = `${String(roundedHeading).padStart(3, '0')}° ${dirName}`;
 
     let html = '';
     for (const cp of COMPASS_POINTS) {
@@ -473,10 +409,9 @@ export class HUD {
         html += `<span class="c-mark" style="left:${140 + diff * 1.45}px">${cp.label}</span>`;
       }
     }
-    const objAngle = (Math.atan2(this.objectiveX - player.pos.x, -(this.objectiveZ - player.pos.z)) * 180) / Math.PI;
-    let objDiff = ((objAngle - heading + 540) % 360) - 180;
+    let objDiff = ((objectiveAngle - heading + 540) % 360) - 180;
     objDiff = Math.max(-92, Math.min(92, objDiff));
-    html += `<span class="c-obj" style="left:${140 + objDiff * 1.45}px">◆</span>`;
+    if (this.objectivePos) html += `<span class="c-obj" style="left:${140 + objDiff * 1.45}px">◆</span>`;
     this.el.compassStrip.innerHTML = html;
   }
 }

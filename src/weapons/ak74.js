@@ -1308,6 +1308,15 @@ export class FirstPersonWeapons {
     return true;
   }
 
+  tickFireCooldown(dt, carry) {
+    const remaining = this.cooldown - dt;
+    if (!carry || this.cooldown <= 0 || this.isReloading || this.switchT > 0.25 || this.stimT > 0.28) {
+      this.cooldown = Math.max(0, remaining);
+      return;
+    }
+    this.cooldown = Math.max(-0.14, remaining);
+  }
+
   tryFire(worldCamPos, worldCamDir) {
     const w = this.current;
     if (this.cooldown > 0 || this.reloadLeft > 0 || this.switchT > 0.25 || this.stimT > 0.28) return null;
@@ -1321,7 +1330,7 @@ export class FirstPersonWeapons {
     this.inspectT = 0; // Otish boshlanganda inspect darhol to'xtaydi
     w.mag--;
     const shotInterval = 60 / w.rpm;
-    this.cooldown = shotInterval + Math.max(-shotInterval * 0.5, this.cooldown);
+    this.cooldown += shotInterval;
     const visualKick = THREE.MathUtils.clamp(w.recoilUp * 1.25, 0.02, 0.09);
     this.kickZ = Math.min(0.12, this.kickZ + visualKick);
     this.kickPitch = Math.min(0.20, this.kickPitch + visualKick * 0.85);
@@ -1377,7 +1386,6 @@ export class FirstPersonWeapons {
 
   update(dt, { adsWanted, moveSpeed, onGround, sprinting, sliding = false, lookDX, lookDY }) {
     const w = this.current;
-    if (this.cooldown > 0) this.cooldown -= dt;
     if (this.switchT > 0) this.switchT = Math.max(0, this.switchT - dt * 3.4);
     if (this.inspectT > 0) {
       if (adsWanted || sprinting) this.inspectT = 0;
@@ -1462,13 +1470,13 @@ export class FirstPersonWeapons {
 
     this.holder.position.lerpVectors(w.hipPos, w.adsPos, this.adsT);
     // MW2019 High-Ready Taktik Sprint + Slide Canted Aim
-    this.holder.position.x += bobX + this.swayX - this.sprintT * 0.065 - this.slideT * 0.045;
-    this.holder.position.y += bobY + breath + this.swayY - this.switchT * 0.26 + this.sprintT * 0.032 - this.slideT * 0.025;
-    this.holder.position.z += this.kickZ * (1 - this.adsT * 0.42) + this.sprintT * 0.035;
+    this.holder.position.x += bobX + this.swayX + this.sprintT * 0.045 - this.slideT * 0.045;
+    this.holder.position.y += bobY + breath + this.swayY - this.switchT * 0.26 - this.sprintT * 0.075 - this.slideT * 0.025;
+    this.holder.position.z += this.kickZ * (1 - this.adsT * 0.42) - this.sprintT * 0.047;
 
-    let rx = this.kickPitch * (1 - this.adsT * 0.45) + this.swayY * 1.4 - this.switchT * 0.65 + this.sprintT * 0.44;
-    let ry = this.swayX * 1.6 + this.sprintT * 0.52 - this.slideT * 0.08;
-    let rz = -this.swayX * 0.95 + this.kickRoll + this.sprintT * 0.28 + this.slideT * 0.34 + bobX * 1.6;
+    let rx = this.kickPitch * (1 - this.adsT * 0.45) + this.swayY * 1.4 - this.switchT * 0.65 + this.sprintT * 0.22;
+    let ry = this.swayX * 1.6 + this.sprintT * 0.24 - this.slideT * 0.08;
+    let rz = -this.swayX * 0.95 + this.kickRoll + this.sprintT * 0.16 + this.slideT * 0.34 + bobX * 1.6;
 
     // [I] Qurolni ko'zdan kechirish (Inspect) silliq burchak animatsiyasi
     if (this.inspectT > 0) {
