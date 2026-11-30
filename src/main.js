@@ -317,11 +317,22 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
 
   const startMissionFlow = () => {
     if (myToken !== launchToken || !activeMission) return;
+    if (activeMission.partNum === 0 || activeMission.id === 'oper707_01') {
+      ui.hideAll();
+      activeMission.startFromSector(1);
+      state = 'PLAYING';
+      input.enabled = true;
+      hud.show(true);
+      sound.startNightWind();
+      input.lock();
+      return;
+    }
     if (activeMission.has3DBriefing) {
       state = 'BRIEFING';
       input.enabled = false;
       input.unlock();
       activeMission.beginWithBriefing(() => {
+        if (activeMission.partNum > 0) weapons.readyForDeployment();
         state = 'PLAYING';
         input.enabled = true;
         hud.show(true);

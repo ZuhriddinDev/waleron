@@ -493,12 +493,13 @@ export class Oper707Mission1 extends Oper707MissionBase {
         this.cutsceneCamera.updateProjectionMatrix();
         this.cutsceneCamera.position.set(
           THREE.MathUtils.lerp(-9.6, this.hq.bedWakePos.x, s),
-          THREE.MathUtils.lerp(0.92, 1.65, s),
+          THREE.MathUtils.lerp(3.0, 1.65, s),
           this.hq.bedWakePos.z
         );
         this.cutsceneCamera.lookAt(-5.5, THREE.MathUtils.lerp(1.25, 1.52, s), 52.2);
         if (p >= 1 || this.input.wasPressed('Space')) {
           this.wakeDone = true;
+          this.player.weapons.readyForDeployment();
           this.cutsceneCamera = null;
         }
         return;

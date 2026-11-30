@@ -540,7 +540,7 @@ export class UIManager {
         </div>
 
         <div class="cine-bottom-bar">
-          <button id="brief-deploy-btn" class="wco-skip-btn">[SPACE / ENTER] O‘TKAZIB YUBORISH VA JANGGA KIRISH ›</button>
+          <button id="brief-deploy-btn" class="wco-skip-btn">[SPACE / ENTER] O‘TKAZISH</button>
         </div>
       </div>
     `;

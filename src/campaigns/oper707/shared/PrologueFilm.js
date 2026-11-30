@@ -35,8 +35,15 @@ export class PrologueFilm {
   updateOpening(camera, time, generalZ) {
     const { lerp, smoothstep } = MathUtils;
     let fov;
-    if (time < 5.8) {
-      const p = smoothstep(time, 0, 5.8);
+    if (time < 2.9) {
+      const x = getCanyonCenterX(-167);
+      const y = getTerrainHeight(x, -167);
+      const push = smoothstep(time, 0, 2.9);
+      camera.position.set(x + 0.55 - push * 0.22, y + 0.36, -165.65 - push * 0.38);
+      camera.lookAt(x, y + 0.27, -167);
+      fov = 36;
+    } else if (time < 5.8) {
+      const p = smoothstep(time, 2.9, 5.8);
       const z = lerp(-138, -167, p);
       const x = getCanyonCenterX(z);
       camera.position.set(x + lerp(11, 6, p), getTerrainHeight(x, z) + lerp(19, 13, p), z);

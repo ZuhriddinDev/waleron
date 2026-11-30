@@ -134,12 +134,27 @@ export class Oper707Prologue extends Oper707MissionBase {
     // === 1. SARIOSIYO HARBIY BAZASI (z = +36 .. -80) ===
     const paradeGround = new THREE.Mesh(
       new THREE.PlaneGeometry(56, 68),
-      new THREE.MeshStandardMaterial({ color: 0x464b52, roughness: 0.88 })
+      this.map.mats.concrete
     );
+    const pavingUV = paradeGround.geometry.attributes.uv;
+    for (let i = 0; i < pavingUV.count; i++) pavingUV.setXY(i, pavingUV.getX(i) * 8, pavingUV.getY(i) * 10);
     paradeGround.rotation.x = -Math.PI / 2;
     paradeGround.position.set(0, 0.03, -8);
     paradeGround.receiveShadow = true;
     this.root.add(paradeGround);
+
+    // A silent roadside radio anchors the opening shot in the actual valley.
+    const relay = new THREE.Group();
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.29, 0.22), this.map.mats.darkIron);
+    box.position.y = 0.15;
+    const aerial = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.012, 0.68, 6), this.map.mats.steel);
+    aerial.position.set(-0.18, 0.62, 0);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.021, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffaa54 }));
+    lamp.position.set(0.15, 0.2, 0.12);
+    relay.add(box, aerial, lamp);
+    const relayX = getCanyonCenterX(-167);
+    relay.position.set(relayX, getTerrainHeight(relayX, -167), -167);
+    this.root.add(relay);
 
     // Shtab kazarmasi, kuzatuv minoralari va qurol ombori
     this.map.addBunker(0, 32);
@@ -316,7 +331,7 @@ export class Oper707Prologue extends Oper707MissionBase {
       this.film.show('2000-YIL YOZI · SURXONDARYO', 'Sariosiyo yo‘li');
       sound.prologueCue();
       this.radio.play([
-        { delay: 900, speaker: 'ALOQA', text: '«Sariosiyo, javob bering. Uzun postidan oxirgi xabar uzilib qoldi…»', dur: 4.4 },
+        { delay: 900, speaker: 'ALOQA', text: '«Uzun posti, men Sariosiyo. Mashina yetib keldi. Ichida hech kim yo‘q. Eshityapsizmi?»', dur: 4.4 },
         { delay: 7000, speaker: 'GENERAL', text: '«Bu yo‘lning narigi tomonida odamlar bizga qarab turibdi. Bugun safda yoningizdagi odamning yuzini eslab qoling.»', dur: 6.7 },
         { delay: 14300, speaker: 'GENERAL', text: '«Aloqa uzilishi mumkin. Bir-biringizni ko‘zdan qochirmang. Saf tarqalsin.»', dur: 5.2 },
       ]);
