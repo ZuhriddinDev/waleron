@@ -168,7 +168,7 @@ const KEYBIND_LABELS = [
   ['grenade', 'Granata uloqtirish'],
   ['flash', 'Flesh-granata uloqtirish'],
   ['interact', 'Harakat / Qurol va texnika [E]'],
-  ['tacticalMap', 'Taktik Xarita [TAB]'],
+  ['tacticalMap', 'Vazifa yo‘nalishini ko‘rsatish'],
   ['weapon1', '1-Qurol sloti'],
   ['weapon2', '2-Qurol sloti'],
   ['weapon3', '3-Qurol sloti'],
