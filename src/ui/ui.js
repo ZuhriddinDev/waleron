@@ -306,7 +306,33 @@ export class UIManager {
                 <path d="M32 10 L51 17 V32 C51 43 41 50 32 55 C23 50 13 43 13 32 V17 Z" stroke="rgba(255,255,255,0.25)" stroke-width="1.3" fill="none"/>
                 <path d="M19 22 L25.5 41 L32 27.5 L38.5 41 L45 22" stroke="#f8fafc" stroke-width="3.8" stroke-linecap="square" stroke-linejoin="miter"/>
               </svg>
-              <h1 class="waleron-monument-title">WALER<em class="w-red-o">O</em>N</h1>
+              <div class="waleron-pierced-wrap" aria-label="WALERON">
+                <h1 class="waleron-monument-title wpt-base">WALER<em class="w-red-o">O</em>N</h1>
+                <span class="waleron-monument-title wpt-top" aria-hidden="true">WALER<em class="w-red-o">O</em>N</span>
+                <span class="waleron-monument-title wpt-bot" aria-hidden="true">WALER<em class="w-red-o">O</em>N</span>
+                <div class="wpt-tracer-track" aria-hidden="true">
+                  <span class="wpt-scar-line"></span>
+                  <span class="wpt-bullet-runner">
+                    <span class="wpt-tracer-tail"></span>
+                    <svg class="wpt-bullet-svg" viewBox="0 0 64 18" fill="none">
+                      <defs>
+                        <linearGradient id="wBulletBrass" x1="0" y1="0" x2="1" y2="0">
+                          <stop offset="0%" stop-color="#92400e"/>
+                          <stop offset="45%" stop-color="#f59e0b"/>
+                          <stop offset="78%" stop-color="#fde68a"/>
+                          <stop offset="100%" stop-color="#dc2626"/>
+                        </linearGradient>
+                      </defs>
+                      <path d="M2 5 H36 L44 3.5 C52 3.5 59 6.5 63 9 C59 11.5 52 14.5 44 14.5 L36 13 H2 Z" fill="url(#wBulletBrass)"/>
+                      <rect x="28" y="4.5" width="3" height="9" fill="#78350f" opacity="0.7"/>
+                      <path d="M50 6.5 L61 9 L50 11.5" stroke="#fff7ed" stroke-width="1.2" opacity="0.85"/>
+                    </svg>
+                  </span>
+                  <span class="wpt-exit-spark s1"></span>
+                  <span class="wpt-exit-spark s2"></span>
+                  <span class="wpt-exit-spark s3"></span>
+                </div>
+              </div>
             </div>
             <div class="waleron-crimson-rule"></div>
           </header>
@@ -1174,7 +1200,7 @@ export class UIManager {
     if (!this.gunsmithWeaponId) {
       this.gunsmithWeaponId = gunsmith.state.primarySlot || 'ak74';
     }
-    this.gunsmithClassId = WEAPON_CLASS_MAP[this.gunsmithWeaponId] || 'assault';
+    this.gunsmithClassId = 'all';
     const meta = gunsmith.getWeaponMeta(this.gunsmithWeaponId);
     if (!meta.allowedCats.includes(this.gunsmithCatId)) {
       this.gunsmithCatId = meta.allowedCats[0] || 'camo';
@@ -1315,10 +1341,15 @@ export class UIManager {
       `;
 
       if (this.gunsmithLeftTab === 'catalog') {
-        const classWeapons = GUNSMITH_WEAPONS.filter((w) => (WEAPON_CLASS_MAP[w.id] || 'assault') === this.gunsmithClassId);
+        const classWeapons = this.gunsmithClassId === 'all'
+          ? GUNSMITH_WEAPONS
+          : GUNSMITH_WEAPONS.filter((w) => (WEAPON_CLASS_MAP[w.id] || 'assault') === this.gunsmithClassId);
         leftEl.innerHTML = `
           ${modeTabs}
           <div class="armory-class-grid">
+            <button class="armory-class-btn ${this.gunsmithClassId === 'all' ? 'active' : ''}" data-gs-class="all">
+              BARCHASI
+            </button>
             ${WEAPON_CLASSES.map((c) => `
               <button class="armory-class-btn ${c.id === this.gunsmithClassId ? 'active' : ''}" data-gs-class="${c.id}">
                 ${c.short}
@@ -1335,13 +1366,17 @@ export class UIManager {
               }).length;
               return `
                 <button class="armory-wep-card ${isAct ? 'active' : ''}" data-gs-weapon="${w.id}">
-                  <div class="awc-thumb">${getWeaponThumbSVG(w.id)}</div>
-                  <div class="awc-meta">
-                    <div class="awc-top">
-                      <span class="awc-name">${w.name}</span>
-                      ${slotBadge ? `<span class="gwt-slot">${slotBadge}</span>` : modCount > 0 ? `<span class="gwt-mods">+${modCount}</span>` : ''}
-                    </div>
-                    <div class="awc-sub">${w.caliber} · ${w.role}</div>
+                  <div class="aw-head">
+                    <span class="aw-name">${w.name}</span>
+                    <span class="aw-badges">
+                      <span class="aw-glb-tag">3D GLB</span>
+                      ${slotBadge ? `<span class="aw-slot">${slotBadge}</span>` : modCount > 0 ? `<span class="gwt-mods">+${modCount}</span>` : ''}
+                    </span>
+                  </div>
+                  <div class="aw-thumb">${getWeaponThumbSVG(w.id)}</div>
+                  <div class="aw-foot">
+                    <span>${w.caliber}</span>
+                    <span>${w.role}</span>
                   </div>
                 </button>
               `;
@@ -1753,14 +1788,16 @@ export class UIManager {
     if (gsClassBtn) {
       sound.uiClick();
       this.gunsmithClassId = gsClassBtn.dataset.gsClass;
-      const firstInClass = GUNSMITH_WEAPONS.find((w) => (WEAPON_CLASS_MAP[w.id] || 'assault') === this.gunsmithClassId);
-      if (firstInClass && firstInClass.id !== this.gunsmithWeaponId) {
-        this.gunsmithWeaponId = firstInClass.id;
-        const meta = gunsmith.getWeaponMeta(firstInClass.id);
-        if (!meta.allowedCats.includes(this.gunsmithCatId)) {
-          this.gunsmithCatId = meta.allowedCats[0] || 'camo';
+      if (this.gunsmithClassId !== 'all') {
+        const firstInClass = GUNSMITH_WEAPONS.find((w) => (WEAPON_CLASS_MAP[w.id] || 'assault') === this.gunsmithClassId);
+        if (firstInClass && firstInClass.id !== this.gunsmithWeaponId) {
+          this.gunsmithWeaponId = firstInClass.id;
+          const meta = gunsmith.getWeaponMeta(firstInClass.id);
+          if (!meta.allowedCats.includes(this.gunsmithCatId)) {
+            this.gunsmithCatId = meta.allowedCats[0] || 'camo';
+          }
+          this.callbacks.onGunsmithSelectWeapon?.(firstInClass.id);
         }
-        this.callbacks.onGunsmithSelectWeapon?.(firstInClass.id);
       }
       this._refreshGunsmithDOM();
       return;

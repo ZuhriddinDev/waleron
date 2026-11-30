@@ -33,23 +33,23 @@ export function buildGunsmithStudioScene(scene) {
   root.name = 'gunsmith_studio_root';
   scene.add(root);
 
-  // 1. Maxfiy OPER 707 Yer Osti Qurolxona Yoritilishi (Studiyaviy 3-nuqtali boshqariladigan nur)
-  const hemi = new THREE.HemisphereLight(0xc2d4ea, 0x10131a, 1.25);
-  const keySpot = new THREE.SpotLight(0xfff4e4, 46, 15, Math.PI * 0.34, 0.58, 1.35);
-  keySpot.position.set(1.15, 2.85, 2.15);
+  // 1. Maxfiy OPER 707 Premium Qurol Studiyasi Yoritilishi (Tiniq 4-nuqtali PBR metall nuri)
+  const hemi = new THREE.HemisphereLight(0xdbe8f8, 0x161b24, 1.55);
+  const keySpot = new THREE.SpotLight(0xfff6ea, 68, 16, Math.PI * 0.38, 0.52, 1.25);
+  keySpot.position.set(1.25, 2.9, 2.35);
   keySpot.target.position.set(0, 1.06, 0);
   keySpot.castShadow = true;
   keySpot.shadow.mapSize.set(1024, 1024);
   keySpot.shadow.bias = -0.0003;
 
-  const rimSteel = new THREE.DirectionalLight(0x7ca2cf, 1.35);
-  rimSteel.position.set(-2.5, 1.9, -2.3);
+  const rimSteel = new THREE.DirectionalLight(0x9bc4f0, 2.15);
+  rimSteel.position.set(-2.6, 2.1, -2.2);
 
-  const rimCrimson = new THREE.PointLight(0x991b1b, 2.2, 5.2);
-  rimCrimson.position.set(1.75, 1.28, -1.55);
+  const rimCrimson = new THREE.PointLight(0xb91c1c, 2.8, 5.8);
+  rimCrimson.position.set(1.85, 1.25, -1.45);
 
-  const underFill = new THREE.DirectionalLight(0xd6e2f0, 0.58);
-  underFill.position.set(0.35, 0.32, 2.2);
+  const underFill = new THREE.DirectionalLight(0xe2ecf8, 1.15);
+  underFill.position.set(0.35, 0.55, 2.5);
 
   const flashLight = new THREE.PointLight(0xffaa3b, 0, 5.5);
   root.add(hemi, keySpot, keySpot.target, rimSteel, rimCrimson, underFill, flashLight);
@@ -237,19 +237,26 @@ export function buildGunsmithStudioScene(scene) {
   };
 
   const glbSpecs = {
-    ak74:   { key: 'weapon_ak74',       targetLength: 0.86, rotY: 0,       offset: { x: 0, y: -0.025, z: -0.22 } },
-    aksu:   { key: 'weapon_enemy_aksu', targetLength: 0.72, rotY: 0,       offset: { x: 0, y: -0.020, z: -0.19 } },
-    sr3m:   { key: 'weapon_sr3m',       targetLength: 0.80, rotY: 0,       offset: { x: 0, y: -0.022, z: -0.21 } },
-    vityaz: { key: 'weapon_vityaz',     targetLength: 0.74, rotY: 0,       offset: { x: 0, y: -0.020, z: -0.19 } },
-    akm:    { key: 'weapon_ak74',       targetLength: 0.88, rotY: 0,       offset: { x: 0, y: -0.025, z: -0.22 } },
-    svd:    { key: 'weapon_svd',        targetLength: 1.08, rotY: Math.PI, offset: { x: 0, y: -0.020, z: -0.25 } },
-    orsis:  { key: 'weapon_orsis',      targetLength: 1.14, rotY: 0,       offset: { x: 0, y: -0.018, z: -0.26 } },
-    pkp:    { key: 'weapon_pkp',        targetLength: 1.04, rotY: Math.PI, offset: { x: 0, y: -0.022, z: -0.23 } },
-    pkm:    { key: 'weapon_pkm',        targetLength: 1.02, rotY: 0,       offset: { x: 0, y: -0.025, z: -0.22 } },
-    pm:     { key: 'weapon_lebedev',    targetLength: 0.22, rotY: 0,       offset: { x: 0, y: -0.008, z: -0.06 } },
-    rpg:    { key: 'weapon_rpg',        targetLength: 1.05, rotY: Math.PI, offset: { x: 0, y: -0.020, z: -0.20 } },
+    ak74:    { key: 'weapon_ak74',       targetLength: 0.96, rotY: 0,       offset: { x: 0, y: -0.02, z: 0 } },
+    aksu:    { key: 'weapon_enemy_aksu', targetLength: 0.80, rotY: 0,       offset: { x: 0, y: -0.02, z: 0 } },
+    sr3m:    { key: 'weapon_sr3m',       targetLength: 0.88, rotY: 0,       offset: { x: 0, y: -0.02, z: 0 } },
+    vityaz:  { key: 'weapon_vityaz',     targetLength: 0.80, rotY: 0,       offset: { x: 0, y: -0.02, z: 0 } },
+    akm:     { key: 'weapon_ak74',       targetLength: 0.98, rotY: 0,       offset: { x: 0, y: -0.02, z: 0 } },
+    m4:      { key: 'weapon_sr3m',       targetLength: 0.90, rotY: 0,       offset: { x: 0, y: -0.02, z: 0 } },
+    shotgun: { key: 'weapon_enemy_aksu', targetLength: 0.94, rotY: 0,       offset: { x: 0, y: -0.02, z: 0 } },
+    svd:     { key: 'weapon_svd',        targetLength: 1.18, rotY: Math.PI, offset: { x: 0, y: -0.02, z: 0 } },
+    orsis:   { key: 'weapon_orsis',      targetLength: 1.22, rotY: 0,       offset: { x: 0, y: -0.02, z: 0 } },
+    pkp:     { key: 'weapon_pkp',        targetLength: 1.12, rotY: Math.PI, offset: { x: 0, y: -0.02, z: 0 } },
+    pkm:     { key: 'weapon_pkm',        targetLength: 1.12, rotY: 0,       offset: { x: 0, y: -0.02, z: 0 } },
+    pm:      { key: 'weapon_lebedev',    targetLength: 0.34, rotY: 0,       offset: { x: 0, y: -0.01, z: 0 } },
+    rpg:     { key: 'weapon_rpg',        targetLength: 1.16, rotY: Math.PI, offset: { x: 0, y: -0.02, z: 0 } },
   };
   const glbLoaded = new Set();
+  // Barcha GLB qurol modellarini ustaxona ochilishi bilan fonda parallel yuklab qo'yish (tez almashinish uchun!)
+  const uniqueGlbKeys = new Set(Object.values(glbSpecs).map((s) => s.key));
+  for (const k of uniqueGlbKeys) {
+    assets.loadModel(k);
+  }
 
   for (const [id, m] of Object.entries(meshes)) {
     m.visible = false;
@@ -539,9 +546,10 @@ export function buildGunsmithStudioScene(scene) {
       if (camera) {
         const sx = (Math.random() - 0.5) * camShake;
         const sy = (Math.random() - 0.5) * camShake;
-        camera.fov = 42;
+        camera.clearViewOffset?.();
+        camera.fov = 38;
         camera.updateProjectionMatrix();
-        camera.position.set(curFocus.x + sx, 1.13 + curFocus.y * 0.5 + sy, 0.02 + curZoom * 1.26);
+        camera.position.set(curFocus.x + sx, 1.12 + curFocus.y * 0.5 + sy, 0.02 + curZoom * 1.12);
         camera.lookAt(curFocus.x, 1.07 + curFocus.y, 0.02);
       }
     },

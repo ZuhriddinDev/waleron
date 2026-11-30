@@ -2490,13 +2490,21 @@ body.reduced-motion *::after {
 .armory-screen {
   position: fixed;
   inset: 0;
+  width: 100vw;
+  height: 100vh;
+  max-width: 100vw;
+  max-height: 100vh;
   display: grid;
   grid-template-rows: auto 1fr auto;
+  align-items: stretch;
+  justify-items: stretch;
+  justify-content: stretch;
   padding: 14px 20px;
   gap: 12px;
   background: transparent;
   overflow: hidden;
   user-select: none;
+  box-sizing: border-box;
 }
 
 .armory-top-bar {
@@ -2959,11 +2967,19 @@ body.reduced-motion *::after {
 .archive-screen {
   position: fixed;
   inset: 0;
+  width: 100vw;
+  height: 100vh;
+  max-width: 100vw;
+  max-height: 100vh;
   display: grid;
   grid-template-rows: auto 1fr auto;
+  align-items: stretch;
+  justify-items: stretch;
+  justify-content: stretch;
   background: #060709;
   overflow: hidden;
   user-select: none;
+  box-sizing: border-box;
 }
 
 .archive-hero {
@@ -2988,7 +3004,9 @@ body.reduced-motion *::after {
 
 .archive-top-bar {
   position: relative;
-  z-index: 3;
+  z-index: 5;
+  width: 100%;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3035,7 +3053,10 @@ body.reduced-motion *::after {
 
 .archive-main {
   position: relative;
-  z-index: 3;
+  z-index: 5;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   padding: 12px 36px;
@@ -3155,7 +3176,10 @@ body.reduced-motion *::after {
 
 .archive-timeline-wrap {
   position: relative;
-  z-index: 3;
+  z-index: 5;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -3797,4 +3821,139 @@ body.reduced-motion *::after {
   font: 600 12px var(--font-mono);
   padding: 10px 15px;
   cursor: pointer;
+}
+
+
+/* =====================================================================
+   WALERON — BULLET-PIERCED MAIN MENU TITLE (LEFT -> RIGHT SUPERSONIC ROUND)
+   ===================================================================== */
+.waleron-pierced-wrap {
+  position: relative;
+  display: inline-block;
+  line-height: 0.92;
+  padding-right: 42px;
+}
+
+.waleron-pierced-wrap .wpt-base {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.waleron-pierced-wrap .wpt-top,
+.waleron-pierced-wrap .wpt-bot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.waleron-pierced-wrap .wpt-top {
+  clip-path: inset(0 0 51% 0);
+  transform: translate(1.2px, -0.8px);
+}
+
+.waleron-pierced-wrap .wpt-bot {
+  clip-path: inset(49% 0 0 0);
+  transform: translate(-1.2px, 0.8px);
+}
+
+.wpt-tracer-track {
+  position: absolute;
+  left: -12px;
+  right: 0;
+  top: 50%;
+  height: 20px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  overflow: visible;
+}
+
+.wpt-scar-line {
+  position: absolute;
+  left: 0;
+  right: 34px;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: linear-gradient(
+    90deg,
+    rgba(220, 38, 38, 0.0) 0%,
+    rgba(220, 38, 38, 0.85) 14%,
+    rgba(251, 146, 60, 0.95) 62%,
+    rgba(254, 240, 138, 0.98) 92%,
+    rgba(255, 255, 255, 0.0) 100%
+  );
+  box-shadow: 0 0 10px rgba(220, 38, 38, 0.8), 0 0 4px rgba(251, 191, 36, 0.65);
+}
+
+.wpt-bullet-runner {
+  position: absolute;
+  right: -4px;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  transform: translateY(-50%);
+  animation: waleronBulletPierce 4.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.wpt-tracer-tail {
+  width: 96px;
+  height: 3px;
+  margin-right: -4px;
+  background: linear-gradient(90deg, rgba(220, 38, 38, 0) 0%, rgba(239, 68, 68, 0.72) 55%, rgba(254, 240, 138, 0.98) 100%);
+  filter: blur(0.4px);
+}
+
+.wpt-bullet-svg {
+  width: 44px;
+  height: 13px;
+  filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.85)) drop-shadow(0 0 14px rgba(220, 38, 38, 0.55));
+}
+
+.wpt-exit-spark {
+  position: absolute;
+  right: 22px;
+  top: 50%;
+  width: 14px;
+  height: 1.8px;
+  background: linear-gradient(90deg, #fef08a, rgba(239, 68, 68, 0));
+  opacity: 0;
+  animation: waleronSparkBurst 4.2s ease-out infinite;
+}
+.wpt-exit-spark.s1 { transform: translateY(-50%) rotate(-26deg); }
+.wpt-exit-spark.s2 { transform: translateY(-50%) rotate(22deg); animation-delay: 0.04s; }
+.wpt-exit-spark.s3 { transform: translateY(-50%) rotate(-8deg); width: 18px; animation-delay: 0.02s; }
+
+@keyframes waleronBulletPierce {
+  0%   { transform: translate(-260px, -50%) scaleX(1.35); opacity: 0; }
+  8%   { opacity: 1; }
+  26%  { transform: translate(0px, -50%) scaleX(1); opacity: 1; }
+  86%  { transform: translate(4px, -50%) scaleX(1); opacity: 0.96; }
+  94%  { transform: translate(42px, -50%) scaleX(1.1); opacity: 0; }
+  100% { transform: translate(-260px, -50%) scaleX(1.35); opacity: 0; }
+}
+
+@keyframes waleronSparkBurst {
+  0%, 16% { opacity: 0; transform-origin: left center; }
+  22% { opacity: 1; }
+  38%, 100% { opacity: 0; }
+}
+
+.aw-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.aw-glb-tag {
+  font-family: var(--font-mono, monospace);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 2px 5px;
+  background: rgba(14, 116, 144, 0.24);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
 }
