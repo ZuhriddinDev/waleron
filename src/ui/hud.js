@@ -62,7 +62,7 @@ export class HUD {
           <div id="hud-objective" class="obj-text">VAZIFA: Kuzatuv postini tozalang</div>
           <div id="hud-wave-badge" class="nvg-badge on hidden"></div>
           <div id="hud-nvg-badge" class="nvg-badge">[N] TUNGI KO'RISH: O'CHIQ</div>
-          <div class="squad-cmd-hint">[G] HUJUMGA! · [F] YOPING! · [L] UKOL · [I] QUROL</div>
+          <div class="squad-cmd-hint">[H] HUJUMGA! · [F] YOPING! · [L] UKOL · [I] QUROL</div>
         </div>
 
         <!-- Yashirin razvedka (Stealth) va Zarba Yo'nalishi (Damage Arc) yoylari -->
@@ -126,7 +126,7 @@ export class HUD {
             <span class="ammo-sep">/</span>
             <span id="hud-ammo-res" class="ammo-res">120</span>
           </div>
-          <div id="hud-grenades" class="grenade-badge">[Q] GRANATA: 3</div>
+          <div id="hud-grenades" class="grenade-badge">[G] GRANATA · [Q] FLESH</div>
           <div id="hud-reload-msg" class="reload-msg">O‘QLANMOQDA</div>
           <div class="hud-reload-progress" aria-hidden="true"><i></i></div>
           <div id="hud-slot-hint" class="slot-hint">[1] ASOSIY · [2] QO'SHIMCHA</div>
@@ -142,7 +142,13 @@ export class HUD {
     `;
 
     const q = (s) => root.querySelector(s);
+    const flash = document.createElement('div');
+    flash.className = 'hud-flash-overlay';
+    flash.setAttribute('aria-hidden', 'true');
+    this.root.append(flash);
+
     this.el = {
+      flash,
       mainGroup: q('#hud-main-group'),
       nvg: q('#nvg-overlay'),
       blood: q('#blood-vignette'),
@@ -314,7 +320,28 @@ export class HUD {
     this.killScoreTimer = 1.15;
   }
 
+  showFlash(strength) {
+    this.flashStrength = Math.max(this.flashStrength || 0, Math.min(1, strength * 1.35));
+    this.flashRemaining = 0.4 + this.flashStrength * 1.9;
+    this.flashDuration = this.flashRemaining;
+  }
+
+  clearFlash() {
+    this.flashRemaining = 0;
+    this.flashStrength = 0;
+    this.el.flash.style.opacity = '0';
+  }
+
   update(dt, player) {
+    if (this.flashRemaining > 0) {
+      this.flashRemaining = Math.max(0, this.flashRemaining - dt);
+      const fade = this.flashRemaining / this.flashDuration;
+      this.el.flash.style.opacity = (this.flashStrength * fade ** 1.6).toFixed(3);
+      if (this.flashRemaining === 0) this.clearFlash();
+    }
+    const { grenade, flash } = settings.current.controls;
+    const badge = `[${formatKeyCode(grenade)}] GRANATA: ${player.grenades.count} · [${formatKeyCode(flash)}] FLESH: ${player.grenades.flashCount}`;
+    if (this.el.grenades.textContent !== badge) this.el.grenades.textContent = badge;
     if (this.radioTimer > 0) {
       this.radioTimer -= dt;
       if (this.radioTimer <= 0) this.el.radio.classList.add('hidden');

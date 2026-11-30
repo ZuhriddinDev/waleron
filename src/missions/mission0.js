@@ -152,7 +152,7 @@ function buildMi8Helicopter() {
 /**
  * 0-QISM (PROLOG): "CHIRCHIQ POLIGONI (TAYYORGARLIK)"
  *  - Stage 1: Otish maydoni (6 nishon: hip-fire + ADS + [R] Reload)
- *  - Stage 2: Granata maydonchasi (Bunker oynasiga [Q] granata uloqtirish)
+ *  - Stage 2: Granata maydonchasi (Bunker oynasiga [G] granata uloqtirish)
  *  - Stage 3: Vaqtga qarshi taktik yo'lak (CoD Killhouse: sekundomer, [C] cho'kkalash to'sig'i, 8 qizil vs 3 ko'k nishon)
  *  - Stage 4: JANGOVAR TREVOGA -> Mi-8 vertolyotiga yugurish [E] -> Sariosiyo (1-Qism) ga avtomatik o'tish!
  */
@@ -603,14 +603,14 @@ export class Mission0 {
     if (this.stage === 1.5 && (this.player.weapons.isReloading || this.input.wasPressed('KeyR'))) {
       this.stage = 2;
       this.player.grenades.count = Math.max(3, this.player.grenades.count);
-      this.hud.setObjective('Bunker oynasiga granata uloqtiring [Q]', -36);
-      this.hud.showRadio('Kapitan Temur', '"Yaxshi! Endi o\'ng tomondagi granata maydonchasiga o\'t va bunker oynasiga [Q] granata uloqtir."', 6.0);
+      this.hud.setObjective('Bunker oynasiga granata uloqtiring [G]', -36);
+      this.hud.showRadio('Kapitan Temur', '"Yaxshi! Endi o\'ng tomondagi granata maydonchasiga o\'t va bunker oynasiga [G] granata uloqtir."', 6.0);
     }
 
     // Stage 2 da granata tugab qolsa, avtomatik to'ldirib berish (o'yinchi to'xtab qolmasligi uchun)
-    if (this.stage === 2 && this.player.grenades.count === 0 && this.player.grenades.active.length === 0) {
+    if (this.stage === 2 && this.player.grenades.count === 0 && !this.player.grenades.active.some((grenade) => grenade.kind === 'frag')) {
       this.player.grenades.count = 3;
-      this.hud.showToast('MASHQ UCHUN +3 GRANATA BERILDI [Q]');
+      this.hud.showToast('MASHQ UCHUN +3 GRANATA BERILDI [G]');
     }
 
     // Stage 3: START chizig'idan o'tganda sekundomer boshlanadi!
