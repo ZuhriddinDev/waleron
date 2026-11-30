@@ -810,9 +810,11 @@ function gameLoop(now) {
   const inCutscene = !!activeMission?.cutsceneCamera;
 
   if (state === 'PLAYING' && activeMission) {
+    renderer.trackGameplayFrame(elapsedMs, fpsCap);
     if (!inVehicle && !inCutscene) {
       player.update(dt, activeMission.colliders, {
         fireDelta: Math.min(elapsedMs / 1000, 0.16),
+        movementDelta: Math.min(elapsedMs / 1000, 0.10),
         onPlayerShot: handlePlayerShot,
         onCommandAttack: () => squad.commandAttack(),
         onCommandCover: () => squad.commandCover(),
@@ -831,7 +833,7 @@ function gameLoop(now) {
           hud.setNVG(on);
         },
       });
-      renderer.setMotionBlurVector(player.lastVelX * 0.0022, player.lastVelY * 0.0022);
+      renderer.setMotionBlurVector(player.lastVelX * 0.00065, player.lastVelY * 0.00065);
     } else {
       renderer.setMotionBlurVector(0, 0);
     }

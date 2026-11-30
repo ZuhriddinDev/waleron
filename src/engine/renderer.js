@@ -120,6 +120,10 @@ export class Renderer {
 
     this.envMap = pbr.buildEnvironment(this.webgl);
 
+    this.frameScale = 1;
+    this.frameAverage = 0;
+    this.framePressure = 0;
+    this.frameHeadroom = 0;
     this.quality = 'HIGH';
     this.nvgActive = false;
     this.onResize = null;
@@ -167,6 +171,10 @@ export class Renderer {
 
   applyGraphicsSettings(gfx, activeScene = null) {
     this.gfx = { ...this.gfx, ...gfx };
+    this.frameScale = 1;
+    this.frameAverage = 0;
+    this.framePressure = 0;
+    this.frameHeadroom = 0;
     const maxAniso = this.webgl.capabilities.getMaxAnisotropy?.() || 4;
     pbr.configureQuality(this.gfx.textureQuality, maxAniso);
 
@@ -225,14 +233,33 @@ export class Renderer {
     this.bloomPass.strength = active ? 0.48 : 0.32;
   }
 
-  resize() {
+  trackGameplayFrame(elapsedMs, fpsLimit) {
+    if (elapsedMs <= 0 || elapsedMs > 250) return;
+    const budget = 1000 / (fpsLimit > 0 ? Math.min(fpsLimit, 60) : 60);
+    const previous = this.frameAverage || elapsedMs;
+    this.frameAverage = previous + (elapsedMs - previous) * 0.1;
+    const pressured = this.frameAverage > budget * 1.24;
+    const headroom = this.frameAverage < budget * 1.06;
+    this.framePressure = pressured ? this.framePressure + elapsedMs : 0;
+    this.frameHeadroom = headroom ? this.frameHeadroom + elapsedMs : 0;
+    let nextScale = this.frameScale;
+    if (this.framePressure >= 1000) nextScale = Math.max(0.65, this.frameScale - 0.12);
+    else if (this.frameHeadroom >= 6500) nextScale = Math.min(1, this.frameScale + 0.08);
+    if (Math.abs(nextScale - this.frameScale) < 0.001) return;
+    this.frameScale = nextScale;
+    this.framePressure = 0;
+    this.frameHeadroom = 0;
+    this.resize(false);
+  }
+
+  resize(notify = true) {
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
     const rawDpr = window.devicePixelRatio || 1;
     // Yuqori DPI (150%-200%) noutbuklarda 4K post-processing qotishini oldini olish uchun muvozanatli DPR
     const maxDpr = (this.gfx?.resolutionScale > 1.05) ? 1.75 : 1.35;
     const baseDpr = Math.min(rawDpr, maxDpr);
-    const pr = Math.max(0.5, Math.min(1.75, baseDpr * (this.gfx?.resolutionScale || 1.0)));
+    const pr = Math.max(0.5, Math.min(1.75, baseDpr * (this.gfx?.resolutionScale || 1.0) * this.frameScale));
 
     this.webgl.setPixelRatio(pr);
     this.webgl.setSize(w, h);
@@ -247,7 +274,7 @@ export class Renderer {
         this.fxaaPass.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
       }
     }
-    this.onResize?.(w, h);
+    if (notify) this.onResize?.(w, h);
   }
 
   render(worldScene, worldCamera, vmScene = null, vmCamera = null) {
