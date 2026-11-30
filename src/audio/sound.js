@@ -744,6 +744,15 @@ export class SoundEngine {
    *  - Agar `voiceLineId` uchun haqiqiy audio fayl mavjud bo'lsa, uni harbiy ratsiya filtridan o'tkazib 3D eshittiradi;
    *  - Aks holda personaj roliga mos toza harbiy PTT-ratsiya signalini uzatadi (buzilgan sun'iy ovoz chiqarmaydi!).
    */
+  prologueCue() {
+    if (!this.ctx) return;
+    const out = this._spatialOut(null, 0.3);
+    this._tone(out, 82, 55, 2.6, 0.33, 'sine');
+    this._tone(out, 110, 106, 3.4, 0.15, 'sine', 0.28);
+    this._tone(out, 165, 147, 2.8, 0.11, 'triangle', 0.7);
+    this._burstNoise(out, 310, 0.7, 2.4, 0.13, 'bandpass');
+  }
+
   radioSquelch(speakerName = '', voiceLineId = null, worldPos = null) {
     if (!this.ctx || !this._canTrigger('radio_sq', 70)) return;
     const out = this._spatialOut(worldPos, 0.44, 'voice');
