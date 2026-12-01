@@ -20,7 +20,6 @@ import {
   GUNSMITH_OPTIONS,
   WEAPON_CLASSES,
   WEAPON_CLASS_MAP,
-  getWeaponThumbSVG,
   getAttachmentIconSVG,
 } from '../weapons/gunsmith.js';
 
@@ -532,29 +531,20 @@ export class UIManager {
           </div>
         </header>
 
-        <main class="archive-main">
-          <section class="archive-dossier" id="archive-dossier"></section>
-        </main>
-
-        <footer class="archive-timeline-wrap">
+        <nav class="archive-timeline-wrap" aria-label="Kampaniya boblari">
           <div class="archive-timeline-head">
-            <span class="archive-timeline-label">OPERATSIYALAR XRONOLOGIYASI · 2000-YIL YOZI</span>
-            <span class="archive-controls-hint">[← / →] TANLASH · [ENTER] BOSHLASH · [ESC] ORQAGA</span>
+            <span class="archive-timeline-label">BOBLAR</span>
           </div>
           <div class="archive-strip-row">
-            <button class="archive-nav-arrow" data-carousel-step="-1" aria-label="Oldingi bob">‹</button>
             <div class="archive-filmstrip" id="archive-filmstrip">
               ${OPER707_MISSIONS.map((m, idx) => {
                 const unlocked = isMissionUnlocked(m.id);
                 const done = completedSet.has(m.id);
-                const thumb = campaignArtwork(m);
                 const code = (m.isPrologue || m.partNum === 0) ? 'PROLOG' : String(m.partNum).padStart(2, '0');
                 const shortTitle = m.title.replace(/^PROLOGUE\s*[—-]\s*/i, '').replace(/^\d+\s*[—-]\s*/, '');
                 return `
                   <button class="archive-strip-card ${idx === this.carouselIndex ? 'active' : ''} ${!unlocked ? 'locked' : ''} ${done ? 'done' : ''}"
                           data-archive-idx="${idx}" data-mission-id="${m.id}" type="button">
-                    <div class="asc-thumb" style="background-image:url('${thumb}')"></div>
-                    <div class="asc-shade"></div>
                     <div class="asc-top">
                       <span class="asc-code">${code}</span>
                       <span class="asc-badge">${!unlocked ? 'YOPIQ' : done ? '✓' : 'OCHIQ'}</span>
@@ -564,15 +554,16 @@ export class UIManager {
                 `;
               }).join('')}
             </div>
-            <button class="archive-nav-arrow" data-carousel-step="1" aria-label="Keyingi bob">›</button>
           </div>
-        </footer>
+        </nav>
+        <main class="archive-main">
+          <section class="archive-dossier" id="archive-dossier"></section>
+        </main>
       </div>
     `;
 
     this._renderArchiveSelection();
     this._bindMenuKeyboard(0, 'CAROUSEL');
-    this._bindCarouselWheelAndDrag();
   }
 
   _stepCarousel(delta) {
@@ -666,24 +657,11 @@ export class UIManager {
     this.root.querySelectorAll('.archive-strip-card').forEach((card, idx) => {
       const isAct = idx === this.carouselIndex;
       card.classList.toggle('active', isAct);
+      card.setAttribute('aria-current', isAct ? 'true' : 'false');
       if (isAct && typeof card.scrollIntoView === 'function') {
-        card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        card.scrollIntoView({ inline: 'nearest', block: 'nearest' });
       }
     });
-  }
-
-  _bindCarouselWheelAndDrag() {
-    let wheelLock = 0;
-    this._wheelHandler = (e) => {
-      if (this.activeView !== 'CAMPAIGN') return;
-      const now = performance.now();
-      if (now - wheelLock < 120) return;
-      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      if (Math.abs(delta) < 12) return;
-      wheelLock = now;
-      this._stepCarousel(delta > 0 ? 1 : -1);
-    };
-    window.addEventListener('wheel', this._wheelHandler, { passive: true });
   }
 
   // =====================================================================
@@ -1283,6 +1261,7 @@ export class UIManager {
           <aside id="gs-left-panel" class="armory-panel armory-left"></aside>
 
           <div id="gs-stage" class="armory-center-stage" title="Sichqoncha bilan ushlab 360° aylantiring · Scroll bilan yaqinlashtiring">
+            <div class="armory-stage-title" id="gs-stage-title"></div>
             <div class="armory-stage-hint">
               <span>360° TORTIB AYLANTIRISH</span>
               <span>·</span>
@@ -1371,6 +1350,8 @@ export class UIManager {
     const wId = this.gunsmithWeaponId;
     const meta = gunsmith.getWeaponMeta(wId);
     const cfg = gunsmith.getConfig(wId);
+    const stageTitle = this.root.querySelector('#gs-stage-title');
+    if (stageTitle) stageTitle.textContent = meta.fullName;
     const { base, final } = gunsmith.computeWeaponStats(wId);
     const pSlot = gunsmith.state.primarySlot;
     const sSlot = gunsmith.state.secondarySlot;
@@ -1428,10 +1409,8 @@ export class UIManager {
                       ${slotBadge ? `<span class="aw-slot">${slotBadge}</span>` : modCount > 0 ? `<span class="gwt-mods">+${modCount}</span>` : ''}
                     </span>
                   </div>
-                  <div class="aw-thumb">${getWeaponThumbSVG(w.id)}</div>
                   <div class="aw-foot">
                     <span>${w.caliber}</span>
-                    <span>${w.role}</span>
                   </div>
                 </button>
               `;
@@ -1501,7 +1480,7 @@ export class UIManager {
       rightEl.innerHTML = `
         <div class="gs-spec-header">
           <div class="gsh-role">${meta.role} · ${meta.caliber}</div>
-          <h3 class="gsh-title">${meta.fullName}</h3>
+          <h3 class="gsh-title">XUSUSIYATLAR</h3>
           <p class="gsh-desc">${meta.desc}</p>
         </div>
 

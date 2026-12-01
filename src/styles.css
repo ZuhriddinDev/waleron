@@ -4065,3 +4065,71 @@ body.reduced-motion *::after {
   color: #e0e8eb;
   border-color: #6e87964a;
 }
+
+/* Campaign chapter index and armory inspection workspace. */
+.archive-screen {
+  --archive-rail: clamp(232px, 24vw, 348px);
+  grid-template-columns: var(--archive-rail) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  background: #101820;
+}
+.archive-screen .archive-top-bar { grid-column: 1 / -1; background: #142029; }
+.archive-screen .archive-hero { left: var(--archive-rail); background-position: 60% center; }
+.archive-screen .archive-vignette { left: var(--archive-rail); background: linear-gradient(0deg, #081017fa, transparent 75%); }
+.archive-screen .archive-timeline-wrap {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 14px;
+  border-right: 1px solid #465965;
+  border-top: 0;
+  background: #182630;
+}
+.archive-screen .archive-timeline-head { padding: 2px 4px 9px; }
+.archive-screen .archive-strip-row { display: block; flex: 1; min-height: 0; }
+.archive-screen .archive-filmstrip { flex-direction: column; max-height: 100%; overflow: auto; gap: 5px; padding-right: 4px; }
+.archive-screen .archive-strip-card {
+  flex: 0 0 48px;
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  height: 48px;
+  width: 100%;
+  padding: 5px 8px;
+  border-color: #3b505b;
+  background: #21313b;
+  text-align: left;
+}
+.archive-screen .archive-strip-card.active { border-color: #eda17c; background: #553d32; box-shadow: none; transform: none; }
+.archive-screen .archive-strip-card .asc-thumb,
+.archive-screen .archive-strip-card .asc-shade { display: none; }
+.archive-screen .archive-strip-card .asc-top { position: static; display: grid; justify-items: start; gap: 2px; }
+.archive-screen .archive-strip-card .asc-title { position: static; white-space: normal; font-size: 15px; line-height: 1.1; }
+.archive-screen .archive-main { grid-column: 2; grid-row: 2; align-items: end; padding: clamp(12px, 2.5vw, 36px); overflow: auto; }
+.archive-screen .archive-dossier { width: min(100%, 860px); background: #111d26ef; border-color: #46606b; border-left: 3px solid #eb8a66; backdrop-filter: none; }
+.archive-screen .ad-title { font-size: clamp(30px, 4.1vw, 64px); }
+.archive-screen .ad-actions .primary { background: #cf6b4d; }
+
+.armory-screen .armory-wep-card { min-height: 58px; display: grid; gap: 5px; padding: 8px 10px; background: #172630; }
+.armory-screen .armory-wep-card.active { background: #624739; border-color: #e4a181; }
+.armory-screen .armory-weapon-list { display: grid; grid-template-columns: 1fr; gap: 5px; }
+.armory-screen .armory-stage-title {
+  position: absolute;
+  left: 20px;
+  top: 16px;
+  font: 700 clamp(20px, 3vw, 40px)/1 var(--font-display);
+  color: #f5ead8;
+  text-shadow: 0 2px 10px #070b10;
+  pointer-events: none;
+}
+.armory-screen .armory-bottom-dock,
+.armory-screen .armory-top-bar { background: #13212a; border-color: #45606d; }
+@media (max-width: 760px) {
+  .archive-screen { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) minmax(100px, 34dvh); }
+  .archive-screen .archive-hero, .archive-screen .archive-vignette { left: 0; }
+  .archive-screen .archive-main { grid-column: 1; grid-row: 2; align-items: safe end; }
+  .archive-screen .archive-timeline-wrap { grid-column: 1; grid-row: 3; }
+  .armory-screen .armory-workspace { grid-template-columns: minmax(140px, 25%) minmax(0, 1fr) minmax(150px, 25%); }
+}
