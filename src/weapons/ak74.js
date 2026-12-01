@@ -1042,7 +1042,13 @@ export class FirstPersonWeapons {
       };
     }
 
-    return gunsmith.applyToWeaponSpec(spec, suppressed);
+    return gunsmith.applyToWeaponSpec({
+      ...spec,
+      fireMode: spec.auto ? 'AUTO' : 'SINGLE',
+      canToggleFireMode: !!spec.auto,
+      heat: 0,
+      overheated: false,
+    }, suppressed);
   }
 
   configureLoadout(type = 'standard') {
@@ -1314,11 +1320,23 @@ export class FirstPersonWeapons {
     this._limbBetween(this.lArm, lPos, new THREE.Vector3(-0.25, -0.33, 0.43));
   }
 
+  toggleFireMode() {
+    const w = this.current;
+    if (!w || !w.canToggleFireMode) return null;
+    w.fireMode = w.fireMode === 'AUTO' ? 'SINGLE' : 'AUTO';
+    w.auto = w.fireMode === 'AUTO';
+    sound.reloadStep('in');
+    return w.fireMode;
+  }
+
   startReload() {
     const w = this.current;
     if (this.reloadLeft > 0 || w.mag >= w.magMax || w.reserve <= 0) return false;
     this.inspectT = 0;
-    this.reloadLeft = w.reloadTime;
+    // Taktik Reload: magazinda o'q qolgan bo'lsa 25% tezroq almashadi
+    const isTactical = w.mag > 0 && w.id !== 'rpg';
+    this.activeReloadDuration = isTactical ? w.reloadTime * 0.75 : w.reloadTime;
+    this.reloadLeft = this.activeReloadDuration;
     this.reloadStage = 0;
     sound.reloadStep('out');
     return true;
@@ -1336,6 +1354,11 @@ export class FirstPersonWeapons {
   tryFire(worldCamPos, worldCamDir) {
     const w = this.current;
     if (this.readyTime > 0 || this.cooldown > 0 || this.reloadLeft > 0 || this.switchT > 0.25 || this.stimT > 0.28) return null;
+    if (w.overheated) {
+      this.cooldown = 0.20;
+      sound.emptyClick();
+      return null;
+    }
     if (w.mag <= 0) {
       this.cooldown = 0.25;
       sound.emptyClick();
@@ -1345,6 +1368,13 @@ export class FirstPersonWeapons {
 
     this.inspectT = 0; // Otish boshlanganda inspect darhol to'xtaydi
     w.mag--;
+    if (w.id === 'pkp' || w.id === 'pkm') {
+      w.heat = Math.min(1.0, (w.heat || 0) + 0.042);
+      if (w.heat >= 1.0) {
+        w.overheated = true;
+        sound.emptyClick();
+      }
+    }
     const shotInterval = 60 / w.rpm;
     this.cooldown += shotInterval;
     const visualKick = THREE.MathUtils.clamp(w.recoilUp * 1.25, 0.02, 0.09);
@@ -1411,10 +1441,19 @@ export class FirstPersonWeapons {
       else this.inspectT = Math.max(0, this.inspectT - dt);
     }
 
+    // Pulemyot stvoli sovishi
+    if (w.heat > 0) {
+      w.heat = Math.max(0, w.heat - dt * (w.overheated ? 0.34 : 0.22));
+      if (w.overheated && w.heat <= 0.35) {
+        w.overheated = false;
+      }
+    }
+
     let reloadProgress = -1;
     if (this.reloadLeft > 0) {
       this.reloadLeft -= dt;
-      reloadProgress = 1 - Math.max(0, this.reloadLeft) / w.reloadTime;
+      const rDur = this.activeReloadDuration || w.reloadTime;
+      reloadProgress = 1 - Math.max(0, this.reloadLeft) / rDur;
       if (this.reloadStage === 0 && reloadProgress > 0.54) {
         this.reloadStage = 1;
         sound.reloadStep('in');

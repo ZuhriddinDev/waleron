@@ -62,7 +62,7 @@ export class HUD {
           <div id="hud-objective" class="obj-text">VAZIFA: Kuzatuv postini tozalang</div>
           <div id="hud-wave-badge" class="nvg-badge on hidden"></div>
           <div id="hud-nvg-badge" class="nvg-badge">[N] TUNGI KO'RISH: O'CHIQ</div>
-          <div class="squad-cmd-hint">[H] HUJUMGA! · [F] YOPING! · [L] UKOL · [I] QUROL</div>
+          <div class="squad-cmd-hint">[F1/H] HUJUM · [F2/F] YOPING · [F3] SIROJ SNAYPER · [X] MI-24 ZARBA</div>
         </div>
 
         <!-- Yashirin razvedka (Stealth) va Zarba Yo'nalishi (Damage Arc) yoylari -->
@@ -111,7 +111,8 @@ export class HUD {
           </div>
           <div class="gear-row">
             <span id="hud-stance">TIK</span>
-            <span>[C] PANA · [SHIFT] SPRINT</span>
+            <span id="hud-armor-text">[T] ZIRH: 50 (2/3)</span>
+            <span>[B] REJIM · [C] PANA</span>
           </div>
         </div>
 
@@ -181,6 +182,7 @@ export class HUD {
       stimLabel: q('#hud-stim-label'),
       stimPips: q('#hud-stim-pips'),
       stimCount: q('#hud-stim-count'),
+      armorText: q('#hud-armor-text'),
       stance: q('#hud-stance'),
       grenades: q('#hud-grenades'),
       wepCal: q('#hud-wep-cal'),
@@ -340,8 +342,12 @@ export class HUD {
       if (this.flashRemaining === 0) this.clearFlash();
     }
     const { grenade, flash } = settings.current.controls;
-    const badge = `[${formatKeyCode(grenade)}] GRANATA: ${player.grenades.count} · [${formatKeyCode(flash)}] FLESH: ${player.grenades.flashCount}`;
+    const badge = `[${formatKeyCode(grenade)}] GRANATA: ${player.grenades.count} · [${formatKeyCode(flash)}] FLESH: ${player.grenades.flashCount} · [V] TUTUN: ${player.grenades.smokeCount ?? 0}`;
     if (this.el.grenades.textContent !== badge) this.el.grenades.textContent = badge;
+    if (this.el.armorText) {
+      const aTxt = `[T] ZIRH: ${Math.ceil(player.armor ?? 0)} (${player.armorPlates ?? 0}/${player.maxArmorPlates ?? 3})`;
+      if (this.el.armorText.textContent !== aTxt) this.el.armorText.textContent = aTxt;
+    }
     if (this.radioTimer > 0) {
       this.radioTimer -= dt;
       if (this.radioTimer <= 0) this.el.radio.classList.add('hidden');
@@ -392,13 +398,15 @@ export class HUD {
     const w = player.weapons.current;
     const reloading = player.weapons.isReloading;
     this.el.reloadPanel.classList.toggle('is-reloading', reloading);
+    const modeTag = w.overheated ? 'QIZIB KETDI!' : (w.canToggleFireMode ? (w.fireMode === 'SINGLE' ? 'YAKKA' : 'AVTO') : '');
+    const calFull = modeTag ? `${w.caliber || ''} · ${modeTag}` : (w.caliber || '');
+    if (this.el.wepCal.textContent !== calFull) this.el.wepCal.textContent = calFull;
     if (reloading) {
-      this.el.wepCal.textContent = w.caliber || '';
       this.el.wepName.textContent = w.name;
       this.el.ammoMag.textContent = w.mag;
       this.el.ammoRes.textContent = w.reserve;
       this.el.reloadPanel.style.setProperty('--reload-progress',
-        String(Math.max(0, Math.min(1, 1 - player.weapons.reloadLeft / w.reloadTime))));
+        String(Math.max(0, Math.min(1, 1 - player.weapons.reloadLeft / (player.weapons.activeReloadDuration || w.reloadTime)))));
     }
 
     const scoped = player.weapons.isScopeOverlayActive;

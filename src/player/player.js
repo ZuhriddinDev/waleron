@@ -59,6 +59,10 @@ export class Player {
     // [L] Taktik Tibbiy Ukol (3 ta shpris — jonni 100% ga to'ldiradi + adrenalin tezligi)
     this.stims = 3;
     this.maxStims = 3;
+    this.armor = 50;
+    this.maxArmor = 50;
+    this.armorPlates = 2;
+    this.maxArmorPlates = 3;
     this.stimActiveTimer = 0;
     this.stimHealRate = 0;
     this.adrenalineTimer = 0;
@@ -88,6 +92,10 @@ export class Player {
     this.holdingBreath = false;
     this.stims = 3;
     this.maxStims = 3;
+    this.armor = 50;
+    this.maxArmor = 50;
+    this.armorPlates = 2;
+    this.maxArmorPlates = 3;
     this.stimActiveTimer = 0;
     this.stimHealRate = 0;
     this.adrenalineTimer = 0;
@@ -127,7 +135,26 @@ export class Player {
     this.weapons.reset();
     this.grenades.reset(3);
     this.stims = this.maxStims;
+    this.armorPlates = this.maxArmorPlates;
+    this.armor = this.maxArmor;
     if (this.alive) this.hp = 100;
+  }
+
+  tryUseArmorPlate(callbacks = {}) {
+    if (!this.alive) return false;
+    if (this.armorPlates <= 0) {
+      callbacks.onArmorFeedback?.('empty', 0);
+      return false;
+    }
+    if (this.armor >= this.maxArmor - 0.5) {
+      callbacks.onArmorFeedback?.('full', this.armorPlates);
+      return false;
+    }
+    this.armorPlates--;
+    this.armor = this.maxArmor;
+    sound.reloadStep?.('in');
+    callbacks.onArmorFeedback?.('used', this.armorPlates);
+    return true;
   }
 
   resize(w, h) {
@@ -154,7 +181,13 @@ export class Player {
   takeDamage(amount) {
     if (!this.alive || this.respawnInvuln > 0) return;
     const diffMul = { EASY: 0.65, NORMAL: 1.0, HARD: 1.32, VETERAN: 1.65 }[this.difficulty] || 1.0;
-    this.hp = Math.max(0, this.hp - amount * diffMul);
+    let dmg = amount * diffMul;
+    if (this.armor > 0) {
+      const absorbed = Math.min(this.armor, dmg * 0.55);
+      this.armor -= absorbed;
+      dmg -= absorbed;
+    }
+    this.hp = Math.max(0, this.hp - dmg);
     this.timeSinceHit = 0;
     this.addShake(0.32);
     sound.hurt();
@@ -334,11 +367,21 @@ export class Player {
     if (inp.wasPressed(kb.stim || 'KeyL')) {
       this.tryUseStim(callbacks);
     }
+    if (inp.wasPressed('KeyT')) {
+      this.tryUseArmorPlate(callbacks);
+    }
+    if (inp.wasPressed('KeyB')) {
+      const mode = this.weapons.toggleFireMode();
+      if (mode) callbacks.onFireModeChanged?.(mode);
+    }
     if (inp.wasPressed(kb.grenade)) this.grenades.beginThrow('frag');
     if (inp.wasPressed(kb.flash)) this.grenades.beginThrow('flash');
+    if (inp.wasPressed('KeyV')) this.grenades.beginThrow('smoke');
     const throwing = this.grenades.pendingThrow && this.grenades.updateThrow(dt, this.camera.position, this.getAimDirection(), colliders);
-    if (inp.wasPressed(kb.cmdAttack)) callbacks.onCommandAttack?.();
-    if (inp.wasPressed(kb.cmdCover)) callbacks.onCommandCover?.();
+    if (inp.wasPressed(kb.cmdAttack) || inp.wasPressed('F1')) callbacks.onCommandAttack?.();
+    if (inp.wasPressed(kb.cmdCover) || inp.wasPressed('F2')) callbacks.onCommandCover?.();
+    if (inp.wasPressed('F3')) callbacks.onCommandSniperFocus?.();
+    if (inp.wasPressed('KeyX')) callbacks.onCallAirstrike?.();
     if (inp.wasPressed(kb.nvg)) {
       this.nvg = !this.nvg;
       sound.nvgToggle(this.nvg);
@@ -361,8 +404,9 @@ export class Player {
         this.stats.shots++;
         const adsMul = 1 - this.weapons.adsT * 0.42;
         const crouchMul = this.crouched ? 0.75 : 1.0;
-        const upKick = fired.recoilUp * adsMul * crouchMul * (0.85 + Math.random() * 0.3);
-        const sideKick = (Math.random() - 0.5) * 2 * fired.recoilSide * adsMul;
+        const singleMul = (fired.canToggleFireMode && fired.fireMode === 'SINGLE') ? 0.65 : 1.0;
+        const upKick = fired.recoilUp * adsMul * crouchMul * singleMul * (0.85 + Math.random() * 0.3);
+        const sideKick = (Math.random() - 0.5) * 2 * fired.recoilSide * adsMul * singleMul;
         this.recoilPitch = Math.min(fired.auto ? 0.042 : 0.078, this.recoilPitch + upKick * 0.62);
         this.recoilYaw = THREE.MathUtils.clamp(this.recoilYaw + sideKick * 0.58, -0.019, 0.019);
         const shakeAmt = fired.id === 'rpg' ? 0.34 : fired.id === 'svd' ? 0.14 : fired.id === 'pkm' ? 0.068 : 0.055;
@@ -374,7 +418,7 @@ export class Player {
           ? (this.holdingBreath ? 0.05 : 0.25)
           : (1 - adsFraction * 0.72);
         const movePenalty = ((hSpeed / 5.0) * 0.015 + (this.onGround ? 0 : 0.032)) * scopedStillMul;
-        const totalSpread = (baseSpread + movePenalty) * crouchMul;
+        const totalSpread = (baseSpread + movePenalty) * crouchMul * singleMul;
 
         // Resolve the current shot around the pre-recoil aim. Kick affects the next shot.
         this.shotRight.set(-lookDir.z, 0, lookDir.x).normalize();

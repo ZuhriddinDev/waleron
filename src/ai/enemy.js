@@ -299,6 +299,22 @@ export class Enemy {
     }
   }
 
+  /** Yaqin atrofdagi granatadan qochish va panaga sakrash reaksiyasi */
+  reactToGrenade(grenadePos) {
+    if (!this.alive || this.disposed || this.fixedPos) return;
+    const dx = this.pos.x - grenadePos.x;
+    const dz = this.pos.z - grenadePos.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 7.5) return;
+    const len = Math.max(0.1, dist);
+    this.vel.x = (dx / len) * 5.2;
+    this.vel.z = (dz / len) * 5.2;
+    this.state = 'COMBAT';
+    this.combatSubState = 'RETREAT';
+    this.crouched = false;
+    this.fireCooldown = Math.max(this.fireCooldown, 1.1);
+  }
+
   eyePos(out) {
     return out.set(this.pos.x, this.pos.y + (this.crouched ? 1.12 : 1.56), this.pos.z);
   }

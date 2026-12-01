@@ -24,9 +24,11 @@ export class GrenadeSystem {
     this.particles = particles;
     this.active = [];
     this.rockets = [];
+    this.smokeClouds = [];
     this.rocketMeshPool = [];
     this.count = 3;
     this.flashCount = 2;
+    this.smokeCount = 2;
     this.flashGeo = new THREE.CylinderGeometry(0.038, 0.038, 0.15, 12);
     this.flashBandGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.023, 12);
     this.flashMat = new THREE.MeshStandardMaterial({ color: 0x363e46, metalness: 0.65, roughness: 0.44 });
@@ -83,7 +85,7 @@ export class GrenadeSystem {
     glove.position.set(0, 0, 0.03);
     this.throwHand.add(sleeve, glove);
     this.throwRig.add(this.throwHand);
-    this.held = { frag: this.buildBody('frag'), flash: this.buildBody('flash') };
+    this.held = { frag: this.buildBody('frag'), flash: this.buildBody('flash'), smoke: this.buildBody('smoke') };
     for (const mesh of Object.values(this.held)) {
       mesh.position.set(0.006, 0.047, -0.026);
       mesh.rotation.z = -0.28;
@@ -95,8 +97,8 @@ export class GrenadeSystem {
 
   buildBody(kind) {
     const mesh = new THREE.Group();
-    if (kind === 'flash') {
-      mesh.add(new THREE.Mesh(this.flashGeo, this.flashMat));
+    if (kind === 'flash' || kind === 'smoke') {
+      mesh.add(new THREE.Mesh(this.flashGeo, kind === 'smoke' ? this.steelMat : this.flashMat));
       for (const y of [-0.054, 0.054]) {
         const band = new THREE.Mesh(this.flashBandGeo, this.bandMat);
         band.position.y = y;
@@ -109,7 +111,8 @@ export class GrenadeSystem {
   }
 
   beginThrow(kind) {
-    if (this.pendingThrow || (kind === 'flash' ? this.flashCount : this.count) <= 0) return;
+    const avail = kind === 'flash' ? this.flashCount : kind === 'smoke' ? this.smokeCount : this.count;
+    if (this.pendingThrow || avail <= 0) return;
     this.pendingThrow = { kind, elapsed: 0 };
     sound.grenadePin();
   }
@@ -136,7 +139,7 @@ export class GrenadeSystem {
     return true;
   }
 
-  reset(count = 3, flashCount = 2) {
+  reset(count = 3, flashCount = 2, smokeCount = 2) {
     for (const g of this.active) this.scene.remove(g.mesh);
     for (const r of this.rockets) {
       this.scene.remove(r.mesh);
@@ -144,8 +147,10 @@ export class GrenadeSystem {
     }
     this.active = [];
     this.rockets = [];
+    this.smokeClouds = [];
     this.count = count;
     this.flashCount = flashCount;
+    this.smokeCount = smokeCount;
     this.pendingThrow = null;
     this.flashLight.intensity = 0;
     if (this.throwRig) this.throwRig.visible = false;
@@ -153,7 +158,7 @@ export class GrenadeSystem {
   }
 
   throwGrenade(origin, dir, kind, colliders) {
-    const inventory = kind === 'flash' ? 'flashCount' : 'count';
+    const inventory = kind === 'flash' ? 'flashCount' : kind === 'smoke' ? 'smokeCount' : 'count';
     if (this[inventory] <= 0) return;
     this[inventory]--;
 
@@ -316,12 +321,33 @@ export class GrenadeSystem {
           this.particles.spawnBlastPuff(pos, _smokeVel.set(0, 0.6, 0), 0.95, 0.45, 1.9, 0xa8b4be, 0.48);
           sound.flashBurst(pos);
           onFlash?.(pos);
+        } else if (g.kind === 'smoke') {
+          this.smokeClouds.push({ pos, life: 14.0, emitAcc: 0 });
+          sound.grenadeBounce?.(pos);
+          for (let s = 0; s < 10; s++) {
+            _smokeVel.set((Math.random() - 0.5) * 3.2, 0.8 + Math.random() * 1.4, (Math.random() - 0.5) * 3.2);
+            this.particles.spawnBlastPuff(pos, _smokeVel, 2.2, 1.4, 3.6, 0xb8c0c8, 0.68);
+          }
         } else {
           this.particles.spawnExplosion(pos, 1.15, 'grenade');
           sound.explosion(pos);
           onDetonate?.(pos, 9.8, 165);
         }
       }
+    }
+
+    // 1B. Tutun granatasi bulutlari (14s davomida qalin tutun chiqaradi)
+    for (let i = this.smokeClouds.length - 1; i >= 0; i--) {
+      const sc = this.smokeClouds[i];
+      sc.life -= dt;
+      sc.emitAcc += dt;
+      while (sc.emitAcc >= 0.18) {
+        sc.emitAcc -= 0.18;
+        _smokePos.copy(sc.pos).add(new THREE.Vector3((Math.random() - 0.5) * 2.8, Math.random() * 0.8, (Math.random() - 0.5) * 2.8));
+        _smokeVel.set((Math.random() - 0.5) * 0.9, 0.45 + Math.random() * 0.55, (Math.random() - 0.5) * 0.9);
+        this.particles.spawnBlastPuff(_smokePos, _smokeVel, 2.5, 1.6, 3.8, 0xc2c9d0, 0.55);
+      }
+      if (sc.life <= 0) this.smokeClouds.splice(i, 1);
     }
 
     // 2. RPG-7 PG-7V reaktiv raketalari

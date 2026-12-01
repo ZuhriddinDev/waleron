@@ -134,6 +134,32 @@ let currentMissionId = 'oper707_01';
 let launchToken = 0;
 let state = 'MENU'; // 'MENU' | 'BRIEFING' | 'INTRO' | 'PLAYING' | 'PAUSED' | 'DEAD' | 'VICTORY'
 let worldTime = 0;
+let airstrikeCooldown = 0;
+
+function triggerMi24Airstrike() {
+  if (!activeMission || state !== 'PLAYING') return;
+  if (airstrikeCooldown > 0) {
+    hud.showToast(`MI-24 HAVO YORDAMI TAYYORLANMOQDA (${Math.ceil(airstrikeCooldown)}s)`);
+    return;
+  }
+  const dir = player.getAimDirection(new THREE.Vector3());
+  const hit = raycastWorld(player.camera.position, dir, 220, activeMission.colliders, false);
+  const targetPt = hit ? hit.point.clone() : player.camera.position.clone().addScaledVector(dir, 65);
+  airstrikeCooldown = 35;
+  hud.showRadio('Tarpeda', '"Burgut-1: Mi-24, belgilangan koordinataga raketa zarbasi bering!"', 3.4);
+  hud.showToast('◈ MI-24 HAVO ZARBASI CHAQIRILDI — 2 SONIYA!');
+
+  for (let i = 0; i < 3; i++) {
+    setTimeout(() => {
+      if (!activeMission || state !== 'PLAYING') return;
+      const strikePos = targetPt.clone().add(new THREE.Vector3((i - 1) * 4.5, 0.2, (Math.random() - 0.5) * 4.0));
+      particles.spawnExplosion(strikePos, 2.2, 'rpg');
+      sound.explosion(strikePos);
+      detonateArea(strikePos, 13.0, 220);
+      player.addShake(0.24);
+    }, 1500 + i * 380);
+  }
+}
 
 // Real FPS o'lchagich (faqat Tizim -> FPS Ko'rsatkichi yoqilganda ekranda ko'rinadi)
 const fpsBadge = document.createElement('div');
@@ -911,6 +937,7 @@ function gameLoop(now) {
   const inCutscene = !!activeMission?.cutsceneCamera;
 
   if (state === 'PLAYING' && activeMission) {
+    if (airstrikeCooldown > 0) airstrikeCooldown = Math.max(0, airstrikeCooldown - dt);
     renderer.trackGameplayFrame(elapsedMs, fpsCap);
     if (!inVehicle && !inCutscene) {
       player.update(dt, activeMission.colliders, {
@@ -919,6 +946,14 @@ function gameLoop(now) {
         onPlayerShot: handlePlayerShot,
         onCommandAttack: () => squad.commandAttack(),
         onCommandCover: () => squad.commandCover(),
+        onCommandSniperFocus: () => squad.commandSniperFocus(player, activeMission.enemies, (e, headshot) => activeMission.onEnemyKilled?.(e, headshot, true)),
+        onCallAirstrike: () => triggerMi24Airstrike(),
+        onFireModeChanged: (mode) => hud.showToast(`O‘T OCHISH REJIMI: ${mode === 'SINGLE' ? 'YAKKA (ANIQ)' : 'AVTOMATIK'}`),
+        onArmorFeedback: (status, left) => {
+          if (status === 'used') hud.showToast(`◈ ZIRH PLASTINASI O‘RNATILDI (50) · QOLDI: ${left}/3`);
+          else if (status === 'full') hud.showToast('ZIRH TO‘LIQ (50/50)');
+          else hud.showToast('ZIRH PLASTINASI QOLMAGAN (0/3)');
+        },
         onStimFeedback: (status, leftCount) => {
           if (status === 'used') {
             hud.showToast(`✚ SOG‘LIQ TIKLANDI (100%) · UKOL QOLDI: ${leftCount}/3`);
@@ -947,6 +982,13 @@ function gameLoop(now) {
       activeMission.vehicles,
       detonateFlash
     );
+    if (grenades.active.length > 0 && activeMission.enemies) {
+      for (const g of grenades.active) {
+        if (g.kind === 'frag') {
+          for (const e of activeMission.enemies) e.reactToGrenade?.(g.mesh.position);
+        }
+      }
+    }
 
     activeMission.update(dt, worldTime, {
       onHitPlayer: (dmg, attackerPos) => {
