@@ -15,6 +15,7 @@ import { sound } from '../../../audio/sound.js';
 import { settings, formatKeyCode } from '../../../settings/settings.js';
 import { normalizeOper707Id, OPER707_MISSIONS } from '../../../campaign/oper707Campaign.js';
 import { updateSoldierAnimation } from '../../../entities/characterRig.js';
+import { setEnemyFactionTheme } from '../../../entities/characterGlbRig.js';
 
 export class RadioTimeline {
   constructor(hud) {
@@ -120,6 +121,10 @@ export class Oper707MissionBase {
     this.briefingLines = briefingLines;
     this.briefingDialogues = briefingDialogues;
     this.deployCaption = deployCaption;
+
+    // Bob mavzusiga mos dushman GLB fraksiyasi: tog' jangarilari (0,1,2,3,5,6,11) vs Azam Kartel qo'shini (4,7,8,9,10,12)
+    this.enemyFactionTheme = [4, 7, 8, 9, 10, 12].includes(partNum) ? 'kartel' : 'mountain';
+    setEnemyFactionTheme(this.enemyFactionTheme);
 
     // Xarita muhitiga mos akustik aks-sado tanlash
     const envByPart = {
@@ -254,6 +259,7 @@ export class Oper707MissionBase {
   }
 
   startFromSector(sector = 1, extra = {}) {
+    setEnemyFactionTheme(this.enemyFactionTheme || 'mountain');
     this.inBriefing = false;
     this._finishBriefingFn = null;
     this.cutsceneCamera = null;

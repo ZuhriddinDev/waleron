@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { assets } from '../engine/assets.js';
 import { pbr } from '../engine/pbr.js';
 import { createWorldWeaponMesh } from '../weapons/ak74.js';
+import { attachSkinnedCharacterGLB, syncGlbSkeleton, getEnemyFactionTheme } from './characterGlbRig.js';
 
 /**
  * WALERON — Modular 3D Anatomik Personaj Konstruktori va Silliq Animatsiya Tizimi:
@@ -235,20 +236,56 @@ function gripWeapon(arm, weapon, point, side) {
 function poseHeldWeapon(ud, blend, { aiming = false, sprint = false, shootKick = 0, reload = 0, throwing = false } = {}) {
   const weapon = ud.weapon;
   if (!weapon?.visible) return;
-  const pistol = ud.weaponId === 'pm';
-  weapon.position.x = THREE.MathUtils.lerp(weapon.position.x, pistol ? 0.025 : 0.10, blend);
-  weapon.position.y = THREE.MathUtils.lerp(weapon.position.y, aiming ? 0.45 : 0.36, blend);
-  weapon.position.z = THREE.MathUtils.lerp(weapon.position.z, (pistol ? -0.37 : -0.14) + shootKick * 0.018, blend);
-  weapon.rotation.x = THREE.MathUtils.lerp(weapon.rotation.x, (sprint ? -0.33 : aiming ? 0.02 : -0.14) + shootKick * 0.075, blend);
-  weapon.rotation.y = THREE.MathUtils.lerp(weapon.rotation.y, pistol ? 0 : 0.28, blend);
-  weapon.rotation.z = THREE.MathUtils.lerp(weapon.rotation.z, reload * 0.30, blend);
+
+  // Agar GLB model qo'lida o'z quroli bilan chiqqan bo'lsa (Ali, Siroj, Zirhli Odam), u gavdaga mahkam turadi
+  if (ud.glbRig?.meta?.hasBuiltInWeapon) {
+    weapon.position.set(0, 0, shootKick * 0.035);
+    weapon.rotation.set(shootKick * 0.05, 0, 0);
+    weapon.updateMatrix();
+    return;
+  }
+
+  const id = ud.weaponId;
+  const pistol = id === 'pm';
+  const isRpg = id === 'rpg';
+  const isHeavy = id === 'pkm' || id === 'pkp';
+  const isSniper = id === 'svd' || id === 'orsis' || id === 'sniper';
+
+  const targetX = pistol ? 0.03 : isRpg ? 0.165 : isHeavy ? 0.145 : 0.115;
+  const targetY = isRpg
+    ? (aiming ? 0.49 : 0.45)
+    : isHeavy
+      ? (aiming ? 0.34 : 0.27)
+      : isSniper
+        ? (aiming ? 0.44 : 0.35)
+        : (aiming ? 0.42 : 0.34);
+  const targetZ = (pistol ? -0.34 : isRpg ? -0.04 : -0.16) + shootKick * 0.042;
+
+  const targetRotX = (sprint ? -0.34 : aiming ? 0.01 : (isRpg ? 0.04 : -0.16)) + shootKick * 0.095;
+  // Nishonga olganda (aiming) stvol qiyshaymasdan to'ppa-to'g'ri dushmanga qaraydi!
+  const targetRotY = pistol ? 0.0 : isRpg ? 0.02 : (aiming ? 0.035 : 0.28);
+  const targetRotZ = reload * 0.30;
+
+  weapon.position.x = THREE.MathUtils.lerp(weapon.position.x, targetX, blend);
+  weapon.position.y = THREE.MathUtils.lerp(weapon.position.y, targetY, blend);
+  weapon.position.z = THREE.MathUtils.lerp(weapon.position.z, targetZ, blend);
+  weapon.rotation.x = THREE.MathUtils.lerp(weapon.rotation.x, targetRotX, blend);
+  weapon.rotation.y = THREE.MathUtils.lerp(weapon.rotation.y, targetRotY, blend);
+  weapon.rotation.z = THREE.MathUtils.lerp(weapon.rotation.z, targetRotZ, blend);
   weapon.updateMatrix();
 
-  const grips = WEAPON_GRIPS[ud.weaponId] || WEAPON_GRIPS[({ sniper: 'orsis', pkp: 'pkm', vityaz: 'm4' })[ud.weaponId]] || RIFLE_GRIPS;
-  if (!throwing) gripWeapon(ud.rArm, weapon, gripOffset.fromArray(grips), 1);
+  const grips = WEAPON_GRIPS[id] || WEAPON_GRIPS[({ sniper: 'orsis', pkp: 'pkm', vityaz: 'm4', sr3m: 'm4', aksu: 'm4' })[id]] || RIFLE_GRIPS;
+  if (!ud.rGripInTorso) ud.rGripInTorso = new THREE.Vector3();
+  if (!ud.lGripInTorso) ud.lGripInTorso = new THREE.Vector3();
+
+  gripOffset.fromArray(grips);
+  ud.rGripInTorso.copy(gripOffset).applyMatrix4(weapon.matrix);
+  if (!throwing) gripWeapon(ud.rArm, weapon, gripOffset, 1);
+
   gripOffset.fromArray(grips, 3);
   gripOffset.y -= reload * 0.08;
   gripOffset.z += reload * 0.10;
+  ud.lGripInTorso.copy(gripOffset).applyMatrix4(weapon.matrix);
   gripWeapon(ud.lArm, weapon, gripOffset, -1);
 }
 
@@ -282,6 +319,7 @@ export function recycleSoldier(root) {
     ud.weapon.visible = true;
     poseHeldWeapon(ud, 1);
   }
+  syncGlbSkeleton(ud);
 
   let bucket = SOLDIER_POOL.get(key);
   if (!bucket) {
@@ -301,7 +339,9 @@ export function buildAnatomicalSoldier({
   variant = 0,
   cacheKey = null,
 } = {}) {
-  const poolKey = cacheKey || `rig_${role}_${weaponId || 'none'}_${variant}`;
+  const isEnemyGeneric = role === 'enemy_rifle' || role === 'enemy_rusher' || role === 'enemy_recon' || role === 'enemy_medic';
+  const factionSuffix = isEnemyGeneric ? `_${getEnemyFactionTheme()}` : '';
+  const poolKey = (cacheKey || `rig_${role}_${weaponId || 'none'}_${variant}`) + factionSuffix;
   const pooledBucket = SOLDIER_POOL.get(poolKey);
   if (pooledBucket && pooledBucket.length > 0) {
     return pooledBucket.pop();
@@ -957,6 +997,8 @@ export function buildAnatomicalSoldier({
 
     root.userData = {
       _poolKey: poolKey,
+      _isFirstPersonLegs: cacheKey === 'player_tarpeda_body',
+      role,
       body,
       torso,
       head,
@@ -972,6 +1014,7 @@ export function buildAnatomicalSoldier({
     };
 
     poseHeldWeapon(root.userData, 1);
+    attachSkinnedCharacterGLB(root, role, weaponId);
 
     // Barcha yaratilgan geometriyalarni pbr.geoCache ga ro'yxatga olib himoyalaymiz
     root.traverse((o) => {
@@ -1001,6 +1044,7 @@ export function updateSoldierAnimation(rigOrUd, {
   crouched = false,
   inCover = false,
   aiming = false,
+  aimPitch = 0,
   reloading = false,
   throwingT = 0,
   climbing = false,
@@ -1028,6 +1072,7 @@ export function updateSoldierAnimation(rigOrUd, {
     ud.lArm.rotation.set(THREE.MathUtils.lerp(ud.lArm.rotation.x, 2.75, blend), 0, 0.25);
     ud.head.rotation.x = THREE.MathUtils.lerp(ud.head.rotation.x, 0.25, blend);
     if (ud.weapon) ud.weapon.visible = false;
+    syncGlbSkeleton(ud, { surrendered: true });
     return;
   }
 
@@ -1039,6 +1084,7 @@ export function updateSoldierAnimation(rigOrUd, {
     ud.rLeg.rotation.x = THREE.MathUtils.lerp(ud.rLeg.rotation.x, -0.65 - Math.sin(cPhase) * 0.55, blend);
     ud.rArm.rotation.x = THREE.MathUtils.lerp(ud.rArm.rotation.x, 2.1 + Math.cos(cPhase) * 0.55, blend);
     ud.lArm.rotation.x = THREE.MathUtils.lerp(ud.lArm.rotation.x, 2.1 - Math.cos(cPhase) * 0.55, blend);
+    syncGlbSkeleton(ud);
     return;
   }
 
@@ -1049,8 +1095,9 @@ export function updateSoldierAnimation(rigOrUd, {
   const kneeR = Math.max(0, Math.cos(walkPhase)) * moveFactor * 0.85 + (isLow ? 0.62 : 0.06);
   const breath = Math.sin(t * 2.1) * 0.012;
 
+  const pitchAimOffset = aiming ? THREE.MathUtils.clamp(-aimPitch * 0.78, -0.45, 0.45) : 0;
   const targetTorsoY = (isLow ? 0.64 : 0.94) + breath + Math.abs(Math.cos(walkPhase)) * moveFactor * 0.032;
-  const targetTorsoX = (inCover ? 0.24 : speed > 4.4 ? 0.22 : speed > 1.5 ? 0.09 : 0) - hitFlinch * 0.34 - shootKick * 0.09;
+  const targetTorsoX = (inCover ? 0.24 : speed > 4.4 ? 0.22 : speed > 1.5 ? 0.09 : 0) + pitchAimOffset - hitFlinch * 0.34 - shootKick * 0.09;
   const targetTorsoZ = (inCover ? 0.10 : 0) + Math.sin(hitFlinch * Math.PI) * 0.16;
 
   ud.lLeg.rotation.x = THREE.MathUtils.lerp(ud.lLeg.rotation.x, stride + (isLow ? -0.52 : 0), blend);
@@ -1068,6 +1115,7 @@ export function updateSoldierAnimation(rigOrUd, {
     ud.rArm.rotation.x = THREE.MathUtils.lerp(ud.rArm.rotation.x, 2.55 * swing + 0.8, blend);
     ud.lArm.rotation.x = THREE.MathUtils.lerp(ud.lArm.rotation.x, 0.65, blend);
     poseHeldWeapon(ud, blend, { throwing: true });
+    syncGlbSkeleton(ud, { throwing: true });
     return;
   }
 
@@ -1079,6 +1127,7 @@ export function updateSoldierAnimation(rigOrUd, {
     ud.lArm.rotation.y = THREE.MathUtils.lerp(ud.lArm.rotation.y, 0.52, blend);
     ud.head.rotation.x = THREE.MathUtils.lerp(ud.head.rotation.x, -0.22, blend);
     poseHeldWeapon(ud, blend, { reload: (relCycle + 1) * 0.5 });
+    syncGlbSkeleton(ud);
     return;
   }
 
@@ -1091,15 +1140,20 @@ export function updateSoldierAnimation(rigOrUd, {
     ud.lArm.rotation.y = THREE.MathUtils.lerp(ud.lArm.rotation.y, 0.55, blend);
     ud.head.rotation.x = THREE.MathUtils.lerp(ud.head.rotation.x, Math.sin(t * 8.2) * 0.065, blend);
     ud.head.rotation.y = THREE.MathUtils.lerp(ud.head.rotation.y, Math.cos(t * 3.4) * 0.14, blend);
-  } else {
-    ud.lArm.rotation.x = THREE.MathUtils.lerp(ud.lArm.rotation.x, aimLift + 0.08 + shootKick * 0.12 + stride * (sprintSwing ? 0.35 : 0.14), blend);
-    ud.lArm.rotation.y = THREE.MathUtils.lerp(ud.lArm.rotation.y, sprintSwing ? 0.52 : 0.34, blend);
-    ud.head.rotation.y = THREE.MathUtils.lerp(
-      ud.head.rotation.y,
-      aiming ? 0 : Math.sin(t * 0.85) * 0.24,
-      blend * 0.65
-    );
-    ud.head.rotation.x = THREE.MathUtils.lerp(ud.head.rotation.x, 0, blend * 0.65);
+    poseHeldWeapon(ud, blend, { aiming: false, sprint: sprintSwing, shootKick });
+    syncGlbSkeleton(ud, { talking: true });
+    return;
   }
+
+  ud.lArm.rotation.x = THREE.MathUtils.lerp(ud.lArm.rotation.x, aimLift + 0.08 + shootKick * 0.12 + stride * (sprintSwing ? 0.35 : 0.14), blend);
+  ud.lArm.rotation.y = THREE.MathUtils.lerp(ud.lArm.rotation.y, sprintSwing ? 0.52 : 0.34, blend);
+  ud.head.rotation.y = THREE.MathUtils.lerp(
+    ud.head.rotation.y,
+    aiming ? -0.06 : Math.sin(t * 0.85) * 0.24,
+    blend * 0.65
+  );
+  ud.head.rotation.x = THREE.MathUtils.lerp(ud.head.rotation.x, aiming ? 0.06 : 0, blend * 0.65);
+  ud.head.rotation.z = THREE.MathUtils.lerp(ud.head.rotation.z, aiming ? -0.08 : 0, blend * 0.65);
   poseHeldWeapon(ud, blend, { aiming, sprint: sprintSwing, shootKick });
+  syncGlbSkeleton(ud);
 }

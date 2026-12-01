@@ -7,6 +7,7 @@ import { hasLineOfSight, raycastWorld, traceBallisticRay, getWeaponBallisticPowe
 import { disposeSceneGraph } from './engine/dispose.js';
 import { InputManager } from './player/input.js';
 import { Player } from './player/player.js';
+import { setEnemyFactionTheme } from './entities/characterGlbRig.js';
 import { FirstPersonWeapons } from './weapons/ak74.js';
 import { GrenadeSystem } from './weapons/grenade.js';
 import { WeaponPickupManager } from './weapons/weaponPickup.js';
@@ -326,6 +327,7 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
 
   if (typeof missionId === 'number') {
     sound.setAcousticEnvironment('mountain');
+    setEnemyFactionTheme('mountain');
   }
 
   activeMission = new MissionCls({
@@ -751,6 +753,9 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
       }
     }
     particles.spawnBlood(hitPoint, closestHit.headshot);
+    if (closestEnemy.role === 'heavy' && !closestHit.headshot) {
+      particles.spawnImpact(hitPoint, 'metal');
+    }
     particles.spawnTracer(_muzzleWorld, hitPoint, tracerColor, tracerSpeed, tracerWidth);
 
     if (killed) {

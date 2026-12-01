@@ -4,6 +4,7 @@ import { disposeSceneGraph } from '../engine/dispose.js';
 import { buildMi24Mesh, spinHeliRotors } from '../entities/helicopter.js';
 import { buildT72Mesh } from '../entities/vehicles/tank.js';
 import { buildBTR80Mesh } from '../entities/vehicles/btr.js';
+import { buildAnatomicalSoldier, updateSoldierAnimation } from '../entities/characterRig.js';
 
 /**
  * WALERON — KONSEPSIYA 3: "OLTIN SOAT — BTR-80 KONVOYI" (Battlefield / Modern Warfare uslubi)
@@ -115,6 +116,18 @@ export function buildCinematicMenuScene(scene) {
   heroBtr.rotation.y = -0.62;
   root.add(heroBtr);
 
+  // OPER 707 uchligi (Tarpeda, Kapitan Ali, Siroj Po'latov) BTR-80 oldida jangovar shay holatda!
+  const menuOps = [
+    { mesh: buildAnatomicalSoldier({ role: 'tarpeda', weaponId: 'ak74', cacheKey: 'menu_tarpeda' }), x: -0.2, z: -6.2, ry: 2.85 },
+    { mesh: buildAnatomicalSoldier({ role: 'ali', weaponId: 'sr3m', cacheKey: 'menu_ali' }), x: -1.65, z: -7.1, ry: 2.65 },
+    { mesh: buildAnatomicalSoldier({ role: 'siroj', weaponId: 'svd', cacheKey: 'menu_siroj' }), x: 1.35, z: -6.9, ry: 3.05 },
+  ];
+  for (const op of menuOps) {
+    op.mesh.position.set(op.x, 0.01, op.z);
+    op.mesh.rotation.y = op.ry;
+    root.add(op.mesh);
+  }
+
   const flankMrap = buildBTR80Mesh('ally', 'mrap');
   flankMrap.position.set(11.4, 0.01, -18.5);
   flankMrap.rotation.y = -0.44;
@@ -205,6 +218,9 @@ export function buildCinematicMenuScene(scene) {
     update(dt, time, particles, camera) {
       // Mi-35M hujum vertolyoti osmon bo'ylab salobatli parvozda
       spinHeliRotors(patrolHeli, dt, 28);
+      for (let i = 0; i < menuOps.length; i++) {
+        updateSoldierAnimation(menuOps[i].mesh.userData, { dt, speed: 0, aiming: false, idleSeed: i * 1.9 });
+      }
       const hx = ((time * 5.2 + 52) % 108) - 54;
       patrolHeli.position.set(hx, 15.8 + Math.sin(time * 0.85) * 0.65, -62 + Math.cos(time * 0.4) * 5.0);
       patrolHeli.rotation.set(0.08, -Math.PI / 2, -0.06);

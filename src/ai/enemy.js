@@ -44,6 +44,21 @@ export const ENEMY_WEAPON_PROFILES = {
     burstMin: 4, burstMax: 7, burstPauseMin: 0.52, burstPauseMax: 0.95,
     damage: 10, spread: 0.033, range: 82, tracerColor: 0xff7043, tracerSpeed: 215, tracerWidth: 0.033,
   },
+  vityaz: {
+    id: 'vityaz', magSize: 30, reloadSec: 1.75, shotInterval: 0.076,
+    burstMin: 4, burstMax: 7, burstPauseMin: 0.48, burstPauseMax: 0.85,
+    damage: 10, spread: 0.026, range: 78, tracerColor: 0xff944d, tracerSpeed: 230, tracerWidth: 0.031,
+  },
+  sr3m: {
+    id: 'sr3m', magSize: 30, reloadSec: 1.85, shotInterval: 0.082,
+    burstMin: 3, burstMax: 6, burstPauseMin: 0.50, burstPauseMax: 0.88,
+    damage: 13, spread: 0.022, range: 98, tracerColor: 0xffb36b, tracerSpeed: 245, tracerWidth: 0.033,
+  },
+  pkp: {
+    id: 'pkp', magSize: 80, reloadSec: 3.4, shotInterval: 0.084,
+    burstMin: 8, burstMax: 14, burstPauseMin: 0.80, burstPauseMax: 1.35,
+    damage: 13, spread: 0.038, range: 112, tracerColor: 0xff3b2f, tracerSpeed: 225, tracerWidth: 0.044,
+  },
   pm: {
     id: 'pm', magSize: 14, reloadSec: 1.55, shotInterval: 0.22,
     burstMin: 2, burstMax: 4, burstPauseMin: 0.60, burstPauseMax: 1.05,
@@ -93,14 +108,14 @@ export const ENEMY_WEAPON_PROFILES = {
 
 function pickEnemyWeapon(role, variant) {
   if (role === 'sniper') return 'orsis';
-  if (role === 'heavy') return 'pkm';
+  if (role === 'heavy') return 'pkp';
   if (role === 'rpg') return 'rpg';
-  if (role === 'commander') return variant % 2 === 0 ? 'aksu' : 'pm';
-  if (role === 'recon') return variant % 2 === 0 ? 'aksu' : 'pm';
+  if (role === 'commander') return variant % 2 === 0 ? 'sr3m' : 'ak74';
+  if (role === 'recon') return variant % 2 === 0 ? 'sr3m' : 'vityaz';
   if (role === 'medic') return 'aksu';
-  if (role === 'cqb') return variant % 2 === 0 ? 'shotgun' : 'aksu';
-  if (role === 'rusher') return variant % 3 === 0 ? 'shotgun' : 'aksu';
-  return ['aksu', 'akm', 'ak74'][variant % 3];
+  if (role === 'cqb') return variant % 2 === 0 ? 'vityaz' : 'sr3m';
+  if (role === 'rusher') return variant % 3 === 0 ? 'vityaz' : 'aksu';
+  return ['aksu', 'ak74', 'akm'][variant % 3];
 }
 
 function buildEnemyModel(variant = 0, role = 'rifle', weaponId = 'ak74') {
@@ -229,14 +244,14 @@ export class Enemy {
     this.isBoss = role === 'commander' || role === 'heavy';
 
     const hpByRole = {
-      heavy: 165,
-      commander: 135,
-      rpg: 105,
+      heavy: 215,
+      commander: 155,
+      rpg: 110,
       medic: 95,
-      sniper: 80,
-      recon: 82,
-      rusher: 85,
-      cqb: 95,
+      sniper: 85,
+      recon: 88,
+      rusher: 90,
+      cqb: 115,
       rifle: 100,
     };
     this.maxHp = hpByRole[role] || 100;
@@ -833,6 +848,10 @@ export class Enemy {
 
     const speed = Math.hypot(moveX, moveZ);
     this.walkPhase += dt * (2.2 + speed * 2.5);
+    const hDistAim = Math.max(1.5, Math.hypot(dx, dz));
+    const aimPitch = (this.state === 'COMBAT' && canSeeFromPeek)
+      ? THREE.MathUtils.clamp(Math.atan2((targetPos.y + 1.32) - (this.pos.y + 1.42), hDistAim), -0.55, 0.55)
+      : 0;
 
     updateSoldierAnimation(ud, {
       dt,
@@ -841,6 +860,7 @@ export class Enemy {
       crouched: this.crouched,
       inCover: this.inCover && this.crouched,
       aiming: this.state === 'COMBAT' && canSeeFromPeek && !this.crouched,
+      aimPitch,
       reloading: this.reloadTimer > 0,
       climbing: this.climbingTimer > 0,
       hitFlinch: this.hitFlinch,
@@ -884,7 +904,9 @@ export class Enemy {
   }
 
   _playWeaponFireSound() {
-    if (this.weaponId === 'pkm') sound.pkmShot(this.pos, true);
+    if (this.weaponId === 'pkm' || this.weaponId === 'pkp') sound.pkmShot(this.pos, true);
+    else if (this.weaponId === 'vityaz') (sound.vityazShot ? sound.vityazShot(this.pos, true) : sound.m4Shot(this.pos, true));
+    else if (this.weaponId === 'sr3m') (sound.sr3mShot ? sound.sr3mShot(this.pos, true) : sound.m4Shot(this.pos, true));
     else if (this.weaponId === 'aksu') (sound.aksuShot ? sound.aksuShot(this.pos, true) : sound.ak74Shot(this.pos, true));
     else if (this.weaponId === 'pm') sound.pistolShot(false);
     else if (this.weaponId === 'akm') sound.akmShot(this.pos, true);
@@ -895,6 +917,17 @@ export class Enemy {
     else sound.ak74Shot(this.pos, true);
   }
 
+  _getMuzzleWorldPos(out) {
+    const muzNode = this.mesh?.userData?.weapon?.userData?.muzzle;
+    if (muzNode) {
+      this.mesh.updateMatrixWorld(true);
+      return muzNode.getWorldPosition(out);
+    }
+    return out.set(0.14, this.crouched ? 1.06 : 1.44, -0.80)
+      .applyAxisAngle(_yAxis, this.yaw)
+      .add(this.pos);
+  }
+
   _fireAt(player, targetPos, targetCrouched, targetIsPlayer, dist, colliders, particles, callbacks) {
     this.mesh.userData.flash.visible = true;
     this.flashTimer = 0.055;
@@ -902,10 +935,9 @@ export class Enemy {
     this.detectedOnMapTimer = 10.0;
     this._playWeaponFireSound();
 
-    // Stvol balandligi: tik turib to'siq ustidan otayotganda yelka/ko'z darajasida (1.46m)
-    _muzzle.set(0.16, this.crouched ? 1.06 : 1.46, -0.78)
-      .applyAxisAngle(_yAxis, this.yaw)
-      .add(this.pos);
+    // Haqiqiy 3D stvol uchidan o'q chiqishi!
+    this._getMuzzleWorldPos(_muzzle);
+    _muzzle.y = Math.max(_muzzle.y, this.pos.y + (this.crouched ? 0.95 : 1.32));
 
     _aim.set(targetPos.x, targetPos.y + (targetCrouched ? 0.90 : 1.34), targetPos.z);
     const diff = player.difficulty || 'NORMAL';
@@ -967,9 +999,8 @@ export class Enemy {
     this.detectedOnMapTimer = 14.0;
     this._playWeaponFireSound();
 
-    _muzzle.set(0.16, 1.46, -0.92)
-      .applyAxisAngle(_yAxis, this.yaw)
-      .add(this.pos);
+    this._getMuzzleWorldPos(_muzzle);
+    _muzzle.y = Math.max(_muzzle.y, this.pos.y + 1.32);
 
     _aim.set(targetPos.x, targetPos.y + (targetCrouched ? 0.90 : 1.40), targetPos.z);
     const dodgeBonus = (player.crouched ? 0.020 : 0) + Math.hypot(player.vel.x, player.vel.z) * 0.004;
@@ -1017,9 +1048,8 @@ export class Enemy {
     this.detectedOnMapTimer = 14.0;
     sound.rocketLaunch(this.pos);
 
-    const muzzle = new THREE.Vector3(0.16, 1.46, -0.95)
-      .applyAxisAngle(_yAxis, this.yaw)
-      .add(this.pos);
+    const muzzle = this._getMuzzleWorldPos(new THREE.Vector3());
+    muzzle.y = Math.max(muzzle.y, this.pos.y + 1.36);
     const aim = new THREE.Vector3(targetPos.x + (Math.random() - 0.5) * 2.0, targetPos.y + 0.8, targetPos.z + (Math.random() - 0.5) * 2.0);
     const dir = aim.clone().sub(muzzle).normalize();
 

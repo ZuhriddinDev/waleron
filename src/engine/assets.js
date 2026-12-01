@@ -42,6 +42,23 @@ class AssetRegistry {
     this.registerModel('proj_f1_grenade', '/models/f1_grenade.glb');
     this.registerModel('vehicle_enemy_tank', '/models/enemy_type10_tank.glb');
     this.registerModel('vehicle_enemy_tunguska', '/models/enemy_tunguska.glb');
+
+    // 3. Personajlar — OPER 707 Qahramonlari, Sariosiyo Harbiylari, Tog' Jangarilari va Azam Kartel Guruhi (15 ta real GLB!)
+    this.registerModel('char_tarpeda', '/models/characters/tarpeda.glb');
+    this.registerModel('char_kapitan_ali', '/models/characters/kapitan_ali.glb');
+    this.registerModel('char_siroj_pulatov', '/models/characters/siroj_pulatov.glb');
+    this.registerModel('char_mayor_akrom', '/models/characters/mayor_akrom.glb');
+    this.registerModel('char_azam_kartel', '/models/characters/azam_kartel.glb');
+    this.registerModel('char_kartel_juggernaut', '/models/characters/kartel_juggernaut.glb');
+    this.registerModel('char_militant_commander', '/models/characters/militant_commander.glb');
+    this.registerModel('char_kartel_elite', '/models/characters/kartel_elite.glb');
+    this.registerModel('char_kartel_assault', '/models/characters/kartel_assault.glb');
+    this.registerModel('char_kartel_sniper', '/models/characters/kartel_sniper.glb');
+    this.registerModel('char_sariosiyo_assault', '/models/characters/sariosiyo_assault.glb');
+    this.registerModel('char_sariosiyo_officer', '/models/characters/sariosiyo_officer.glb');
+    this.registerModel('char_sariosiyo_recon', '/models/characters/sariosiyo_recon.glb');
+    this.registerModel('char_militant_rpg', '/models/characters/militant_rpg.glb');
+    this.registerModel('char_militant_assault', '/models/characters/militant_assault.glb');
   }
 
   /** 3D GLB model manzilini ro'yxatdan o'tkazish */

@@ -505,13 +505,23 @@ export class SquadSystem {
         (m.id === 'temur' && activeSpk.includes('TEMUR'))
       );
 
+      const allyAimPitch = targetEnemy
+        ? THREE.MathUtils.clamp(
+            Math.atan2((targetEnemy.pos.y + 1.25) - (m.pos.y + 1.38), Math.max(1.5, Math.hypot(targetEnemy.pos.x - m.pos.x, targetEnemy.pos.z - m.pos.z))),
+            -0.55,
+            0.55
+          )
+        : 0;
+
       updateSoldierAnimation(ud, {
         dt,
         speed: hSpd,
         walkPhase: m.walkPhase,
         crouched: m.crouched,
         aiming: !!targetEnemy,
-        shootKick: m.flashTimer > 0 ? 0.85 : 0,
+        aimPitch: allyAimPitch,
+        reloading: m.reloadCd > 0,
+        shootKick: m.flashTimer > 0 ? 0.92 : 0,
         talking: isTalking,
         idleSeed: idx * 1.7,
       });
@@ -536,9 +546,16 @@ export class SquadSystem {
     else if (m.id === 'ali') (sound.sr3mShot ? sound.sr3mShot(m.pos, true) : sound.m4Shot(m.pos, true));
     else sound.ak74Shot(m.pos, true);
 
-    const muzzle = new THREE.Vector3(0.16, m.crouched ? 1.05 : 1.32, -0.85)
-      .applyAxisAngle(new THREE.Vector3(0, 1, 0), m.yaw)
-      .add(m.pos);
+    const muzzle = new THREE.Vector3();
+    const muzNode = m.mesh?.userData?.weapon?.userData?.muzzle;
+    if (muzNode) {
+      m.mesh.updateMatrixWorld(true);
+      muzNode.getWorldPosition(muzzle);
+    } else {
+      muzzle.set(0.16, m.crouched ? 1.05 : 1.32, -0.85)
+        .applyAxisAngle(new THREE.Vector3(0, 1, 0), m.yaw)
+        .add(m.pos);
+    }
 
     const spread = m.role === 'sniper' ? 0.16 : 0.52;
     const hitPos = new THREE.Vector3(

@@ -18,7 +18,7 @@ export function createStoryCharacter3D(role = 'mayor') {
     general: null,
     prosecutor: null,
     civilian: null,
-    azam_kartel: 'aksu',
+    azam_kartel: 'sr3m',
     ali: 'sr3m',
     siroj: 'svd',
     tarpeda: 'ak74',
