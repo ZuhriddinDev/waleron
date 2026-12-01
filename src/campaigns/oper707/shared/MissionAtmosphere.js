@@ -20,11 +20,18 @@ export function addMissionAtmosphere(root, scene, partNumber) {
   const profile = PROFILES[partNumber];
   if (!profile) return null;
   const [sun, sky, ridge, skyline, glow] = profile;
+  const sunDirection = new THREE.Vector3(-0.69, 0.16, -0.82).normalize();
   const keyTint = new THREE.Color(sun);
   const ambientTint = new THREE.Color(sky);
   root.traverse((light) => {
-    if (light.isDirectionalLight) light.color.lerp(keyTint, 0.22);
-    else if (light.isHemisphereLight) light.color.lerp(ambientTint, 0.21);
+    if (light.isDirectionalLight) {
+      light.color.lerp(keyTint, 0.32);
+      const direction = light.position.clone().sub(light.target.position);
+      if (direction.lengthSq() > 0.01) sunDirection.copy(direction.normalize());
+    } else if (light.isHemisphereLight) {
+      light.color.lerp(ambientTint, 0.28);
+      light.groundColor.lerp(new THREE.Color(ridge), 0.18);
+    }
   });
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -33,6 +40,7 @@ export function addMissionAtmosphere(root, scene, partNumber) {
       horizon: { value: new THREE.Color(0x8699ac) },
       zenith: { value: new THREE.Color(sky) },
       sunTint: { value: new THREE.Color(sun) },
+      sunDirection: { value: sunDirection },
       silhouette: { value: new THREE.Color(ridge) },
       skyline: { value: skyline },
       glow: { value: glow },
@@ -47,7 +55,7 @@ export function addMissionAtmosphere(root, scene, partNumber) {
       }
     `,
     fragmentShader: `
-      uniform vec3 horizon, zenith, sunTint, silhouette;
+      uniform vec3 horizon, zenith, sunTint, silhouette, sunDirection;
       uniform float skyline, glow, shotSeed;
       varying vec3 worldPoint;
       float hash(vec2 p) {
@@ -63,15 +71,17 @@ export function addMissionAtmosphere(root, scene, partNumber) {
         vec3 ray = normalize(worldPoint - cameraPosition);
         float elevation = max(0.0, ray.y);
         vec3 color = mix(horizon, zenith, pow(elevation, 0.68));
-        vec3 lightDir = normalize(vec3(-0.69, 0.16, -0.82));
-        float towardSun = max(0.0, dot(ray, lightDir));
+        float towardSun = max(0.0, dot(ray, sunDirection));
         color = mix(color, sunTint, glow * pow(towardSun, 6.0));
         color += sunTint * glow * smoothstep(0.9983, 0.9994, towardSun);
 
         vec2 samplePos = ray.xz / (0.24 + elevation) * 3.0 + shotSeed;
         float cloud = noise(samplePos) * 0.62 + noise(samplePos * 2.12) * 0.26 + noise(samplePos * 4.26) * 0.12;
         float cloudMask = smoothstep(0.43, 0.72, cloud) * smoothstep(0.025, 0.23, elevation) * 0.38;
-        color = mix(color, mix(horizon * 0.74, sunTint, towardSun * 0.34), cloudMask);
+        float cloudEdge = smoothstep(0.57, 0.79, cloud);
+        vec3 cloudShade = mix(horizon * 0.69, sunTint, towardSun * 0.38 + cloudEdge * 0.11);
+        color = mix(color, cloudShade, cloudMask);
+        color += sunTint * glow * 0.12 * pow(1.0 - elevation, 7.0) * pow(towardSun, 2.0);
 
         float azimuth = atan(ray.x, ray.z);
         float profile = (noise(vec2(azimuth * 6.8, shotSeed)) * 0.075 + noise(vec2(azimuth * 27.0, shotSeed)) * 0.028);

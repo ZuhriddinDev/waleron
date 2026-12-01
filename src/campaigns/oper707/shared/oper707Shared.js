@@ -1,3 +1,4 @@
+import { buildChapterGroundDetail } from './ChapterGroundDetail.js';
 import { buildChapterArchitecture } from './ChapterArchitecture.js';
 import { addMissionAtmosphere } from './MissionAtmosphere.js';
 import * as THREE from 'three';
@@ -170,6 +171,7 @@ export class Oper707MissionBase {
   applyEnvironmentArt() {
     if (this.atmosphere) return;
     buildChapterArchitecture(this.root, this.colliders, this.partNum);
+    buildChapterGroundDetail(this.root, this.partNum);
     this.atmosphere = addMissionAtmosphere(this.root, this.scene, this.partNum);
   }
 
