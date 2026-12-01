@@ -766,10 +766,10 @@ export class FirstPersonWeapons {
     this.vmScene = new THREE.Scene();
     this.vmCamera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.02, 6);
 
-    this.hemi = new THREE.HemisphereLight(0xa4c2e8, 0x1c222a, 1.35);
-    this.dir = new THREE.DirectionalLight(0xfff4e2, 2.15);
+    this.hemi = new THREE.HemisphereLight(0xb9c9da, 0x4a3e34, 1.40);
+    this.dir = new THREE.DirectionalLight(0xfff4e2, 2.30);
     this.dir.position.set(1.6, 3.2, 2.2);
-    this.rim = new THREE.DirectionalLight(0x88b4ef, 0.80);
+    this.rim = new THREE.DirectionalLight(0x9fc5ee, 1.05);
     this.rim.position.set(-2.0, 1.2, -1.5);
     this.vmScene.add(this.hemi, this.dir, this.rim);
 
@@ -901,6 +901,15 @@ export class FirstPersonWeapons {
           for (const wp of warheadParts) wp.visible = curMag > 0;
         }
         targetGroup.add(glb);
+        const magazineName = id === 'vityaz' ? 'Mag' : id === 'sr3m' ? 'magaz' : null;
+        const magazine = magazineName && glb.getObjectByName(magazineName);
+        if (magazine) {
+          const parent = magazine.parent;
+          const worldOrigin = targetGroup.localToWorld(new THREE.Vector3());
+          const worldDrop = targetGroup.localToWorld(new THREE.Vector3(0, -0.23, 0));
+          const drop = parent.worldToLocal(worldDrop).sub(parent.worldToLocal(worldOrigin));
+          targetGroup.userData.glbMagazine = { node: magazine, rest: magazine.position.clone(), drop };
+        }
         const curSpec = this.weapons?.find((w) => w.id === id);
         applyAttachments3D(targetGroup, id, null, { forceSuppressed: !!curSpec?.suppressed });
       },
@@ -1562,10 +1571,19 @@ export class FirstPersonWeapons {
 
       ud.mag.position.y = magY0 - magDrop * 0.23;
       ud.mag.visible = w.id === 'shotgun' ? true : !(reloadProgress > 0.29 && reloadProgress < 0.45);
+      if (ud.glbMagazine) {
+        const { node, rest, drop } = ud.glbMagazine;
+        node.position.copy(rest).addScaledVector(drop, magDrop);
+        node.visible = ud.mag.visible;
+      }
       this._placeHands(magDrop, boltReach);
     } else {
       ud.mag.position.y = magY0;
       ud.mag.visible = w.id === 'rpg' ? w.mag > 0 : true;
+      if (ud.glbMagazine) {
+        ud.glbMagazine.node.position.copy(ud.glbMagazine.rest);
+        ud.glbMagazine.node.visible = true;
+      }
       ud.bolt.position.z = boltZ0 + Math.min(0.065, this.kickZ * 1.05);
       const reach = this.readyTime > 0 ? Math.sin(Math.PI * THREE.MathUtils.smoothstep(0.86 - this.readyTime, 0.18, 0.72)) : 0;
       ud.bolt.position.z += reach * 0.065;
