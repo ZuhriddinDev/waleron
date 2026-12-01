@@ -35,17 +35,17 @@ export function buildGunsmithStudioScene(scene) {
 
   // 1. Maxfiy OPER 707 Premium Qurol Studiyasi Yoritilishi (Tiniq 4-nuqtali PBR metall nuri)
   const hemi = new THREE.HemisphereLight(0xdbe8f8, 0x161b24, 1.55);
-  const keySpot = new THREE.SpotLight(0xfff6ea, 68, 16, Math.PI * 0.38, 0.52, 1.25);
+  const keySpot = new THREE.SpotLight(0xfff1da, 78, 16, Math.PI * 0.38, 0.52, 1.25);
   keySpot.position.set(1.25, 2.9, 2.35);
   keySpot.target.position.set(0, 1.06, 0);
   keySpot.castShadow = true;
   keySpot.shadow.mapSize.set(1024, 1024);
   keySpot.shadow.bias = -0.0003;
 
-  const rimSteel = new THREE.DirectionalLight(0x9bc4f0, 2.15);
+  const rimSteel = new THREE.DirectionalLight(0xadcced, 2.35);
   rimSteel.position.set(-2.6, 2.1, -2.2);
 
-  const rimCrimson = new THREE.PointLight(0xb91c1c, 2.8, 5.8);
+  const rimCrimson = new THREE.PointLight(0xda684b, 2.1, 5.8);
   rimCrimson.position.set(1.85, 1.25, -1.45);
 
   const underFill = new THREE.DirectionalLight(0xe2ecf8, 1.15);
@@ -108,7 +108,7 @@ export function buildGunsmithStudioScene(scene) {
   pedestalBase.position.set(0, 0.804, 0.02);
   const pedestalRing = new THREE.Mesh(
     new THREE.RingGeometry(0.285, 0.294, 48),
-    new THREE.MeshBasicMaterial({ color: 0xb91c1c, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: 0xdfad72, side: THREE.DoubleSide })
   );
   pedestalRing.rotation.x = -Math.PI / 2;
   pedestalRing.position.set(0, 0.819, 0.02);

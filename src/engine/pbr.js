@@ -279,42 +279,32 @@ class PBRLibrary {
     return geo;
   }
 
-  /** Uzoq tog' tizmalari uchun o'tkir qirrali cho'qqi geometriyasi (qorli/toshli vertex ranglari bilan) */
+  /** Layered, eroded silhouettes for the distant mountain ring. */
   getMountainPeakGeometry(variant = 0) {
     const key = `peak_geo_${variant}`;
     if (this.geoCache.has(key)) return this.geoCache.get(key);
 
-    const radial = 14;
-    const heightSegs = 8;
-    const base = new THREE.ConeGeometry(1, 1, radial, heightSegs, true);
-    const geo = base.toNonIndexed();
-    base.dispose();
-
+    const geo = new THREE.CylinderGeometry(0.18, 1, 32, 14, true);
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
     const seed = variant * 2.3 + 1.1;
+    const low = new THREE.Color(0x45505b);
+    const high = new THREE.Color(variant === 2 ? 0x9fa8af : 0x898178);
+    const tone = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
-      let x = pos.getX(i);
-      let y = pos.getY(i) + 0.5; // 0..1
-      let z = pos.getZ(i);
-
-      const ang = Math.atan2(z, x);
-      const ridge = Math.abs(Math.cos(ang * 3 + seed)) * 0.28 + Math.sin(ang * 5 - seed) * 0.12;
-      const radMul = 1.0 + ridge * (1.0 - y * 0.65);
-      x *= radMul;
-      z *= radMul;
-      y += Math.sin(ang * 4 + y * 6 + seed) * 0.04 * (1 - y);
-
-      pos.setXYZ(i, x, y, z);
-
-      // Balandlik bo'yicha qoya -> qor/tuman vertex rangi
-      const snowMix = Math.max(0, Math.min(1, (y - 0.58) / 0.34 + ridge * 0.25));
-      const cLow = [0.22, 0.26, 0.32];
-      const cHigh = [0.82, 0.87, 0.93];
-      colors[i * 3] = cLow[0] + (cHigh[0] - cLow[0]) * snowMix;
-      colors[i * 3 + 1] = cLow[1] + (cHigh[1] - cLow[1]) * snowMix;
-      colors[i * 3 + 2] = cLow[2] + (cHigh[2] - cLow[2]) * snowMix;
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const t = pos.getY(i) + 0.5;
+      const angle = Math.atan2(z, x);
+      const ridge = 1 + 0.21 * Math.cos(angle * 3 + seed)
+        + 0.12 * Math.cos(angle * 7 - t * 4 + seed);
+      const breaks = 0.06 * Math.sin(angle * 5 + t * 16 + seed)
+        + 0.025 * Math.cos(angle * 11 - t * 26);
+      const y = t * (0.88 + 0.13 * Math.sin(angle * 2 + seed)) + breaks * Math.sin(Math.PI * t);
+      pos.setXYZ(i, x * ridge + t * 0.19, y, z * ridge + 0.10 * t * t);
+      tone.copy(low).lerp(high, THREE.MathUtils.clamp(y * 0.68 + breaks * 2, 0, 1));
+      tone.toArray(colors, i * 3);
     }
 
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));

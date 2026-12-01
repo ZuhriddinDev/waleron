@@ -353,9 +353,15 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
       if (showPrologueCard) {
         input.enabled = false;
         hud.show(false);
-        ui.showPrologueBriefing(begin, () => {
-          clearActiveMission();
-          ui.callbacks.onOpenCampaign();
+        ui.showWaleronLogoReveal({
+          opening: true,
+          durationMs: 4200,
+          subtitle: 'OPER 707 · SARIOSIYO–UZUN',
+          quote: 'Uzun postidan aloqa uzildi.',
+          onFinished: () => ui.showPrologueBriefing(begin, () => {
+            clearActiveMission();
+            ui.callbacks.onOpenCampaign();
+          }),
         });
       } else {
         begin();

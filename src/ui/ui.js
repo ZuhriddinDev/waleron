@@ -196,6 +196,20 @@ const KEYBIND_LABELS = [
  *  3) Har bir qism oldidan professional 15–35s Kinematografik Brifing (o'tkazib yuborish tugmasi bilan)
  *  4) Halok bo'lganda 3 soniyalik avtomatik oxirgi nazorat nuqtasidan qayta tiklanish.
  */
+const CAMPAIGN_ART = {
+  0: 'sariosiyo-briefing',
+  1: 'briefing-frontier',
+  2: 'briefing-frontier',
+  3: 'briefing-chimyon',
+  7: 'briefing-airport',
+  8: 'briefing-airport',
+};
+
+function campaignArtwork(mission) {
+  const art = CAMPAIGN_ART[mission.partNum];
+  return art ? `/images/${art}.webp` : getMissionPreviewDataUrl(mission);
+}
+
 export class UIManager {
   constructor(root) {
     this.root = root;
@@ -494,7 +508,7 @@ export class UIManager {
     }
 
     const activeMeta = OPER707_MISSIONS[this.carouselIndex] || OPER707_MISSIONS[0];
-    const heroPreview = activeMeta.partNum === 0 ? '/images/sariosiyo-briefing.webp' : getMissionPreviewDataUrl(activeMeta);
+    const heroPreview = campaignArtwork(activeMeta);
     const prog = loadOper707Progress();
     const completedIds = Array.isArray(prog.completed)
       ? prog.completed
@@ -533,7 +547,7 @@ export class UIManager {
               ${OPER707_MISSIONS.map((m, idx) => {
                 const unlocked = isMissionUnlocked(m.id);
                 const done = completedSet.has(m.id);
-                const thumb = m.partNum === 0 ? '/images/sariosiyo-briefing.webp' : getMissionPreviewDataUrl(m);
+                const thumb = campaignArtwork(m);
                 const code = (m.isPrologue || m.partNum === 0) ? 'PROLOG' : String(m.partNum).padStart(2, '0');
                 const shortTitle = m.title.replace(/^PROLOGUE\s*[—-]\s*/i, '').replace(/^\d+\s*[—-]\s*/, '');
                 return `
@@ -583,9 +597,9 @@ export class UIManager {
 
     const heroEl = this.root.querySelector('#archive-hero');
     if (heroEl) {
-      const artwork = activeMeta.partNum === 0 ? '/images/sariosiyo-briefing.webp' : getMissionPreviewDataUrl(activeMeta);
+      const artwork = campaignArtwork(activeMeta);
       heroEl.style.backgroundImage = `url('${artwork}')`;
-      this.root.querySelector('#archive-screen').classList.toggle('archive-prologue', activeMeta.partNum === 0);
+      this.root.querySelector('#archive-screen').classList.toggle('archive-prologue', Boolean(CAMPAIGN_ART[activeMeta.partNum]));
     }
 
     const prog = loadOper707Progress();
@@ -762,13 +776,13 @@ export class UIManager {
   }
 
   /** Prolog yakuni va 12-bob yakuni uchun qorong'u, salobatli WALERON logotip sahnasi */
-  showWaleronLogoReveal({ subtitle = '', quote = '', durationMs = 4600, onFinished } = {}) {
+  showWaleronLogoReveal({ subtitle = '', quote = '', durationMs = 4600, opening = false, onFinished } = {}) {
     this.clearTimers();
     this.activeView = 'LOGO_REVEAL';
     sound.logoImpact?.();
 
     this.root.innerHTML = `
-      <div class="screen anim-enter" style="background:radial-gradient(circle at 50% 46%, rgba(30,12,14,0.88) 0%, rgba(7,9,13,0.97) 58%, #020305 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;z-index:80;">
+      <div class="screen anim-enter ${opening ? 'waleron-opening' : ''}" style="background:radial-gradient(circle at 50% 46%, rgba(30,12,14,0.88) 0%, rgba(7,9,13,0.97) 58%, #020305 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;z-index:80;">
         <div style="display:flex;flex-direction:column;align-items:center;gap:16px;max-width:780px;">
           <svg width="86" height="86" viewBox="0 0 64 64" fill="none" aria-hidden="true" style="filter:drop-shadow(0 0 24px rgba(220,38,38,0.45));">
             <polygon points="32,3 59,15 54,45 32,61 10,45 5,15" stroke="#dc2626" stroke-width="2.6" fill="rgba(10,12,18,0.88)"/>
@@ -797,7 +811,7 @@ export class UIManager {
       finish();
     });
     this._spaceHandler = (e) => {
-      if (e.code === 'Space' || e.code === 'Enter') {
+      if (!e.repeat && (e.code === 'Space' || e.code === 'Enter')) {
         e.preventDefault();
         finish();
       }
@@ -1256,7 +1270,7 @@ export class UIManager {
 
         <header class="armory-top-bar">
           <div class="armory-brand-block">
-            <span class="armory-kicker">OPER 707 // MAXFIY YER OSTI QUROLXONA</span>
+            <span class="armory-kicker">OPER 707 / QUROL KATALOGI</span>
             <h2 class="armory-main-title">QUROL USTAXONASI</h2>
           </div>
 
@@ -1272,7 +1286,7 @@ export class UIManager {
             <div class="armory-stage-hint">
               <span>360° TORTIB AYLANTIRISH</span>
               <span>·</span>
-              <span>SCROLL — YAQINLASHTIRISH</span>
+              <span>G‘ILDIRAK — YAQINLASHTIRISH</span>
               <span>·</span>
               <span>[SPACE] — SINOV O‘QI</span>
             </div>
