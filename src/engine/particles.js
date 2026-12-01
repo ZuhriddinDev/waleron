@@ -210,6 +210,23 @@ export class ParticleSystem {
     });
   }
 
+  spawnBarrelHeatSmoke(pos) {
+    if (this.effectsMul <= 0.5) return;
+    this.spawnOne({
+      pos,
+      vel: new THREE.Vector3(
+        (Math.random() - 0.5) * 0.16,
+        0.55 + Math.random() * 0.32,
+        (Math.random() - 0.5) * 0.16
+      ),
+      life: 0.65 + Math.random() * 0.35,
+      size: 0.028,
+      grow: 2.2,
+      grav: -0.55,
+      color: 0xb0bac4,
+    });
+  }
+
   spawnImpact(pos, tag = 'rock', collider = null) {
     const isMetal = tag === 'metal' || tag === 'thick_metal' || tag === 'sheet_metal' || tag === 'barrel';
     const isGlass = tag === 'glass';

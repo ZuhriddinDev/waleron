@@ -24,6 +24,7 @@ import { sound } from './audio/sound.js';
 import { HUD } from './ui/hud.js';
 import { UIManager } from './ui/ui.js';
 import { ObjectiveGuide } from './ui/objectiveGuide.js';
+import { TacticalMap } from './ui/tacticalMap.js';
 
 /**
  * WALERON — Dinamik ES-modul missiya yuklagichlari (Code-Splitting):
@@ -70,14 +71,23 @@ const input = new InputManager(renderer.canvas);
 const hud = new HUD(hudRoot);
 const ui = new UIManager(uiRoot);
 const objectiveGuide = new ObjectiveGuide(hudRoot);
+const tacticalMap = new TacticalMap();
 const checkpoints = new CheckpointManager();
 
 window.addEventListener('keydown', (e) => {
-  if (state !== 'PLAYING' || e.code !== settings.current.controls.tacticalMap) return;
-  e.preventDefault();
-  if (!e.repeat) objectiveGuide.showFor(performance.now());
+  if (state !== 'PLAYING') return;
+  if (e.code === settings.current.controls.tacticalMap) {
+    e.preventDefault();
+    if (!e.repeat) objectiveGuide.showFor(performance.now());
+  } else if (e.code === 'KeyM' && !e.repeat) {
+    e.preventDefault();
+    tacticalMap.setVisible(!tacticalMap.visible);
+  }
 });
-window.addEventListener('blur', () => objectiveGuide.hide());
+window.addEventListener('blur', () => {
+  objectiveGuide.hide();
+  tacticalMap.setVisible(false);
+});
 
 ui.getSavedCheckpointInfo = (missionId) => {
   const norm = normalizeOper707Id(missionId);
@@ -135,6 +145,8 @@ let launchToken = 0;
 let state = 'MENU'; // 'MENU' | 'BRIEFING' | 'INTRO' | 'PLAYING' | 'PAUSED' | 'DEAD' | 'VICTORY'
 let worldTime = 0;
 let airstrikeCooldown = 0;
+let barrelHeatTimer = 0;
+let barrelSmokeTick = 0;
 
 function triggerMi24Airstrike() {
   if (!activeMission || state !== 'PLAYING') return;
@@ -217,10 +229,12 @@ function clearActiveMission() {
   hud.setInteractPrompt(null);
   hud.setCallsign('BURGUT-1');
   objectiveGuide.hide();
+  tacticalMap.setVisible(false);
 }
 
 function ensureMenuBackdrop() {
   clearActiveMission();
+  renderer.setChapterPalette(0);
   if (!menuBackdrop) {
     menuBackdrop = buildCinematicMenuScene(scene);
     renderer.applyGraphicsSettings(settings.current.graphics, scene);
@@ -236,6 +250,7 @@ function removeMenuBackdrop() {
 
 function handleMissionVictory(result) {
   state = 'VICTORY';
+  tacticalMap.setVisible(false);
   input.enabled = false;
   input.unlock();
   hud.show(false);
@@ -338,6 +353,7 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
 
   activeMission.applyEnvironmentArt?.();
   renderer.applyGraphicsSettings(settings.current.graphics, scene);
+  renderer.setChapterPalette(activeMission.partNum ?? 0);
   weapons.configureLoadout(activeMission.loadoutType || 'standard');
   player.applyGameplaySettings(settings.current.gameplay);
   hud.setMissionTitle(activeMission.title);
@@ -463,6 +479,7 @@ input.onLockChange = (locked) => {
     if (activeMission?.finaleActive || activeMission?.cutsceneCamera || activeMission?.modalOpen) return;
     state = 'PAUSED';
     objectiveGuide.hide();
+    tacticalMap.setVisible(false);
     hud.show(false);
     renderer.setMotionBlurVector(0, 0);
     ui.showPauseMenu();
@@ -605,6 +622,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
   }
 
   if (!isExtraPellet) {
+    barrelHeatTimer = Math.min(2.8, barrelHeatTimer + 0.34);
     if (!weapon.suppressed && (!weapon.auto || player.stats.shots % 3 === 1)) particles.spawnMuzzleSmoke(_muzzleWorld, dir);
     _ejectPos.copy(origin)
       .addScaledVector(dir, 0.42)
@@ -622,6 +640,12 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     checkCliffWalls: false,
     particles,
   });
+  if (ballistic.firstHit?.collider?.shootableLight?.shatter?.()) {
+    particles.spawnImpact(ballistic.firstHit.point, 'glass', ballistic.firstHit.collider);
+    sound.bulletImpact(ballistic.firstHit.point, 'glass');
+    hud.triggerHitmarker(false, true);
+    hud.showToast('✦ PROJEKTOR O‘CHIRILDI — YASHIRINISH USTUNLIGI!');
+  }
   const worldHit = ballistic.blocked
     ? {
         t: ballistic.stopPoint ? origin.distanceTo(ballistic.stopPoint) : (ballistic.firstHit?.t ?? maxRange),
@@ -740,6 +764,13 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     if (!isExtraPellet) sound.bulletImpact(worldHit.point, worldHit.tag);
     particles.spawnTracer(_muzzleWorld, worldHit.point, tracerColor, tracerSpeed, tracerWidth);
 
+    if (worldHit.collider?.shootableLight?.shatter?.()) {
+      particles.spawnImpact(worldHit.point, 'glass', worldHit.collider);
+      sound.bulletImpact(worldHit.point, 'glass');
+      hud.triggerHitmarker(false, true);
+      hud.showToast('✦ PROJEKTOR O‘CHIRILDI — YASHIRINISH USTUNLIGI!');
+    }
+
     if (worldHit.tag === 'barrel' && activeMission.barrels) {
       const barrel = activeMission.barrels.find((b) => b.col === worldHit.collider);
       if (barrel && barrel.alive) {
@@ -790,6 +821,7 @@ function detonateArea(center, radius, maxDamage) {
   const inVeh = !!activeMission.vehicles?.controlled;
   const distToPlayer = player.pos.distanceTo(center);
   if (distToPlayer < 28) player.addShake((1 - distToPlayer / 28) * 1.05);
+  if (distToPlayer < 34) renderer.triggerShockwave((1 - distToPlayer / 34) * 1.15);
 
   if (!inVeh && distToPlayer < radius * 0.78) {
     _blastTarget.set(player.pos.x, player.pos.y + (player.crouched ? 0.85 : 1.35), player.pos.z);
@@ -938,6 +970,15 @@ function gameLoop(now) {
 
   if (state === 'PLAYING' && activeMission) {
     if (airstrikeCooldown > 0) airstrikeCooldown = Math.max(0, airstrikeCooldown - dt);
+    if (barrelHeatTimer > 0) {
+      barrelHeatTimer = Math.max(0, barrelHeatTimer - dt * 0.65);
+      barrelSmokeTick -= dt;
+      if (!inVehicle && !inCutscene && barrelHeatTimer > 0.7 && weapons.cooldown <= 0.03 && barrelSmokeTick <= 0) {
+        barrelSmokeTick = 0.19;
+        weapons.getWorldMuzzlePosition(player.camera, _muzzleWorld);
+        particles.spawnBarrelHeatSmoke(_muzzleWorld);
+      }
+    }
     renderer.trackGameplayFrame(elapsedMs, fpsCap);
     if (!inVehicle && !inCutscene) {
       player.update(dt, activeMission.colliders, {
@@ -1000,6 +1041,7 @@ function gameLoop(now) {
 
     if (!player.alive && state === 'PLAYING') {
       state = 'DEAD';
+      tacticalMap.setVisible(false);
       renderer.setMotionBlurVector(0, 0);
       input.enabled = false;
       input.unlock();
@@ -1031,8 +1073,20 @@ function gameLoop(now) {
   const cam = activeMission ? activeMission.getActiveCamera() : player.camera;
   if (state === 'PLAYING' && player.alive && !inCutscene) {
     objectiveGuide.update(now, cam, player.pos, hud.objectivePos, hud.el.obj.textContent);
+    if (tacticalMap.visible && activeMission) {
+      tacticalMap.render({
+        mission: activeMission,
+        player,
+        squad,
+        objectivePos: hud.objectivePos,
+        objectiveText: hud.el.obj.textContent,
+        missionTitle: activeMission.title,
+        time: worldTime,
+      });
+    }
   } else {
     objectiveGuide.hide();
+    tacticalMap.setVisible(false);
   }
   const showVM = (state === 'PLAYING' || state === 'PAUSED') && player.alive && !inVehicle && !inCutscene;
   playableOperator.update(player, state === 'PLAYING' ? dt : 0,

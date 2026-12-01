@@ -16,6 +16,10 @@ const CinematicGradeShader = {
     uGradeStrength: { value: 1.0 },
     uDoF: { value: 0.0 },
     uBlurVec: { value: new THREE.Vector2(0, 0) },
+    uShadowTint: { value: new THREE.Vector3(-0.035, 0.015, 0.055) },
+    uHighlightTint: { value: new THREE.Vector3(0.045, 0.012, -0.032) },
+    uShockT: { value: 0.0 },
+    uShockStrength: { value: 0.0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -31,6 +35,10 @@ const CinematicGradeShader = {
     uniform float uGradeStrength;
     uniform float uDoF;
     uniform vec2 uBlurVec;
+    uniform vec3 uShadowTint;
+    uniform vec3 uHighlightTint;
+    uniform float uShockT;
+    uniform float uShockStrength;
     varying vec2 vUv;
 
     float hash12(vec2 p) {
@@ -40,7 +48,18 @@ const CinematicGradeShader = {
     }
 
     void main() {
-      vec4 col = texture2D(tDiffuse, vUv);
+      vec2 sampleUv = vUv;
+      // Portlash zarba to'lqini (Screen-Space Supersonic Shockwave Ripple)
+      if (uShockStrength > 0.002 && uShockT > 0.0 && uShockT < 1.0) {
+        vec2 sd = sampleUv - vec2(0.5);
+        float dist = length(sd);
+        float ring = abs(dist - uShockT * 0.78);
+        if (ring < 0.085) {
+          float wave = (1.0 - ring / 0.085) * (1.0 - uShockT) * uShockStrength * 0.022;
+          sampleUv += normalize(sd + vec2(0.0001)) * wave;
+        }
+      }
+      vec4 col = texture2D(tDiffuse, clamp(sampleUv, 0.001, 0.999));
 
       // Kinematografik periferik Depth-of-Field (Menyu va Cutscene sahnalarida fokus chuqurligi)
       if (uDoF > 0.01) {
@@ -85,8 +104,8 @@ const CinematicGradeShader = {
       float shadowWeight = 1.0 - smoothstep(0.02, 0.28, luminance);
       float highlightWeight = smoothstep(0.22, 0.95, luminance);
       vec3 balance = vec3(1.0)
-        + shadowWeight * vec3(-0.035, 0.015, 0.055)
-        + highlightWeight * vec3(0.045, 0.012, -0.032);
+        + shadowWeight * uShadowTint
+        + highlightWeight * uHighlightTint;
       col.rgb = mix(lit, lit * balance, uGradeStrength) + grain;
 
       vec2 d = vUv - 0.5;
@@ -233,6 +252,35 @@ export class Renderer {
     this.bloomPass.strength = active ? 0.48 : 0.32;
   }
 
+  /** Har bir bob atmosferasiga mos kinematografik Color Grading palitrasi */
+  setChapterPalette(partNum = 0) {
+    const u = this.gradePass?.uniforms;
+    if (!u) return;
+    if (partNum === 3) {
+      // Chimyon qorli tog'lari: sovuq kumush-ko'kimtir soyalar va tiniq alp nuri
+      u.uShadowTint.value.set(-0.045, 0.020, 0.085);
+      u.uHighlightTint.value.set(-0.010, 0.018, 0.042);
+    } else if (partNum === 4 || partNum === 9) {
+      // Tungi bunker va yashirin amaliyot: chuqur yashil-indigo soya va iliq chiroq yorug'i
+      u.uShadowTint.value.set(-0.040, 0.025, 0.060);
+      u.uHighlightTint.value.set(0.055, 0.025, -0.025);
+    } else if (partNum === 7 || partNum === 8 || partNum === 10) {
+      // Aeroport va Kompaniya: sovuq po'lat-kulrang taktik kontrast
+      u.uShadowTint.value.set(-0.025, 0.010, 0.048);
+      u.uHighlightTint.value.set(0.018, 0.016, 0.022);
+    } else {
+      // Sariosiyo, Chegara va Tog'li qishloq: iliq oltin-qum quyosh va darali soyalar
+      u.uShadowTint.value.set(-0.032, 0.012, 0.052);
+      u.uHighlightTint.value.set(0.058, 0.022, -0.038);
+    }
+  }
+
+  /** Yaqin portlashda ekranda lahzalik zarba to'lqini (Shockwave) hosil qilish */
+  triggerShockwave(strength = 1.0) {
+    this._shockElapsed = 0.001;
+    this._shockStrength = Math.max(this._shockStrength || 0, Math.min(1.5, strength));
+  }
+
   trackGameplayFrame(elapsedMs, fpsLimit) {
     if (elapsedMs <= 0 || elapsedMs > 250) return;
     const budget = 1000 / (fpsLimit > 0 ? Math.min(fpsLimit, 60) : 60);
@@ -288,9 +336,18 @@ export class Renderer {
     }
 
     this.webgl.clear();
+    if (this._shockElapsed > 0) {
+      this._shockElapsed += 0.042;
+      if (this._shockElapsed >= 1.0) {
+        this._shockElapsed = 0;
+        this._shockStrength = 0;
+      }
+    }
     if (this.gfx.postProcessing && this.composer) {
       this.gradePass.uniforms.uTime.value = (typeof performance !== 'undefined' ? performance.now() : 0) * 0.001;
       this.gradePass.uniforms.uDoF.value = vmScene ? 0.0 : 1.0;
+      this.gradePass.uniforms.uShockT.value = this._shockElapsed || 0;
+      this.gradePass.uniforms.uShockStrength.value = this._shockStrength || 0;
       this.renderPass.scene = worldScene;
       this.renderPass.camera = worldCamera;
       this.composer.render();

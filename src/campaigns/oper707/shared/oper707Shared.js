@@ -1,6 +1,8 @@
 import { buildChapterGroundDetail } from './ChapterGroundDetail.js';
 import { buildChapterArchitecture } from './ChapterArchitecture.js';
 import { addMissionAtmosphere } from './MissionAtmosphere.js';
+import { buildVolumetricAtmosphere } from './VolumetricAtmosphere.js';
+import { buildTacticalLevelProps } from './TacticalLevelProps.js';
 import * as THREE from 'three';
 import { AmmoCrateManager } from '../../../entities/ammoCrate.js';
 import { GrenadeSystem } from '../../../weapons/grenade.js';
@@ -166,13 +168,16 @@ export class Oper707MissionBase {
     this.victoryTimer = -1;
     this.victoryExtra = null;
     this.interactables = [];
+    this.levelInteractables = [];
   }
 
   applyEnvironmentArt() {
     if (this.atmosphere) return;
     buildChapterArchitecture(this.root, this.colliders, this.partNum);
     buildChapterGroundDetail(this.root, this.partNum);
+    buildTacticalLevelProps(this);
     this.atmosphere = addMissionAtmosphere(this.root, this.scene, this.partNum);
+    this.volumetricAtmosphere = buildVolumetricAtmosphere(this.root, this.partNum);
   }
 
   get enemies() {
@@ -182,6 +187,12 @@ export class Oper707MissionBase {
   addInteractable({ pos, radius = 3.4, label, onUse }) {
     const item = { pos, radius, label, done: false, onUse };
     this.interactables.push(item);
+    return item;
+  }
+
+  addLevelInteractable({ pos, radius = 3.0, label, onUse }) {
+    const item = { pos, radius, label, done: false, onUse };
+    this.levelInteractables.push(item);
     return item;
   }
 
@@ -256,6 +267,9 @@ export class Oper707MissionBase {
     this.enemyRockets.reset(0);
     this.victoryTimer = -1;
     this.sector = sector;
+    if (sector === 1 && this.levelInteractables) {
+      for (const it of this.levelInteractables) it.done = false;
+    }
 
     if (this.vehicles.controlled) {
       this.vehicles.dismountVehicle(this.player, this.squad);
@@ -412,7 +426,10 @@ export class Oper707MissionBase {
     const iKey = settings.current.controls.interact || 'KeyE';
     let customPrompt = vehPrompt;
     if (!customPrompt && !this.vehicles.controlled) {
-      for (const it of this.interactables) {
+      const allInteractables = this.levelInteractables?.length
+        ? [...this.interactables, ...this.levelInteractables]
+        : this.interactables;
+      for (const it of allInteractables) {
         if (it.done || it.disabled) continue;
         if (this.player.pos.distanceTo(it.pos) <= it.radius) {
           customPrompt = `[${formatKeyCode(iKey)}] — ${it.label}`;
@@ -490,6 +507,10 @@ export class Oper707MissionBase {
     }
 
     this._onUpdateMission(dt, worldTime, enemyCallbacks);
+    if (this.volumetricAtmosphere) {
+      const activeCam = this.getActiveCamera?.() || this.player?.camera;
+      this.volumetricAtmosphere.update(dt, worldTime, activeCam?.position);
+    }
 
     if (this.victoryTimer > 0) {
       this.victoryTimer -= dt;

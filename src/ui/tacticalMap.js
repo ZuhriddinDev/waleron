@@ -1,8 +1,11 @@
+import { getTerrainHeight } from '../engine/physics.js';
+
 /**
- * WALERON — [TAB] 2D Taktik Xarita (Real-time Top-Down Combat Map)
+ * WALERON — [M] 2D Topografik Taktik Xarita (Real-time Top-Down Combat Map)
+ *  - Relyef balandlik izoliniyalari (Topographic Contour Lines)
  *  - O'yinchi (Tarpeda) joylashuvi va ko'rish konusi (FOV)
  *  - Otryad safdoshlari (Kapitan Ali, Siroj Po'latov)
- *  - Aniqlangan / o't ochayotgan dushmanlar
+ *  - Aniqlangan dushmanlar + Snayper nuqtalari + Portlovchi yonilg'i bochkalari
  *  - Xarita binolari, beton to'siqlar va faol missiya nishoni (Objective)
  */
 export class TacticalMap {
@@ -13,16 +16,17 @@ export class TacticalMap {
     this.el.innerHTML = `
       <div class="tacmap-frame">
         <div class="tacmap-head">
-          <span id="tacmap-title">TAKTIK XARITA // OPER 707</span>
+          <span id="tacmap-title">TOPOGRAFIK XARITA // OPER 707</span>
           <span id="tacmap-obj">VAZIFA: —</span>
         </div>
         <canvas class="tacmap-canvas" width="780" height="440"></canvas>
         <div class="tacmap-legend">
-          <span><b style="color:#ffffff">▲</b> TARPEDA (SIZ)</span>
+          <span><b style="color:#ffffff">▲</b> TARPEDA</span>
           <span><b style="color:#4ade80">●</b> SAFDOSHLAR</span>
-          <span><b style="color:#ef4444">●</b> DUSHMANLAR</span>
+          <span><b style="color:#ef4444">●</b> DUSHMAN</span>
+          <span><b style="color:#f97316">⬢</b> BOCHKA</span>
           <span><b style="color:#facc15">◆</b> NISHON</span>
-          <span style="opacity:0.65">[TAB] YOPISH</span>
+          <span style="opacity:0.75">[M] YOPISH</span>
         </div>
       </div>
     `;
@@ -103,6 +107,30 @@ export class TacticalMap {
       ctx.stroke();
     }
 
+    // 1.5 Topografik balandlik izoliniyalari (Elevation Contours)
+    const stepW = 6;
+    ctx.strokeStyle = 'rgba(134, 239, 172, 0.11)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let gz = startZ; gz < endZ; gz += stepW) {
+      for (let gx = startX; gx < endX; gx += stepW) {
+        const h0 = Math.floor(getTerrainHeight(gx, gz) / 2.2);
+        const hR = Math.floor(getTerrainHeight(gx + stepW, gz) / 2.2);
+        const hD = Math.floor(getTerrainHeight(gx, gz + stepW) / 2.2);
+        const sx = toScreenX(gx);
+        const sy = toScreenY(gz);
+        if (h0 !== hR) {
+          ctx.moveTo(sx + stepW * scale * 0.5, sy);
+          ctx.lineTo(sx + stepW * scale * 0.5, sy + stepW * scale);
+        }
+        if (h0 !== hD) {
+          ctx.moveTo(sx, sy + stepW * scale * 0.5);
+          ctx.lineTo(sx + stepW * scale, sy + stepW * scale * 0.5);
+        }
+      }
+    }
+    ctx.stroke();
+
     // 2. Xarita to'siqlari va binolar (AABB colliders — minx/maxx va minX/maxX mosligi)
     const colliders = mission.colliders || [];
     for (let i = 0; i < colliders.length; i++) {
@@ -163,7 +191,24 @@ export class TacticalMap {
       ctx.restore();
     }
 
-    // 4. Dushmanlar
+    // 3.5 Portlovchi yonilg'i bochkalari (Tactical Hazards)
+    const barrels = mission.barrels || [];
+    for (let i = 0; i < barrels.length; i++) {
+      const b = barrels[i];
+      if (!b || !b.alive || !b.pos) continue;
+      const bx = toScreenX(b.pos.x);
+      const by = toScreenY(b.pos.z);
+      if (bx < 6 || bx > w - 6 || by < 6 || by > h - 6) continue;
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.arc(bx, by, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(254, 215, 170, 0.7)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // 4. Dushmanlar (+ Snayper va Boss belgilari)
     const enemies = mission.enemies || [];
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
@@ -173,10 +218,19 @@ export class TacticalMap {
       if (ex < -10 || ex > w + 10 || ey < -10 || ey > h + 10) continue;
 
       const isAlert = e.state === 'combat' || e.state === 'alert' || e.state === 'flank';
-      ctx.fillStyle = isAlert ? '#ef4444' : 'rgba(239, 68, 68, 0.65)';
-      ctx.beginPath();
-      ctx.arc(ex, ey, e.isBoss ? 6 : 4, 0, Math.PI * 2);
-      ctx.fill();
+      const isSniper = e.role === 'sniper' || e.weaponId === 'svd' || e.weaponId === 'sniper';
+      ctx.fillStyle = isSniper ? '#f43f5e' : isAlert ? '#ef4444' : 'rgba(239, 68, 68, 0.65)';
+      if (isSniper) {
+        ctx.save();
+        ctx.translate(ex, ey);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillRect(-4, -4, 8, 8);
+        ctx.restore();
+      } else {
+        ctx.beginPath();
+        ctx.arc(ex, ey, e.isBoss ? 6 : 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
       if (isAlert) {
         ctx.strokeStyle = 'rgba(252, 165, 165, 0.65)';
         ctx.lineWidth = 1;
