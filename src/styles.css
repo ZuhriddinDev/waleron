@@ -3957,3 +3957,72 @@ body.reduced-motion *::after {
   border: 1px solid rgba(56, 189, 248, 0.45);
   color: #bae6fd;
 }
+
+.archive-prologue .archive-hero {
+  background-position: center 57%;
+}
+.archive-prologue .archive-dossier {
+  border-left-color: #db674d;
+  background: linear-gradient(120deg, #111d26f5, #111d26b8);
+}
+.cine-briefing-overlay .cine-dossier-card {
+  border-left-color: #db674d;
+  background: linear-gradient(120deg, #111d26f5, #111d26bd);
+}
+
+.prologue-debrief {
+  color: #f4eee2;
+  justify-content: flex-start;
+  overflow: auto;
+  background: #101820 url('/images/sariosiyo-briefing.webp') center 57% / cover no-repeat;
+}
+.prologue-debrief-content {
+  width: min(100%, 670px);
+  min-height: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  gap: 22px;
+  padding: clamp(22px, 5vw, 80px);
+  background: linear-gradient(90deg, #0c141bf8 30%, #0c141be8 77%, #0c141b66);
+}
+.prologue-debrief-content header,
+.prologue-debrief-period {
+  font: 700 14px var(--font-mono);
+  letter-spacing: .12em;
+}
+.prologue-debrief-content main {
+  border-left: 3px solid #e46a4c;
+  padding-left: clamp(12px, 2vw, 24px);
+}
+.prologue-debrief-period { color: #efa884; }
+.prologue-debrief h1 {
+  margin: 10px 0 20px;
+  font: 700 clamp(44px, 7vw, 94px)/.95 var(--font-display);
+}
+.prologue-debrief-content main p:not(.prologue-debrief-period) {
+  max-width: 33ch;
+  color: #c6d0d4;
+  line-height: 1.55;
+}
+.prologue-debrief-content .prologue-debrief-lead { font-weight: 700; }
+.prologue-debrief button {
+  width: fit-content;
+  cursor: pointer;
+  font: 700 14px var(--font-display);
+}
+#prologue-start {
+  margin-top: 18px;
+  padding: 14px 20px;
+  background: #ed775d;
+  border: 1px solid #ff9a83;
+  color: #16191f;
+}
+#prologue-back {
+  padding: 10px 0;
+  background: transparent;
+  border: 0;
+  color: #e9eef0;
+}
+.prologue-debrief kbd { margin-left: 10px; }
+.prologue-debrief button:focus-visible { outline: 2px solid #fff3d9; outline-offset: 5px; }

@@ -261,6 +261,7 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
   const missionId = normalizeOper707Id(rawMissionId);
   const loader = MISSION_LOADERS[missionId];
   if (!loader) return;
+  const showPrologueCard = missionId === 'oper707_prologue' && withColdOpen && !fromSavedCheckpoint;
 
   const myToken = ++launchToken;
   closeGunsmithStudio();
@@ -268,11 +269,11 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
   sound.stopMenuMusic();
   sound.stopMemorialElegy();
   sound.applyAudioSettings(settings.current.audio);
-  markMissionPlayed(missionId);
+  if (!showPrologueCard) markMissionPlayed(missionId);
 
   currentMissionId = missionId;
   checkpoints.setMissionContext(missionId);
-  if (!fromSavedCheckpoint) {
+  if (!fromSavedCheckpoint && !showPrologueCard) {
     checkpoints.clear(true);
   }
 
@@ -334,13 +335,31 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
   const startMissionFlow = () => {
     if (myToken !== launchToken || !activeMission) return;
     if (activeMission.partNum === 0 || activeMission.id === 'oper707_01') {
-      ui.hideAll();
-      activeMission.startFromSector(1);
-      state = 'PLAYING';
-      input.enabled = true;
-      hud.show(true);
-      sound.startNightWind();
-      input.lock();
+      const begin = () => {
+        if (myToken !== launchToken || state === 'PLAYING') return;
+        if (showPrologueCard) {
+          checkpoints.clear(true);
+          markMissionPlayed(missionId);
+        }
+        ui.hideAll();
+        activeMission.startFromSector(1);
+        state = 'PLAYING';
+        input.enabled = true;
+        hud.show(true);
+        sound.startNightWind();
+        input.lock();
+      };
+      state = 'INTRO';
+      if (showPrologueCard) {
+        input.enabled = false;
+        hud.show(false);
+        ui.showPrologueBriefing(begin, () => {
+          clearActiveMission();
+          ui.callbacks.onOpenCampaign();
+        });
+      } else {
+        begin();
+      }
       return;
     }
     if (activeMission.has3DBriefing) {

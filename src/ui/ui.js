@@ -449,6 +449,40 @@ export class UIManager {
   // =====================================================================
   // 2. KAMPANIYA ARXIVI — OPER 707 MAXFIY OPERATSIYALAR JADVALI (PROLOG + 12 BOB)
   // =====================================================================
+  showPrologueBriefing(onStart, onBack) {
+    this.clearTimers();
+    this.activeView = 'PROLOGUE_BRIEFING';
+    this.root.innerHTML = `
+      <section class="screen prologue-debrief" aria-labelledby="prologue-briefing-title">
+        <div class="prologue-debrief-content">
+          <header>WALERON / KAMPANIYA</header>
+          <main>
+            <p class="prologue-debrief-period">PROLOG / 2000-YIL YOZI</p>
+            <h1 id="prologue-briefing-title">Sariosiyo yo‘li</h1>
+            <p class="prologue-debrief-lead">Uzun postidan xabar uzildi.</p>
+            <p>Radio jumlasi yarim yo‘lda qoldi. Javobni topish uchun daraga tushing.</p>
+            <button id="prologue-start" type="button">PROLOGNI BOSHLASH <kbd>Enter</kbd></button>
+          </main>
+          <button id="prologue-back" type="button">KAMPANIYAGA QAYTISH <kbd>Esc</kbd></button>
+        </div>
+      </section>`;
+    const start = this.root.querySelector('#prologue-start');
+    const back = this.root.querySelector('#prologue-back');
+    start.addEventListener('click', onStart);
+    back.addEventListener('click', onBack);
+    this._spaceHandler = (event) => {
+      if (event.repeat) return;
+      if (event.code === 'Escape') {
+        event.preventDefault();
+        back.click();
+      } else if (event.code === 'Enter' && !event.target.closest?.('button')) {
+        event.preventDefault();
+        start.click();
+      }
+    };
+    window.addEventListener('keydown', this._spaceHandler);
+  }
+
   showCampaignMenu() {
     this.clearTimers();
     this.activeView = 'CAMPAIGN';
@@ -460,7 +494,7 @@ export class UIManager {
     }
 
     const activeMeta = OPER707_MISSIONS[this.carouselIndex] || OPER707_MISSIONS[0];
-    const heroPreview = getMissionPreviewDataUrl(activeMeta);
+    const heroPreview = activeMeta.partNum === 0 ? '/images/sariosiyo-briefing.webp' : getMissionPreviewDataUrl(activeMeta);
     const prog = loadOper707Progress();
     const completedIds = Array.isArray(prog.completed)
       ? prog.completed
@@ -499,7 +533,7 @@ export class UIManager {
               ${OPER707_MISSIONS.map((m, idx) => {
                 const unlocked = isMissionUnlocked(m.id);
                 const done = completedSet.has(m.id);
-                const thumb = getMissionPreviewDataUrl(m);
+                const thumb = m.partNum === 0 ? '/images/sariosiyo-briefing.webp' : getMissionPreviewDataUrl(m);
                 const code = (m.isPrologue || m.partNum === 0) ? 'PROLOG' : String(m.partNum).padStart(2, '0');
                 const shortTitle = m.title.replace(/^PROLOGUE\s*[—-]\s*/i, '').replace(/^\d+\s*[—-]\s*/, '');
                 return `
@@ -549,7 +583,9 @@ export class UIManager {
 
     const heroEl = this.root.querySelector('#archive-hero');
     if (heroEl) {
-      heroEl.style.backgroundImage = `url('${getMissionPreviewDataUrl(activeMeta)}')`;
+      const artwork = activeMeta.partNum === 0 ? '/images/sariosiyo-briefing.webp' : getMissionPreviewDataUrl(activeMeta);
+      heroEl.style.backgroundImage = `url('${artwork}')`;
+      this.root.querySelector('#archive-screen').classList.toggle('archive-prologue', activeMeta.partNum === 0);
     }
 
     const prog = loadOper707Progress();
@@ -579,7 +615,7 @@ export class UIManager {
         </div>
 
         <h1 class="ad-title">${activeMeta.title}</h1>
-        <p class="ad-briefing">${activeMeta.briefing || ''}</p>
+        <p class="ad-briefing">${activeMeta.partNum === 0 ? 'Uzun postidan xabar uzildi. Javobni topish uchun daraga tushing.' : (activeMeta.briefing || '')}</p>
 
         <div class="ad-meta-grid">
           <div class="ad-meta-cell">
@@ -602,7 +638,7 @@ export class UIManager {
               <button class="tac-btn primary" data-resume-cp="${activeMeta.id}">NAZORAT NUQTASIDAN DAVOM</button>
               <button class="tac-btn" data-launch="${activeMeta.id}">BOBNI BOSHIDAN BOSHLASH</button>
             ` : `
-              <button class="tac-btn primary" data-launch="${activeMeta.id}">OPERATSIYANI BOSHLASH [ENTER]</button>
+              <button class="tac-btn primary" data-launch="${activeMeta.id}">${activeMeta.partNum === 0 ? 'PROLOGNI BOSHLASH' : 'OPERATSIYANI BOSHLASH'} [ENTER]</button>
             `}
           ` : `
             <button class="tac-btn ghost" disabled>BOB YOPIQ</button>
