@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>WALERON</title>
+  <path d="M32 4 L57 13 V33 C57 47 45 56 32 61 C19 56 7 47 7 33 V13 Z" stroke="#ef4444" stroke-width="4" fill="#0a0d13"/>
+  <path d="M19 22 L25.5 41 L32 27.5 L38.5 41 L45 22" stroke="#f8fafc" stroke-width="5" stroke-linecap="square"/>
+</svg>
