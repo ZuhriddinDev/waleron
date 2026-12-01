@@ -4133,3 +4133,42 @@ body.reduced-motion *::after {
   .archive-screen .archive-timeline-wrap { grid-column: 1; grid-row: 3; }
   .armory-screen .armory-workspace { grid-template-columns: minmax(140px, 25%) minmax(0, 1fr) minmax(150px, 25%); }
 }
+
+/* Inspection desk: the model stays visible while either equipment sheet is open. */
+.armory-screen { --brass: #eac190; --ink: #101719; height: 100dvh; max-height: 100dvh; }
+.armory-screen .armory-top-bar, .armory-screen .armory-bottom-dock {
+  background: linear-gradient(105deg,#1c2529,#0d1318 76%);
+  border-color:#465054; box-shadow:0 5px 18px #0004;
+}
+.armory-screen .armory-kicker {color:var(--brass)}
+.armory-screen .armory-panel {background:linear-gradient(155deg,#20292d,#10171b 65%); border-color:#51595a; border-top-color:#c09b72}
+.armory-screen .armory-wep-card {background:#182125; border-color:#394347; text-align:left}
+.armory-screen .armory-wep-card.active {background:linear-gradient(100deg,#43392e,#262d2e);box-shadow:inset 3px 0 var(--brass); border-color:#96795c}
+.armory-screen button:focus-visible {outline:2px solid var(--brass);outline-offset:-3px}
+.armory-screen .armory-center-stage {touch-action:none;overflow:hidden; background:linear-gradient(180deg,#0b111533,transparent 24%,transparent 80%,#080e1259)}
+.inspection-heading {position:absolute;top:clamp(12px,2vw,32px);left:clamp(12px,2vw,32px);max-width:65%;pointer-events:none}
+.inspection-heading span {font:600 11px/1.4 var(--font-mono);letter-spacing:.12em;color:#e6cab0;text-shadow:0 1px 4px #15100d}
+.inspection-heading h3 {font:700 clamp(26px,3.4vw,64px)/1.04 var(--font-display);margin:5px 0;color:#fff6e9;text-shadow:0 2px 12px #101318}
+.inspection-toggle,.inspection-controls button,.armory-sheet-switch button {background:#141c21ed;border:1px solid #647076;color:#f3e8d6;padding:8px 12px;cursor:pointer;font:600 13px/1.2 var(--font-display)}
+.inspection-toggle {position:absolute;right:12px;top:12px}
+.inspection-controls {position:absolute;bottom:14px;right:14px;display:flex;gap:3px}
+.inspection-controls button {min-width:36px;font:18px/1 sans-serif}
+.installed-module {display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;width:100%;padding:9px 3px;background:transparent;color:#dce4e5;border:0;border-bottom:1px solid #48525688;cursor:pointer;text-align:left;font:13px/1.2 var(--font-display)}
+.installed-module strong {text-align:right}.installed-module i {color:var(--brass)}
+.installed-module:hover,.inspection-controls button:hover,.inspection-toggle:hover {background:#344047}
+.armory-sheet-switch {display:none}
+.armory-screen.inspecting .armory-workspace {display:block}
+.armory-screen.inspecting .armory-center-stage {height:100%;box-sizing:border-box}
+.armory-screen.inspecting .armory-panel,.armory-screen.inspecting .armory-sheet-switch {display:none}
+@media(max-width:820px) {
+  .armory-screen {padding:6px;gap:5px;grid-template-rows:auto minmax(0,1fr) auto}
+  .armory-screen .armory-workspace {grid-template-columns:1fr;grid-template-rows:minmax(90px,1.2fr) auto minmax(72px,1fr);gap:4px}
+  .armory-center-stage {grid-row:1}.armory-sheet-switch {grid-row:2;display:flex;gap:4px}
+  .armory-sheet-switch button {flex:1}.armory-sheet-switch [aria-pressed=true]{color:#161819;background:var(--brass)}
+  .armory-screen .armory-panel {grid-row:3;overflow:auto}
+  .armory-screen[data-sheet=catalog] .armory-right,.armory-screen[data-sheet=specs] .armory-left {display:none}
+  .armory-screen .armory-bottom-dock {flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;padding:5px;gap:6px}
+  .armory-screen .armory-dock-group {flex:none;flex-wrap:nowrap}
+  .armory-screen .gs-loadout-summary {display:none}
+  .inspection-heading span {font-size:9px}
+}

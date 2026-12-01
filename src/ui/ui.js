@@ -1240,10 +1240,10 @@ export class UIManager {
       this.gunsmithCatId = meta.allowedCats[0] || 'camo';
     }
 
-    this.callbacks.onOpenGunsmith?.(this.gunsmithWeaponId, this.gunsmithCatId);
+    this.callbacks.onOpenGunsmith?.(this.gunsmithWeaponId, this.gunsmithLeftTab === 'mods' ? this.gunsmithCatId : null);
 
     this.root.innerHTML = `
-      <div class="screen gunsmith-screen armory-screen anim-enter">
+      <div class="screen gunsmith-screen armory-screen anim-enter" data-sheet="catalog">
         <div class="gs-vignette"></div>
 
         <header class="armory-top-bar">
@@ -1260,16 +1260,22 @@ export class UIManager {
         <div class="armory-workspace">
           <aside id="gs-left-panel" class="armory-panel armory-left"></aside>
 
-          <div id="gs-stage" class="armory-center-stage" title="Sichqoncha bilan ushlab 360° aylantiring · Scroll bilan yaqinlashtiring">
-            <div class="armory-stage-title" id="gs-stage-title"></div>
-            <div class="armory-stage-hint">
-              <span>360° TORTIB AYLANTIRISH</span>
-              <span>·</span>
-              <span>G‘ILDIRAK — YAQINLASHTIRISH</span>
-              <span>·</span>
-              <span>[SPACE] — SINOV O‘QI</span>
+          <div id="gs-stage" class="armory-center-stage">
+            <header class="inspection-heading">
+              <span id="gs-stage-caliber"></span>
+              <h3 id="gs-stage-title"></h3>
+            </header>
+            <button class="inspection-toggle" data-action="gs-inspect" aria-pressed="false">Keng ko‘rish</button>
+            <div class="inspection-controls">
+              <button data-action="gs-zoom-out" aria-label="Uzoqlashtirish">−</button>
+              <button data-action="gs-reset-cam" aria-label="Boshlang‘ich rakurs">↺</button>
+              <button data-action="gs-zoom-in" aria-label="Yaqinlashtirish">+</button>
             </div>
           </div>
+          <nav class="armory-sheet-switch" aria-label="Ustaxona panellari">
+            <button data-sheet-view="catalog" aria-pressed="true">Tanlash</button>
+            <button data-sheet-view="specs" aria-pressed="false">Xususiyatlar</button>
+          </nav>
 
           <aside id="gs-right-panel" class="armory-panel armory-right"></aside>
         </div>
@@ -1284,7 +1290,7 @@ export class UIManager {
 
     this._spaceHandler = (e) => {
       if (this.activeView !== 'GUNSMITH') return;
-      if (e.code === 'Space') {
+      if (e.code === 'Space' && !e.target.closest?.('button, input, select')) {
         e.preventDefault();
         this.callbacks.onGunsmithTestFire?.();
       }
@@ -1303,6 +1309,11 @@ export class UIManager {
     const stage = this.root.querySelector('#gs-stage');
     if (!stage) return;
 
+    const syncLayout = () => this.callbacks.onGunsmithStageLayout?.(stage.getBoundingClientRect());
+    const observer = new ResizeObserver(syncLayout);
+    observer.observe(stage);
+    window.addEventListener('resize', syncLayout);
+    syncLayout();
     let dragging = false;
     let lastX = 0;
     let lastY = 0;
@@ -1332,6 +1343,7 @@ export class UIManager {
       this.callbacks.onGunsmithZoom?.(e.deltaY);
     };
 
+    stage.addEventListener('pointercancel', onUp);
     stage.addEventListener('pointerdown', onDown);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
@@ -1339,6 +1351,9 @@ export class UIManager {
 
     this._wheelHandler = onWheel;
     this._dragCleanup = () => {
+      observer.disconnect();
+      window.removeEventListener('resize', syncLayout);
+      stage.removeEventListener('pointercancel', onUp);
       stage.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
@@ -1351,7 +1366,8 @@ export class UIManager {
     const meta = gunsmith.getWeaponMeta(wId);
     const cfg = gunsmith.getConfig(wId);
     const stageTitle = this.root.querySelector('#gs-stage-title');
-    if (stageTitle) stageTitle.textContent = meta.fullName;
+    if (stageTitle) stageTitle.textContent = meta.name;
+    this.root.querySelector('#gs-stage-caliber').textContent = meta.role + ' · ' + meta.caliber;
     const { base, final } = gunsmith.computeWeaponStats(wId);
     const pSlot = gunsmith.state.primarySlot;
     const sSlot = gunsmith.state.secondarySlot;
@@ -1514,11 +1530,11 @@ export class UIManager {
 
         <div class="gs-installed-box">
           <div class="gib-title">O‘RNATILGAN MODULLAR</div>
-          <div class="gib-row"><span>Optika:</span><b>${findOptName('optic')}</b></div>
-          <div class="gib-row"><span>Stvol:</span><b>${findOptName('muzzle')}</b></div>
-          <div class="gib-row"><span>Ostki modul:</span><b>${findOptName('underbarrel')}</b></div>
-          <div class="gib-row"><span>O‘q / Magazin:</span><b>${findOptName('mag')}</b></div>
-          <div class="gib-row"><span>Qoplama:</span><b>${findOptName('camo')}</b></div>
+          ${GUNSMITH_CATEGORIES.filter(cat => meta.allowedCats.includes(cat.id)).map(cat => `
+            <button class="installed-module" data-gs-cat="${cat.id}">
+              <span>${cat.label}</span><strong>${findOptName(cat.id)}</strong><i aria-hidden="true">›</i>
+            </button>`).join('')}
+
         </div>
       `;
     }
@@ -1529,7 +1545,7 @@ export class UIManager {
         <div class="armory-dock-group">
           <button class="gs-tool-btn fire" data-action="gs-fire">OTIB KO‘RISH [SPACE]</button>
           <button class="gs-tool-btn" data-action="gs-spin">↻ 360° AYLANTIRISH</button>
-          <button class="gs-tool-btn" data-action="gs-reset-cam">⌖ RAKURSNI TIKLASH</button>
+
           <button class="gs-tool-btn" data-action="gs-reset-weapon">↺ ZAVOD HOLATI</button>
         </div>
         <div class="armory-dock-group">
@@ -1805,6 +1821,14 @@ export class UIManager {
       return;
     }
 
+    const sheetButton = e.target.closest('[data-sheet-view]');
+    if (sheetButton) {
+      const screen = sheetButton.closest('.armory-screen');
+      screen.dataset.sheet = sheetButton.dataset.sheetView;
+      for (const tab of screen.querySelectorAll('[data-sheet-view]')) tab.setAttribute('aria-pressed', String(tab === sheetButton));
+      return;
+    }
+
     const gsLeftTabBtn = e.target.closest('[data-gs-left-tab]');
     if (gsLeftTabBtn) {
       sound.uiClick();
@@ -1848,7 +1872,7 @@ export class UIManager {
           this.gunsmithCatId = meta.allowedCats[0] || 'camo';
         }
         this.callbacks.onGunsmithSelectWeapon?.(nextWep);
-        this.callbacks.onGunsmithFocusCategory?.(this.gunsmithCatId);
+        this.callbacks.onGunsmithResetView?.();
         this._refreshGunsmithDOM();
       }
       return;
@@ -1858,7 +1882,9 @@ export class UIManager {
     if (gsCatBtn) {
       sound.uiClick();
       const nextCat = gsCatBtn.dataset.gsCat;
-      if (nextCat && nextCat !== this.gunsmithCatId) {
+      if (nextCat && (nextCat !== this.gunsmithCatId || this.gunsmithLeftTab !== 'mods' || gsCatBtn.matches('.installed-module'))) {
+        this.gunsmithLeftTab = 'mods';
+        if (gsCatBtn.matches('.installed-module')) this.root.querySelector('[data-sheet-view=catalog]').click();
         this.gunsmithCatId = nextCat;
         this.callbacks.onGunsmithFocusCategory?.(nextCat);
         this._refreshGunsmithDOM();
@@ -1888,6 +1914,12 @@ export class UIManager {
       this.showGunsmithMenu('PAUSE');
     } else if (act === 'gs-close') {
       this._closeGunsmith();
+    } else if (act === 'gs-inspect') {
+      const expanded = btn.closest('.armory-screen').classList.toggle('inspecting');
+      btn.setAttribute('aria-pressed', String(expanded));
+      btn.textContent = expanded ? 'Panellarni ochish' : 'Keng ko‘rish';
+    } else if (act === 'gs-zoom-in' || act === 'gs-zoom-out') {
+      this.callbacks.onGunsmithZoom?.(act === 'gs-zoom-in' ? -1 : 1);
     } else if (act === 'gs-fire') {
       this.callbacks.onGunsmithTestFire?.();
     } else if (act === 'gs-spin') {

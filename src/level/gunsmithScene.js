@@ -566,10 +566,9 @@ export function buildGunsmithStudioScene(scene) {
       if (camera) {
         const sx = (Math.random() - 0.5) * camShake;
         const sy = (Math.random() - 0.5) * camShake;
-        camera.clearViewOffset?.();
-        camera.fov = 38;
-        camera.updateProjectionMatrix();
-        camera.position.set(curFocus.x + sx, 1.12 + curFocus.y * 0.5 + sy, 0.02 + curZoom * 1.12);
+        // Fit long silhouettes even in a portrait inspection window.
+        const stageDistance = curZoom * Math.max(1.12, 1.65 / camera.aspect);
+        camera.position.set(curFocus.x + sx, 1.12 + curFocus.y * 0.5 + sy, 0.02 + stageDistance);
         camera.lookAt(curFocus.x, 1.07 + curFocus.y, 0.02);
       }
     },
