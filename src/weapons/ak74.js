@@ -1202,16 +1202,17 @@ export class FirstPersonWeapons {
    */
   getWorldMuzzlePosition(worldCamera, out = new THREE.Vector3()) {
     const w = this.current;
-    const localMuzZ = w?.mesh?.userData?.muzzle?.position?.z ?? -0.72;
     const isScoped = this.isScopeOverlayActive;
     if (isScoped) {
       // Optik pritselda o'q markaziy stvol chizig'idan chiqadi
       out.set(0, -0.04, -0.82);
     } else {
-      const hx = this.holder.position.x;
-      const hy = this.holder.position.y + (w?.mesh?.userData?.sightY || 0.05) * 0.65;
-      const hz = this.holder.position.z + localMuzZ * 0.78;
-      out.set(hx, hy, Math.min(-0.62, hz));
+      const muzzle = w?.mesh?.userData?.muzzle;
+      if (muzzle) {
+        muzzle.getWorldPosition(out);
+      } else {
+        out.set(this.holder.position.x, this.holder.position.y, -0.72);
+      }
     }
     worldCamera.updateMatrixWorld(true);
     return out.applyMatrix4(worldCamera.matrixWorld);

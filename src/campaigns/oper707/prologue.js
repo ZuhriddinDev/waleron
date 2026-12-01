@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { setActiveTerrain, getTerrainHeight, getCanyonCenterX, makeBoxCollider } from '../../engine/physics.js';
+import { setActiveTerrain, getTerrainHeight, getCanyonCenterX, hasLineOfSight, makeBoxCollider } from '../../engine/physics.js';
 import { createMapHelpers } from '../../level/mapBuilder.js';
 import { Oper707MissionBase } from './shared/oper707Shared.js';
 import { createStoryCharacter3D } from './shared/worldKit.js';
@@ -142,6 +142,19 @@ export class Oper707Prologue extends Oper707MissionBase {
     paradeGround.position.set(0, 0.03, -8);
     paradeGround.receiveShadow = true;
     this.root.add(paradeGround);
+    const stripes = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(0.13, 1.65),
+      new THREE.MeshStandardMaterial({ color: 0xb99a5d, roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -1 }),
+      20
+    );
+    const stripe = new THREE.Object3D();
+    stripe.rotation.x = -Math.PI / 2;
+    for (let i = 0; i < 20; i++) {
+      stripe.position.set(i < 10 ? -22 : 22, 0.035, -35 + (i % 10) * 5.5);
+      stripe.updateMatrix();
+      stripes.setMatrixAt(i, stripe.matrix);
+    }
+    this.root.add(stripes);
 
     // A silent roadside radio anchors the opening shot in the actual valley.
     const relay = new THREE.Group();
@@ -458,13 +471,13 @@ export class Oper707Prologue extends Oper707MissionBase {
       this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: false });
 
       // Qoyalarda panada o't ochayotgan safdosh askarlar
-      for (const [fx, fz, wep] of [[-5.2, -228, 'ak74'], [5.4, -230, 'pkm'], [-4.4, -242, 'svd'], [4.8, -244, 'rpg']]) {
+      for (const [fx, fz, wep] of [[-5.2, -228, 'ak74'], [5.4, -230, 'pkm'], [-4.4, -242, 'svd'], [4.8, -244, 'ak74']]) {
         const wx = getCanyonCenterX(fz) + fx;
         const wy = getTerrainHeight(wx, fz);
         const m = buildAnatomicalSoldier({ role: 'ally_assault', weaponId: wep, cacheKey: `prol_ally_${wep}` });
         m.position.set(wx, wy, fz);
         this.root.add(m);
-        this.friendlyLine.push({ mesh: m, fireCd: 0.6 + Math.random(), seed: Math.random() * 5 });
+        this.friendlyLine.push({ mesh: m, weaponId: wep, fireCd: 0.6 + Math.random(), seed: Math.random() * 5 });
       }
 
       // 2 ta Mi-24 zarba vertolyoti: 1-si davomiy havo ko'magida, 2-si RPG raketasidan urib tushiriladi!
@@ -933,31 +946,36 @@ export class Oper707Prologue extends Oper707MissionBase {
 
     // === 4-SAHNA (1-KUN): TOG' JANGI VA 2-VERTOLYOT QULASHI ===
     if (this.sector === 4) {
-      // Do'stona askarlar o't ochishi
-      for (const fl of this.friendlyLine) {
-        updateSoldierAnimation(fl.mesh.userData, {
-          dt,
-          speed: 0,
-          crouched: true,
-          aiming: true,
-          shootKick: fl.fireCd < 0.08 ? 0.8 : 0,
-          idleSeed: fl.seed,
+      for (const ally of this.friendlyLine) {
+        ally.fireCd -= dt;
+        ally.kick = Math.max(0, (ally.kick ?? 0) - dt * 8);
+        updateSoldierAnimation(ally.mesh.userData, {
+          dt, speed: 0, crouched: true, aiming: true, shootKick: ally.kick, idleSeed: ally.seed,
         });
-        fl.fireCd -= dt;
-        if (fl.fireCd <= 0 && this.enemies.some((e) => e.alive)) {
-          fl.fireCd = 0.8 + Math.random() * 1.1;
-          const targetE = this.enemies.find((e) => e.alive);
-          if (targetE) {
-            faceNegZ(fl.mesh, targetE.pos);
-            this.particles.spawnTracer(
-              fl.mesh.position.clone().add(new THREE.Vector3(0, 1.1, -0.6)),
-              targetE.pos.clone().add(new THREE.Vector3(0, 1.2, 0)),
-              0x9eff66,
-              210,
-              0.028
-            );
-          }
+        if (ally.fireCd > 0) continue;
+        ally.fireCd = 0.45 + Math.random() * 0.8;
+        const origin = ally.mesh.position.clone().add(new THREE.Vector3(0, 1.12, 0));
+        const hitPoint = new THREE.Vector3();
+        let target = null;
+        let nearest = 95 ** 2;
+        for (const enemy of this.enemies) {
+          if (!enemy.alive || enemy.disposed) continue;
+          const distance = enemy.pos.distanceToSquared(origin);
+          if (distance >= nearest) continue;
+          hitPoint.copy(enemy.pos).y += enemy.crouched ? 0.95 : 1.25;
+          if (!hasLineOfSight(origin, hitPoint, this.colliders)) continue;
+          target = enemy;
+          nearest = distance;
         }
+        if (!target) continue;
+        hitPoint.copy(target.pos).y += target.crouched ? 0.95 : 1.25;
+        faceNegZ(ally.mesh, target.pos);
+        ally.kick = 0.9;
+        const shot = ally.weaponId === 'pkm' ? 'pkmShot' : ally.weaponId === 'svd' ? 'svdShot' : 'ak74Shot';
+        sound[shot](origin, true);
+        const direction = hitPoint.clone().sub(origin).normalize();
+        this.particles.spawnTracer(origin, hitPoint, 0xffd58a, 240, 0.035);
+        if (target.takeDamage(14, direction)) this.onEnemyKilled(target, { byPlayer: false });
       }
 
       // 2-Mi-24 vertolyoti harakati va 9-soniyada RPG zarbasidan qulashi!

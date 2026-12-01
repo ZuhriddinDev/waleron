@@ -927,17 +927,21 @@ function gameLoop(now) {
       onHitPlayer: (dmg, attackerPos) => {
         player.takeDamage(dmg);
         if (attackerPos) hud.showDamageDirection(attackerPos, player);
-        if (!player.alive && state === 'PLAYING') {
-          state = 'DEAD';
-          renderer.setMotionBlurVector(0, 0);
-          input.enabled = false;
-          input.unlock();
-          hud.show(false);
-          ui.showDeathScreen(checkpoints.hasCheckpoint(currentMissionId), activeMission.deathCallsign || '"Tarpeda"');
-        }
       },
       onSuppressSquad: () => squad.onEnemyShotNearSquad(),
     });
+
+    if (!player.alive && state === 'PLAYING') {
+      state = 'DEAD';
+      renderer.setMotionBlurVector(0, 0);
+      input.enabled = false;
+      input.unlock();
+      hud.show(false);
+      ui.showDeathScreen();
+      input.endFrame();
+      renderer.render(scene, player.camera);
+      return;
+    }
 
     // Klassik missiyalarda (1..5) yerdagi 3D qurollarni olish
     if (!activeMission.pickups && classicPickups.items.length > 0) {
