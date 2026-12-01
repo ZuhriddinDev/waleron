@@ -1014,7 +1014,7 @@ export function buildAnatomicalSoldier({
     };
 
     poseHeldWeapon(root.userData, 1);
-    attachSkinnedCharacterGLB(root, role, weaponId);
+    attachSkinnedCharacterGLB(root, role, weaponId, variant);
 
     // Barcha yaratilgan geometriyalarni pbr.geoCache ga ro'yxatga olib himoyalaymiz
     root.traverse((o) => {

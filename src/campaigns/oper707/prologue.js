@@ -149,8 +149,12 @@ export class Oper707Prologue extends Oper707MissionBase {
     this.film = new PrologueFilm(this.hud.root);
     this.formationSoldiers = [];
     this.friendlyLine = [];
+    this.checkpointGuards = [];
     this.propHelis = [];
     this.flyoverHelis = [];
+    this.flareProjectiles = [];
+    this.horizonSmokeCd = 0;
+    this.distantArtilleryCd = 2.8;
     this.convoyBTRs = [];
     this.hullRiders = [];
     this.flyingRockets = [];
@@ -267,6 +271,29 @@ export class Oper707Prologue extends Oper707MissionBase {
     this.flagBasePositions = Float32Array.from(flagGeo.attributes.position.array);
     this.root.add(pole, this.flagMesh);
 
+    // General oldidagi dala komandirlik stoli, harbiy xarita va miltillovchi ratsiya!
+    const cmdTable = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.88, 1.15), this.map.mats.wood);
+    cmdTable.position.set(-3.4, 0.44, -13.6);
+    cmdTable.castShadow = true;
+    const cmdMap = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.4, 0.85),
+      new THREE.MeshStandardMaterial({ color: 0xd8ccb4, roughness: 0.9 })
+    );
+    cmdMap.rotation.x = -Math.PI / 2;
+    cmdMap.position.set(-3.2, 0.89, -13.6);
+    const cmdRadio = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.26), this.map.mats.darkIron);
+    cmdRadio.position.set(-4.2, 1.02, -13.5);
+    const cmdLed = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffaa33 }));
+    cmdLed.position.set(-4.05, 1.08, -13.36);
+    this.root.add(cmdTable, cmdMap, cmdRadio, cmdLed);
+    this.map.addSandbagWall(-3.4, -15.2, 3.8, 0.05);
+
+    // Dara o'rtasidagi Sariosiyo Chegara Blokposti (z = -142 — BTR karvoni shu post yonidan o'tadi!)
+    const cpCx = getCanyonCenterX(-142);
+    this.map.addSandbagWall(cpCx - 4.2, -141, 4.2, 0.22);
+    this.map.addSandbagWall(cpCx + 4.4, -144, 4.0, -0.18);
+    this.map.addCrate(cpCx - 4.8, -139.5, 1.3, 1.0, 1.3, 0.15);
+
     // Qurol-aslaha stoli va o'q-dori qutisi
     this.armoryPos = new THREE.Vector3(-8.5, 0, -24);
     const rackTable = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.92, 1.35), this.map.mats.wood);
@@ -374,6 +401,10 @@ export class Oper707Prologue extends Oper707MissionBase {
     this.formationSoldiers = [];
     for (const f of this.friendlyLine) this.root.remove(f.mesh);
     this.friendlyLine = [];
+    for (const cg of this.checkpointGuards) this.root.remove(cg.mesh);
+    this.checkpointGuards = [];
+    for (const fl of this.flareProjectiles) this.root.remove(fl.mesh);
+    this.flareProjectiles = [];
     for (const h of this.propHelis) this.root.remove(h.mesh);
     this.propHelis = [];
     for (const fh of this.flyoverHelis) this.root.remove(fh.mesh);
@@ -406,43 +437,98 @@ export class Oper707Prologue extends Oper707MissionBase {
     this._clearSceneProps();
     this.vehicles.dispose();
 
-    // Safdagi askarlar — oldingi markaziy joy (r=4, c=4 -> x=0, z=-7.6) AYNAN TARPEDA UCHUN BO'SH QOLDIRILADI!
-    const weaponsPool = ['ak74', 'ak74', 'svd', 'pkm', 'rpg', 'ak74'];
-    for (let r = 0; r < 5; r++) {
-      for (let c = 0; c < 9; c++) {
-        if (r === 4 && c === 4) continue; // Tarpedaning o'z safdagi o'rni!
-        const sx = (c - 4) * 1.82;
-        const sz = 0.5 - r * 2.05;
-        const sy = getTerrainHeight(sx, sz);
-        const isSiroj = r === 4 && c === 3;
-        const wep = isSiroj ? 'svd' : weaponsPool[(r + c) % weaponsPool.length];
-        const mesh = buildAnatomicalSoldier({
-          role: isSiroj ? 'siroj' : 'ally_assault',
-          weaponId: wep,
-          cacheKey: isSiroj ? 'prol_siroj_svd' : `prol_form_${wep}_${(r + c) % 3}`,
-        });
-        mesh.position.set(sx, sy, sz);
-        mesh.rotation.y = 0;
-        this.root.add(mesh);
-        this.formationSoldiers.push({
-          mesh,
-          targetPos: new THREE.Vector3(sx, sy, sz),
-          moveSpeed: 0,
-          faceYaw: 0,
-          seed: r * 3.1 + c * 1.3,
-          wep,
-          isRangeShooter: false,
-        });
+    // KINO DARAJASIDAGI JONLI HARBIY BAZA VA ARALASH GURUH:
+    // sariosiyo_officer.glb (komandir/ofitserlar), sariosiyo_recon.glb (tog' razvedkachilari/merganlar),
+    // sariosiyo_assault.glb (chegarachi shturmovik va pulemyotchilar) + Siroj Po'latov!
+    const addBaseSoldier = ({ role, wep, x, z, yaw = 0, variant = 0, crouched = false, aiming = false, seed = 0, tag = 'platoon' }) => {
+      const y = getTerrainHeight(x, z);
+      const mesh = buildAnatomicalSoldier({
+        role,
+        weaponId: wep,
+        variant,
+        cacheKey: `prol_v5_${role}_${wep || 'unarmed'}_${variant}`,
+      });
+      mesh.position.set(x, y, z);
+      mesh.rotation.y = yaw;
+      this.root.add(mesh);
+      updateSoldierAnimation(mesh.userData, { dt: 0.016, speed: 0, crouched, aiming, idleSeed: seed });
+      this.formationSoldiers.push({
+        mesh,
+        targetPos: new THREE.Vector3(x, y, z),
+        moveSpeed: 0,
+        faceYaw: yaw,
+        baseCrouch: crouched,
+        baseAim: aiming,
+        seed,
+        wep,
+        tag,
+        isRangeShooter: false,
+      });
+    };
+
+    // 1. Markaziy Taktik Vzvod (3 qator x 7 kishi — Tarpeda markazda x=0, z=-7.6 da Siroj va vzvod komandiri orasida!)
+    const platoonRoles = [
+      ['ally_recon', 'svd'], ['ally_assault', 'ak74'], ['ally_heavy', 'pkm'],
+      ['ally_leader', 'ak74'], ['ally_assault', 'rpg'], ['ally_recon', 'sr3m'], ['ally_assault', 'ak74'],
+    ];
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 7; c++) {
+        if (r === 2 && c === 3) continue; // Tarpedaning o'z joyi (x=0, z=-7.6)!
+        const jitterX = Math.sin(r * 5.1 + c * 2.7) * 0.08;
+        const sx = (c - 3) * 1.92 + jitterX;
+        const sz = -3.2 - r * 2.2;
+        if (r === 2 && c === 2) {
+          addBaseSoldier({ role: 'siroj', wep: 'svd', x: sx, z: sz, yaw: -0.05, variant: 0, seed: 1.1 });
+        } else if (r === 2 && c === 4) {
+          // Tarpedaning o'ng yonida Sariosiyo Otryad Komandiri (sariosiyo_officer.glb)
+          addBaseSoldier({ role: 'ally_leader', wep: 'ak74', x: sx, z: sz, yaw: 0.04, variant: 1, seed: 2.2 });
+        } else {
+          const [role, wep] = platoonRoles[(r * 3 + c) % platoonRoles.length];
+          addBaseSoldier({ role, wep, x: sx, z: sz, yaw: 0, variant: (r + c) % 3, seed: r * 2.7 + c * 1.4 });
+        }
       }
     }
 
-    // General saf oldiga yurib keladi (Tarpedaning shundoq 4.5m ro'parasida!)
+    // 2. General atrofidagi Komandirlik Guruhi (ratsiya stoli oldida ofitser va cho'kkalagan tog' razvedkachisi!)
+    addBaseSoldier({ role: 'ally_leader', wep: 'ak74', x: -3.2, z: -12.6, yaw: Math.PI - 0.35, variant: 2, seed: 4.1, tag: 'hq_guard' });
+    addBaseSoldier({ role: 'ally_recon', wep: 'svd', x: 3.4, z: -13.8, yaw: 0.22, variant: 1, crouched: true, aiming: true, seed: 5.3, tag: 'hq_guard' });
+
+    // 3. Poligon Otish Marrasidagi Yo'riqchi Ofitser (sariosiyo_officer.glb) va merganlar
+    addBaseSoldier({ role: 'ally_leader', wep: 'ak74', x: -3.6, z: -39.6, yaw: -0.45, variant: 0, seed: 6.2, tag: 'instructor' });
+    addBaseSoldier({ role: 'ally_recon', wep: 'svd', x: 6.4, z: -41.2, yaw: 0, variant: 2, crouched: true, aiming: true, seed: 7.1, tag: 'range_ready' });
+
+    // 4. Chap qanotda BTR-80AK ekipaji va texnik sozlovchilar, o'ngda Mi-35M desant razvedkachilari va minora posboni!
+    addBaseSoldier({ role: 'ally_leader', wep: 'ak74', x: -13.6, z: -9.5, yaw: Math.PI / 2, variant: 1, seed: 8.4, tag: 'btr_crew' });
+    addBaseSoldier({ role: 'ally_assault', wep: 'ak74', x: -14.1, z: -20.5, yaw: 1.9, variant: 2, crouched: true, seed: 9.1, tag: 'btr_crew' });
+    addBaseSoldier({ role: 'ally_recon', wep: 'sr3m', x: 18.2, z: -29.5, yaw: -1.2, variant: 0, crouched: true, aiming: true, seed: 3.7, tag: 'heli_crew' });
+    addBaseSoldier({ role: 'ally_assault', wep: 'pkm', x: 18.8, z: -33.8, yaw: -1.5, variant: 1, seed: 4.9, tag: 'heli_crew' });
+
+    // Kuzatuv minorasi tepasida SVD bilan tog'larni kuzatayotgan Sariosiyo razvedkachisi!
+    const towerSn = buildAnatomicalSoldier({ role: 'ally_recon', weaponId: 'svd', variant: 1, cacheKey: 'prol_v5_tower_sniper' });
+    towerSn.position.set(26, getTerrainHeight(26, -38) + 5.85, -38);
+    towerSn.rotation.y = 0.15;
+    this.root.add(towerSn);
+    updateSoldierAnimation(towerSn.userData, { dt: 0.016, speed: 0, aiming: true, idleSeed: 2.9 });
+    this.formationSoldiers.push({
+      mesh: towerSn,
+      targetPos: towerSn.position.clone(),
+      moveSpeed: 0,
+      faceYaw: 0.15,
+      baseCrouch: false,
+      baseAim: true,
+      seed: 2.9,
+      wep: 'svd',
+      tag: 'tower_sniper',
+      isRangeShooter: false,
+    });
+
+    // General saf oldiga salobat bilan yurib keladi (sariosiyo_officer.glb!)
     this.generalActor = createStoryCharacter3D('general');
-    this.generalActor.position.set(0, getTerrainHeight(0, -17.2), -17.2);
+    this.generalActor.position.set(0, getTerrainHeight(0, -16.8), -16.8);
     this.generalActor.rotation.y = Math.PI;
     this.root.add(this.generalActor);
 
-    // Chap qanotda motorlari qizib turgan 3 ta BTR-80 karvoni va o'ngda 2 ta T-72 Tank
+    // Chap qanotda motorlari ishlab turgan 3 ta BTR-80AK karvoni va o'ngda 2 ta Tank
     this.convoyBTRs = [
       this.vehicles.addBTR({ x: -16.5, z: -22, ry: 0, faction: 'ally', holdPosition: true }),
       this.vehicles.addBTR({ x: -16.5, z: -10, ry: 0, faction: 'ally', holdPosition: true }),
@@ -451,45 +537,70 @@ export class Oper707Prologue extends Oper707MissionBase {
     this.baseTank1 = this.vehicles.addTank({ x: 19.5, z: -2, ry: 0, faction: 'ally', holdPosition: true });
     this.baseTank2 = this.vehicles.addTank({ x: 19.5, z: -16, ry: 0, faction: 'ally', holdPosition: true });
 
-    // Vertolyot maydonchasida Mi-8 va 2 ta pastlab uchib o'tuvchi Mi-24 zarba vertolyoti
+    // Vertolyot maydonchasida GLB Mi-35M va bosh ustidan issiqlik tuzoqlarini (Flares) otib o'tuvchi Mi-35M juftligi!
     const mi8 = buildMi8TransportMesh('ally');
     mi8.position.set(22, getTerrainHeight(22, -32) + 1.35, -32);
     this.root.add(mi8);
-    this.propHelis.push({ mesh: mi8, rotorSpd: 14.0, kind: 'mi8' });
+    this.propHelis.push({ mesh: mi8, rotorSpd: 16.0, kind: 'mi8' });
 
     for (let i = 0; i < 2; i++) {
       const hind = buildMi24Mesh('ally');
       hind.position.set(-7 + i * 14, 17.5 + i * 2.5, 58 + i * 22);
       hind.rotation.x = -0.09;
       this.root.add(hind);
-      this.flyoverHelis.push({ mesh: hind, speed: 30 + i * 2, baseX: -7 + i * 14, alt: 17.5 + i * 2.5 });
+      this.flyoverHelis.push({ mesh: hind, speed: 30 + i * 2, baseX: -7 + i * 14, alt: 17.5 + i * 2.5, flared: false });
+    }
+
+    // Dara o'rtasidagi blokpost posbonlari (z = -142: BTR karvoni o'tayotganda qoyalarga o't ochib turadi!)
+    const cpCx = getCanyonCenterX(-142);
+    for (const [ox, oz, role, wep, varIdx] of [
+      [-3.4, -141.8, 'ally_leader', 'ak74', 0],
+      [3.6, -144.6, 'ally_recon', 'svd', 1],
+      [-2.1, -143.2, 'ally_assault', 'pkm', 2],
+    ]) {
+      const gx = cpCx + ox;
+      const gy = getTerrainHeight(gx, oz);
+      const gm = buildAnatomicalSoldier({ role, weaponId: wep, variant: varIdx, cacheKey: `prol_v5_cp_${role}_${varIdx}` });
+      gm.position.set(gx, gy, oz);
+      gm.rotation.y = ox < 0 ? -0.35 : 0.35;
+      this.root.add(gm);
+      this.checkpointGuards.push({ mesh: gm, fireCd: 0.4 + Math.random(), wep, seed: varIdx * 1.7 });
     }
   }
 
   _assignRangeDrillPositions() {
     for (let i = 0; i < this.formationSoldiers.length; i++) {
       const s = this.formationSoldiers[i];
+      if (s.tag === 'tower_sniper') continue;
+      if (s.tag === 'instructor') {
+        s.faceYaw = -0.35;
+        continue;
+      }
+      if (s.tag === 'range_ready') {
+        s.isRangeShooter = true;
+        continue;
+      }
       s.isRangeShooter = false;
-      if (i < 6) {
-        const tx = i < 3 ? (-10.2 + i * 2.1) : (4.2 + (i - 3) * 2.1);
+      if (i < 5) {
+        const tx = i < 3 ? (-10.2 + i * 2.1) : (4.2 + (i - 3) * 2.2);
         s.targetPos.set(tx, getTerrainHeight(tx, -41.2), -41.2);
         s.moveSpeed = 3.8 + (i % 3) * 0.4;
         s.faceYaw = 0;
         s.isRangeShooter = true;
-      } else if (i < 18) {
-        const k = i - 6;
+      } else if (i < 13) {
+        const k = i - 5;
         const tx = 15.5 + (k % 3) * 1.7;
         const tz = -25 - Math.floor(k / 3) * 2.3;
         s.targetPos.set(tx, getTerrainHeight(tx, tz), tz);
-        s.moveSpeed = 3.4;
+        s.moveSpeed = 3.5;
         s.faceYaw = -Math.PI / 2;
       } else {
-        const k = i - 18;
-        const tx = -24 + (k % 5) * 1.9;
-        const tz = 4 - Math.floor(k / 5) * 3.2;
+        const k = i - 13;
+        const tx = -13.6 + (k % 2) * 1.5;
+        const tz = 2 - Math.floor(k / 2) * 3.4;
         s.targetPos.set(tx, getTerrainHeight(tx, tz), tz);
-        s.moveSpeed = 3.2;
-        s.faceYaw = 0.35;
+        s.moveSpeed = 3.3;
+        s.faceYaw = Math.PI / 2;
       }
     }
   }
@@ -596,20 +707,27 @@ export class Oper707Prologue extends Oper707MissionBase {
     this.player.yaw = 0;
     this.player.pitch = -0.02;
 
-    // BTR ustida Tarpeda yonida Siroj va desant askari zirhga o'rnashib o'tiradi
+    // BTR ustida Tarpeda yonida Siroj va Sariosiyo razvedkachisi, oldingi BTRda esa komandir va pulemyotchi!
     const playerBtr = this.convoyBTRs[1];
     if (playerBtr) {
-      const sirojRider = buildAnatomicalSoldier({ role: 'siroj', weaponId: 'svd', cacheKey: 'prol_rider_siroj' });
+      const sirojRider = buildAnatomicalSoldier({ role: 'siroj', weaponId: 'svd', cacheKey: 'prol_v5_rider_siroj' });
       sirojRider.position.set(-0.68, 1.86, 1.25);
       sirojRider.rotation.y = 0.08;
       playerBtr.mesh.add(sirojRider);
       updateSoldierAnimation(sirojRider.userData, { dt: 0.016, speed: 0, crouched: true, aiming: true, idleSeed: 1.2 });
       this.hullRiders.push({ mesh: sirojRider, seed: 1.2 });
+
+      const reconRider = buildAnatomicalSoldier({ role: 'ally_recon', weaponId: 'sr3m', variant: 1, cacheKey: 'prol_v5_rider_recon' });
+      reconRider.position.set(-0.62, 1.86, 2.25);
+      reconRider.rotation.y = 0.22;
+      playerBtr.mesh.add(reconRider);
+      updateSoldierAnimation(reconRider.userData, { dt: 0.016, speed: 0, crouched: true, aiming: true, idleSeed: 2.4 });
+      this.hullRiders.push({ mesh: reconRider, seed: 2.4 });
     }
     const leadBtr = this.convoyBTRs[0];
     if (leadBtr) {
-      for (const [rx, rz, wep] of [[-0.65, 0.9, 'ak74'], [0.65, 1.3, 'pkm']]) {
-        const rm = buildAnatomicalSoldier({ role: 'ally_assault', weaponId: wep, cacheKey: `prol_rider_${wep}` });
+      for (const [rx, rz, role, wep, varIdx] of [[-0.65, 0.9, 'ally_leader', 'ak74', 0], [0.65, 1.3, 'ally_heavy', 'pkm', 1]]) {
+        const rm = buildAnatomicalSoldier({ role, weaponId: wep, variant: varIdx, cacheKey: `prol_v5_rider_${role}_${wep}` });
         rm.position.set(rx, 1.86, rz);
         leadBtr.mesh.add(rm);
         updateSoldierAnimation(rm.userData, { dt: 0.016, speed: 0, crouched: true, aiming: true, idleSeed: rx });
@@ -714,14 +832,21 @@ export class Oper707Prologue extends Oper707MissionBase {
 
     this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: false });
 
-    // Qoyalarda panada o't ochayotgan safdosh askarlar
-    for (const [fx, fz, wep] of [[-5.2, -228, 'ak74'], [5.4, -230, 'pkm'], [-4.4, -242, 'svd'], [4.8, -244, 'ak74']]) {
+    // Qoyalarda panada o't ochayotgan Sariosiyo Ofitseri, PKM Pulemyotchi va Tog' Razvedkachilari!
+    const squadLineup = [
+      [-3.8, -223, 'ally_leader', 'ak74', 0],
+      [5.4, -230, 'ally_heavy', 'pkm', 1],
+      [-4.6, -239, 'ally_recon', 'svd', 1],
+      [4.6, -243, 'ally_assault', 'ak74', 2],
+      [-2.2, -245, 'ally_recon', 'sr3m', 0],
+    ];
+    for (const [fx, fz, role, wep, varIdx] of squadLineup) {
       const wx = getCanyonCenterX(fz) + fx;
       const wy = getTerrainHeight(wx, fz);
-      const m = buildAnatomicalSoldier({ role: 'ally_assault', weaponId: wep, cacheKey: `prol_ally_${wep}` });
+      const m = buildAnatomicalSoldier({ role, weaponId: wep, variant: varIdx, cacheKey: `prol_v5_battle_${role}_${wep}_${varIdx}` });
       m.position.set(wx, wy, fz);
       this.root.add(m);
-      this.friendlyLine.push({ mesh: m, weaponId: wep, fireCd: 0.5 + Math.random() * 0.7, seed: Math.random() * 5 });
+      this.friendlyLine.push({ mesh: m, weaponId: wep, fireCd: 0.45 + Math.random() * 0.65, seed: Math.random() * 5 });
     }
 
     // 2 ta Mi-24 zarba vertolyoti: 1-si havo ko'magida, 2-si dushman RPG raketasidan urib tushiriladi!
@@ -1035,14 +1160,63 @@ export class Oper707Prologue extends Oper707MissionBase {
         }
       }
 
+      const wantCrouch = s.isRangeShooter ? (dist <= 0.15 && (i % 2 === 1)) : (actualSpeed < 0.1 && !!s.baseCrouch);
+      const wantAim = s.isRangeShooter ? (dist <= 0.15) : (actualSpeed < 0.1 && !!s.baseAim);
       updateSoldierAnimation(s.mesh.userData, {
         dt,
         speed: actualSpeed,
         walkPhase: worldTime * (actualSpeed > 4.2 ? 6.2 : 4.2) + s.seed,
-        crouched: s.isRangeShooter && dist <= 0.15 && (i % 2 === 1),
-        aiming: s.isRangeShooter && dist <= 0.15,
+        crouched: wantCrouch,
+        aiming: wantAim,
         shootKick,
         idleSeed: s.seed,
+      });
+    }
+
+    // Ufqdagi Uzun tog'larida jang tutuni ustunlari va olis artilleriya chaqnashlari!
+    if (this.sector <= 3) {
+      this.horizonSmokeCd -= dt;
+      if (this.horizonSmokeCd <= 0) {
+        this.horizonSmokeCd = 0.22;
+        const hz = -195 - (Math.floor(worldTime * 3) % 3) * 28;
+        const hx = getCanyonCenterX(hz) + Math.sin(hz) * 14;
+        const hy = getTerrainHeight(hx, hz);
+        this.particles.spawnOne({
+          pos: new THREE.Vector3(hx + (Math.random() - 0.5) * 4, hy + 2.5, hz),
+          vel: new THREE.Vector3((Math.random() - 0.5) * 1.4, 4.2 + Math.random() * 2.2, (Math.random() - 0.5) * 1.4),
+          life: 3.4,
+          size: 2.2,
+          grow: 3.1,
+          grav: -0.25,
+          color: Math.random() < 0.16 ? 0xff7b29 : 0x26292e,
+        });
+      }
+      this.distantArtilleryCd -= dt;
+      if (this.distantArtilleryCd <= 0) {
+        this.distantArtilleryCd = 4.8 + Math.random() * 3.5;
+        sound.explosion(new THREE.Vector3((Math.random() - 0.5) * 40, 14, -220));
+      }
+    }
+
+    // Mi-35M issiqlik tuzoqlari (Flares) yoy bo'ylab uchishi va tutun izi!
+    for (let i = this.flareProjectiles.length - 1; i >= 0; i--) {
+      const fl = this.flareProjectiles[i];
+      fl.life -= dt;
+      if (fl.life <= 0) {
+        this.root.remove(fl.mesh);
+        this.flareProjectiles.splice(i, 1);
+        continue;
+      }
+      fl.vel.y -= 6.5 * dt;
+      fl.mesh.position.addScaledVector(fl.vel, dt);
+      this.particles.spawnOne({
+        pos: fl.mesh.position.clone(),
+        vel: new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.4, (Math.random() - 0.5) * 0.6),
+        life: 0.65,
+        size: 0.28,
+        grow: 2.4,
+        grav: -0.15,
+        color: fl.life > 1.1 ? 0xffe596 : 0xe2e8f0,
       });
     }
 
@@ -1087,10 +1261,25 @@ export class Oper707Prologue extends Oper707MissionBase {
       this.player.vel.set(0, 0, 0);
       this.player.camera.position.set(0, standY + (this.player.crouched ? 1.05 : 1.65), -7.6);
 
-      // Bosh ustidan gumburlab uchib o'tuvchi Mi-24 juftligi va chang bo'roni!
+      // Bosh ustidan gumburlab uchib o'tuvchi Mi-35M juftligi, oltin issiqlik tuzoqlari (Flares) va chang bo'roni!
       for (const fh of this.flyoverHelis) {
         spinHeliRotors(fh.mesh, dt, 34);
         fh.mesh.position.z -= fh.speed * dt;
+        if (!fh.flared && fh.mesh.position.z < 4 && fh.mesh.position.z > -18) {
+          fh.flared = true;
+          const flareGeo = new THREE.SphereGeometry(0.16, 6, 6);
+          const flareMat = new THREE.MeshBasicMaterial({ color: 0xfff0a8, fog: false });
+          for (const side of [-1, 1]) {
+            const fm = new THREE.Mesh(flareGeo, flareMat);
+            fm.position.copy(fh.mesh.position).add(new THREE.Vector3(side * 1.5, -0.4, 1.2));
+            this.root.add(fm);
+            this.flareProjectiles.push({
+              mesh: fm,
+              vel: new THREE.Vector3(side * (7.5 + Math.random() * 2.5), 2.2, -fh.speed * 0.45),
+              life: 1.8,
+            });
+          }
+        }
         if (Math.abs(fh.mesh.position.z - this.player.pos.z) < 28) {
           sound.tickHeliRotor(fh.mesh.position, dt, 0.92);
           if (Math.abs(fh.mesh.position.z - this.player.pos.z) < 9) {
@@ -1207,6 +1396,23 @@ export class Oper707Prologue extends Oper707MissionBase {
         fh.mesh.position.set(hx, getTerrainHeight(hx, hz) + fh.alt, hz);
         fh.mesh.rotation.x = -0.10;
         sound.tickHeliRotor(fh.mesh.position, dt, 0.88);
+      }
+
+      // Dara o'rtasidagi Sariosiyo chegara blokposti (z = -142): karvon o'tayotganda qoyalarga ogohlantiruvchi o't ochadi!
+      for (const cg of this.checkpointGuards) {
+        cg.fireCd -= dt;
+        let kick = 0;
+        if (this.btrLeadZ < -95 && this.btrLeadZ > -195 && cg.fireCd <= 0) {
+          cg.fireCd = 0.35 + Math.random() * 0.55;
+          kick = 0.85;
+          const muz = cg.mesh.position.clone().add(new THREE.Vector3(0, 1.38, -0.6));
+          const cliffAim = cg.mesh.position.clone().add(new THREE.Vector3((cg.mesh.position.x < 0 ? 11 : -11), 9.5, -24));
+          this.particles.spawnTracer(muz, cliffAim, 0xffdf85, 270, 0.032);
+          sound.ak74Shot(muz, true);
+        }
+        updateSoldierAnimation(cg.mesh.userData, {
+          dt, speed: 0, crouched: cg.wep === 'pkm', aiming: true, aimPitch: 0.36, shootKick: kick, idleSeed: cg.seed,
+        });
       }
 
       // Daraning tor qismiga yetganda qoyadan JONLI RPG-7 raketasi otilib oldingi BTRni uradi!

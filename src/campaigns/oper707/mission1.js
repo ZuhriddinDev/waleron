@@ -8,7 +8,7 @@ import {
   buildMi8InteriorCabin,
 } from './shared/worldKit.js';
 import { buildMi8TransportMesh, spinHeliRotors } from '../../entities/helicopter.js';
-import { updateSoldierAnimation } from '../../entities/characterRig.js';
+import { buildAnatomicalSoldier, updateSoldierAnimation } from '../../entities/characterRig.js';
 import { sound } from '../../audio/sound.js';
 
 /**
@@ -129,6 +129,22 @@ export class Oper707Mission1 extends Oper707MissionBase {
     this.sirojHQActor.position.copy(this.hq.sirojBarracksPos);
     this.sirojHQActor.rotation.y = Math.PI / 2;
     this.root.add(this.sirojHQActor);
+
+    // Kazarma va vertolyot maydonchasi atrofidagi jonli Sariosiyo posbonlari (sariosiyo_officer / assault / recon GLB!)
+    this.baseSentries = [];
+    for (const [sx, sz, syaw, role, wep, varIdx, crouched] of [
+      [-2.2, 43.5, 0.25, 'ally_leader', 'ak74', 0, false],
+      [13.8, 44.2, -0.35, 'ally_assault', 'pkm', 1, false],
+      [2.2, 29.5, -0.65, 'ally_recon', 'svd', 1, true],
+      [14.2, 24.5, 0.85, 'ally_assault', 'ak74', 2, false],
+    ]) {
+      const sm = buildAnatomicalSoldier({ role, weaponId: wep, variant: varIdx, cacheKey: `m1_sentry_${role}_${varIdx}` });
+      sm.position.set(sx, getTerrainHeight(sx, sz), sz);
+      sm.rotation.y = syaw;
+      this.root.add(sm);
+      updateSoldierAnimation(sm.userData, { dt: 0.016, speed: 0, crouched, aiming: crouched, idleSeed: varIdx * 1.9 });
+      this.baseSentries.push({ mesh: sm, crouched, seed: varIdx * 1.9 });
+    }
 
     // 2. Vertolyot maydonchasi (z = 26, x = 8) va Mi-8 Transport Vertolyoti + Salon Interyeri
     const padMat = new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.85 });
@@ -482,6 +498,11 @@ export class Oper707Mission1 extends Oper707MissionBase {
 
       if (this.parkedMi8) {
         spinHeliRotors(this.parkedMi8, dt, this.briefingDone ? 18 : 2.5);
+      }
+      if (this.baseSentries) {
+        for (const bs of this.baseSentries) {
+          updateSoldierAnimation(bs.mesh.userData, { dt, speed: 0, crouched: bs.crouched, aiming: bs.crouched, idleSeed: bs.seed });
+        }
       }
 
       if (!this.wakeDone && this.cutsceneCamera) {

@@ -7,7 +7,7 @@ import { hasLineOfSight, raycastWorld, traceBallisticRay, getWeaponBallisticPowe
 import { disposeSceneGraph } from './engine/dispose.js';
 import { InputManager } from './player/input.js';
 import { Player } from './player/player.js';
-import { setEnemyFactionTheme } from './entities/characterGlbRig.js';
+import { setEnemyFactionTheme, preloadMissionCharacters } from './entities/characterGlbRig.js';
 import { FirstPersonWeapons } from './weapons/ak74.js';
 import { GrenadeSystem } from './weapons/grenade.js';
 import { WeaponPickupManager } from './weapons/weaponPickup.js';
@@ -319,7 +319,10 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
     checkpoints.clear(true);
   }
 
-  const MissionCls = await loader();
+  const [MissionCls] = await Promise.all([
+    loader(),
+    preloadMissionCharacters(missionId),
+  ]);
   if (myToken !== launchToken) return;
 
   removeMenuBackdrop();

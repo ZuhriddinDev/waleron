@@ -3,6 +3,7 @@ import { setActiveTerrain, getTerrainHeight, getCanyonCenterX, makeBoxCollider }
 import { createMapHelpers } from '../level/mapBuilder.js';
 import { AmmoCrateManager } from '../entities/ammoCrate.js';
 import { Mi24AirStrike } from '../entities/helicopter.js';
+import { buildAnatomicalSoldier, updateSoldierAnimation } from '../entities/characterRig.js';
 import { Enemy } from '../ai/enemy.js';
 import { sound } from '../audio/sound.js';
 
@@ -211,10 +212,24 @@ export class Mission1 {
       this.briefingMarkers.push({ led, pt });
     }
 
-    // Chodir shiftidagi xira sariq harbiy chiroq
-    const lamp = new THREE.PointLight(0xffcf87, 6.5, 10);
+    // Chodir shiftidagi xira sariq harbiy chiroq + Sariosiyo Komandiri va Razvedkachisi (real GLB!)
+    const lamp = new THREE.PointLight(0xffcf87, 7.5, 11);
     lamp.position.set(0, 3.1, 0.3);
     this.tentGroup.add(lamp);
+
+    this.tentActors = [];
+    for (const [ax, az, ayaw, role, wep, varIdx] of [
+      [0, -1.25, 0, 'ally_leader', null, 0],
+      [-1.45, -0.35, 1.15, 'ally_recon', 'svd', 1],
+      [1.45, -0.35, -1.15, 'ally_assault', 'ak74', 2],
+    ]) {
+      const actor = buildAnatomicalSoldier({ role, weaponId: wep, variant: varIdx, cacheKey: `classic_m1_tent_${role}` });
+      actor.position.set(ax, 0, az);
+      actor.rotation.y = ayaw;
+      this.tentGroup.add(actor);
+      updateSoldierAnimation(actor.userData, { dt: 0.016, speed: 0, talking: role === 'ally_leader', idleSeed: varIdx });
+      this.tentActors.push({ mesh: actor, isCmd: role === 'ally_leader', seed: varIdx });
+    }
 
     this.briefingCamera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.05, 40);
   }
