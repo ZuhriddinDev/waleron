@@ -22,6 +22,24 @@ import { gunsmith, applyAttachments3D, GUNSMITH_CATEGORIES } from '../weapons/gu
  *  - Har bir modul (Optika, PBS-4 Glushitel, DTK-2, 3D Lazer nuri, Magazin, Kamuflyaj) real vaqtda qurolga ulanadi!
  *  - [SPACE] yoki "OTIB KO'RISH" bosilganda stenddagi qurol jonli ravishda o't ochadi (ovoz, chaqnash, tepki, gilza!).
  */
+export function getStudioWeaponBounds(weapon, bounds, meshBounds = new THREE.Box3()) {
+  bounds.makeEmpty();
+  weapon.updateWorldMatrix(true, true);
+
+  function include(node) {
+    if (!node.visible || node.name === 'gunsmith_laser_beam' || node === weapon.userData.muzzle) return;
+    if (node.isMesh) {
+      meshBounds.setFromObject(node);
+      bounds.union(meshBounds);
+      return;
+    }
+    for (const child of node.children) include(child);
+  }
+
+  include(weapon);
+  return bounds;
+}
+
 export function buildGunsmithStudioScene(scene) {
   const prevBg = scene.background ? scene.background.clone?.() || scene.background : null;
   const prevFog = scene.fog || null;
@@ -242,8 +260,6 @@ export function buildGunsmithStudioScene(scene) {
     sr3m:    { key: 'weapon_sr3m',       targetLength: 0.88, rotY: 0,       offset: { x: 0, y: -0.02, z: 0 } },
     vityaz:  { key: 'weapon_vityaz',     targetLength: 0.80, rotY: 0,       offset: { x: 0, y: -0.02, z: 0 } },
     akm:     { key: 'weapon_ak74',       targetLength: 0.98, rotY: 0,       offset: { x: 0, y: -0.02, z: 0 } },
-    m4:      { key: 'weapon_sr3m',       targetLength: 0.90, rotY: 0,       offset: { x: 0, y: -0.02, z: 0 } },
-    shotgun: { key: 'weapon_enemy_aksu', targetLength: 0.94, rotY: 0,       offset: { x: 0, y: -0.02, z: 0 } },
     svd:     { key: 'weapon_svd',        targetLength: 1.18, rotY: Math.PI, offset: { x: 0, y: -0.02, z: 0 } },
     orsis:   { key: 'weapon_orsis',      targetLength: 1.22, rotY: 0,       offset: { x: 0, y: -0.02, z: 0 } },
     pkp:     { key: 'weapon_pkp',        targetLength: 1.12, rotY: Math.PI, offset: { x: 0, y: -0.02, z: 0 } },
@@ -252,12 +268,6 @@ export function buildGunsmithStudioScene(scene) {
     rpg:     { key: 'weapon_rpg',        targetLength: 1.16, rotY: Math.PI, offset: { x: 0, y: -0.02, z: 0 } },
   };
   const glbLoaded = new Set();
-  // Barcha GLB qurol modellarini ustaxona ochilishi bilan fonda parallel yuklab qo'yish (tez almashinish uchun!)
-  const uniqueGlbKeys = new Set(Object.values(glbSpecs).map((s) => s.key));
-  for (const k of uniqueGlbKeys) {
-    assets.loadModel(k);
-  }
-
   for (const [id, m] of Object.entries(meshes)) {
     m.visible = false;
     m.position.set(0, 0, centerShiftZ[id] || 0.16);
@@ -286,6 +296,8 @@ export function buildGunsmithStudioScene(scene) {
   let defaultZoomForWeapon = 0.96;
   const _frameBox = new THREE.Box3();
   const _frameSize = new THREE.Vector3();
+  const _meshBox = new THREE.Box3();
+  let disposed = false;
   const _frameCenter = new THREE.Vector3();
 
   /**
@@ -297,25 +309,31 @@ export function buildGunsmithStudioScene(scene) {
     if (!activeMesh) return;
     const prevRot = turntable.rotation.clone();
     const prevScale = turntable.scale.clone();
+    const recoilDepth = weaponOffsetHolder.position.z;
+    weaponOffsetHolder.position.z = 0;
     turntable.rotation.set(0, 0, 0);
     turntable.scale.set(1, 1, 1);
     activeMesh.position.set(0, 0, 0);
     turntable.updateMatrixWorld(true);
 
-    _frameBox.setFromObject(activeMesh);
+    getStudioWeaponBounds(activeMesh, _frameBox, _meshBox);
     if (!_frameBox.isEmpty()) {
       _frameBox.getCenter(_frameCenter);
       _frameBox.getSize(_frameSize);
       // Qurol geometrik markazini turntable markaziga keltirish
-      turntable.worldToLocal(_frameCenter);
+      weaponOffsetHolder.worldToLocal(_frameCenter);
       activeMesh.position.set(-_frameCenter.x, -_frameCenter.y, -_frameCenter.z);
 
       const span = Math.max(_frameSize.x, _frameSize.y * 1.5, _frameSize.z, 0.28);
       defaultZoomForWeapon = Math.max(0.56, Math.min(1.22, span * 0.92 + 0.18));
-      if (resetZoom) targetZoom = defaultZoomForWeapon;
+      if (resetZoom) {
+        targetZoom = defaultZoomForWeapon;
+        focusOffset.set(0, 0, 0);
+      }
     }
     turntable.rotation.copy(prevRot);
     turntable.scale.copy(prevScale);
+    weaponOffsetHolder.position.z = recoilDepth;
   }
 
   function ensureStudioGLB(id) {
@@ -333,6 +351,7 @@ export function buildGunsmithStudioScene(scene) {
         isViewmodel: true,
       },
       (glb) => {
+        if (disposed) return;
         const muzzle = targetGroup.userData?.muzzle;
         const suppressor = targetGroup.userData?.suppressor;
         for (const ch of targetGroup.children) {
@@ -343,7 +362,8 @@ export function buildGunsmithStudioScene(scene) {
         targetGroup.add(glb);
         applyAttachments3D(targetGroup, id);
         if (id === activeWeaponId) autoFrameActiveWeapon(true);
-      }
+      },
+      () => glbLoaded.delete(id)
     );
   }
 
@@ -555,6 +575,7 @@ export function buildGunsmithStudioScene(scene) {
     },
 
     dispose() {
+      disposed = true;
       scene.remove(root);
       disposeSceneGraph(root);
       if (prevBg) scene.background = prevBg;
