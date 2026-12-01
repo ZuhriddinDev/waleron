@@ -80,6 +80,7 @@ export class Oper707Mission3 extends Oper707MissionBase {
     this.root.add(hemi, sun);
 
     this.map = createMapHelpers(this.root, this.colliders, {
+      snow: true,
       rockColor: 0xcbd5e1,
       cliffColor: 0x94a3b8,
       leafColor: 0x1e3a2f,

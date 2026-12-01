@@ -90,6 +90,19 @@ export function buildBriefingStage3D(root, { includeAli = true } = {}) {
 }
 
 /** Zamonaviy shahar asfalt prospekti + yo'laklar + ko'cha chiroqlari */
+function installTrim(parent, material, parts) {
+  const batch = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, parts.length);
+  const pose = new THREE.Object3D();
+  parts.forEach(([x,y,z,w,h,d], index) => {
+    pose.position.set(x,y,z);
+    pose.scale.set(w,h,d);
+    pose.updateMatrix();
+    batch.setMatrixAt(index,pose.matrix);
+  });
+  batch.receiveShadow = true;
+  parent.add(batch);
+}
+
 export function buildUrbanBoulevard(root, colliders, { zStart = 28, zEnd = -260, roadWidth = 13 } = {}) {
   const len = zStart - zEnd;
   const zMid = (zStart + zEnd) * 0.5;
@@ -116,13 +129,21 @@ export function buildUrbanBoulevard(root, colliders, { zStart = 28, zEnd = -260,
     root.add(walk);
   }
 
-  // Oq yo'l chiziqlari
-  for (let z = zStart - 4; z > zEnd + 4; z -= 8.5) {
-    const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 3.6), lineMat);
-    dash.rotation.x = -Math.PI / 2;
-    dash.position.set(0, 0.045, z);
-    root.add(dash);
+  const paint = [];
+  for (let z = zStart - 4; z > zEnd + 4; z -= 8.5) paint.push([0,0.045,z,0.18,0.008,3.6]);
+  const iron = [];
+  for (let z = zStart - 14; z > zEnd + 8; z -= 52) {
+    for (let x = -roadWidth/2+1; x < roadWidth/2-0.5; x += 1.05) {
+      paint.push([x,0.052,z,0.5,0.008,2.5]);
+    }
+    for (const side of [-1,1]) {
+      for (let slot = 0; slot < 9; slot++) {
+        iron.push([side*(roadWidth/2-0.22),0.052,z+4+slot*0.095,0.36,0.012,0.056]);
+      }
+    }
   }
+  installTrim(root,lineMat,paint);
+  installTrim(root,poleMat,iron);
 
   // Ko'cha fonarlari
   for (let z = zStart - 10; z > zEnd + 10; z -= 34) {
@@ -221,6 +242,16 @@ export function addCityBlockBuilding(root, colliders, x, z, w = 14, h = 15, d = 
   const sideColumns = Math.max(2, Math.floor(d / 3.0));
   const frontColumns = Math.max(2, Math.floor(w / 3.0));
   const faceSign = x < 0 ? 1 : -1;
+  const shellTrim = [];
+  for (let floor = 1; floor < floors; floor++) {
+    shellTrim.push([0,3.2*floor+0.18,0,w+0.30,0.20,d+0.30]);
+  }
+  for (let column = 0; column <= sideColumns; column++) {
+    shellTrim.push([faceSign*(w/2+0.12),h/2,(column-sideColumns/2)*2.8,0.26,h,0.18]);
+  }
+  shellTrim.push([faceSign*(w/2+0.68),2.9,d*0.25,1.38,0.22,3.8],
+    [w*0.18,h+0.92,-d*0.20,w*0.29,1.4,d*0.18]);
+  installTrim(g,bMat,shellTrim);
   const windows = [[], []];
   for (let floor = 0; floor < floors; floor++) {
     const y = 2.3 + floor * 3.2;
@@ -853,6 +884,17 @@ export function buildAirportTerminalInterior(root, colliders) {
     pl.position.set(0, 7.2, z);
     root.add(skylight, pl);
   }
+
+  const ribs = [], strips = [];
+  for (let z = 12; z >= -232; z -= 8) {
+    ribs.push([0,7.95,z,33.4,0.22,0.16]);
+    for (const side of [-1,1]) {
+      ribs.push([side*16.70,4.05,z,0.20,8.1,0.25]);
+      strips.push([side*11.5,7.80,z,0.12,0.035,6.8]);
+    }
+  }
+  installTrim(root,steelMat,ribs);
+  installTrim(root,new THREE.MeshBasicMaterial({color:0xead6a9}),strips);
 
   // 1-ZONA: Ro'yxatdan o'tish peshtaxtalari (Check-in Counters, z = -15 .. -52)
   for (const cz of [-22, -36, -50]) {

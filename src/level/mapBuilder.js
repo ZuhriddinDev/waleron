@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mountainBelt, pineCrown } from './landscape.js';
 import {
   getTerrainHeight,
   getCanyonCenterX,
@@ -75,6 +76,8 @@ export function createMapHelpers(root, colliders, opts = {}) {
   sandbagGeo.rotateZ(Math.PI / 2);
   sandbagGeo.scale(1, 0.82, 1.32);
 
+  const crownGeometry = pineCrown(Boolean(opts.snow));
+  const foliage = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1 });
   const campfires = [];
   const barrels = [];
 
@@ -176,7 +179,10 @@ export function createMapHelpers(root, colliders, opts = {}) {
     // Yo'l cheti mayda toshlari va tog' o'tlari (60 FPS InstancedMesh — 2 draw call!)
     _addInstancedGroundDetail(zCenter + length * 0.46, zCenter - length * 0.46);
     // Uzoq tog' tizmalari (Atmospheric Depth)
-    _addAtmosphericHorizon(zCenter);
+    const belt = new THREE.Mesh(mountainBelt(width, length, Boolean(opts.snow)), mats.peak);
+    belt.position.z = zCenter;
+    belt.name = 'Mountain watershed';
+    root.add(belt);
 
     return mesh;
   }
@@ -220,22 +226,6 @@ export function createMapHelpers(root, colliders, opts = {}) {
     rMesh.instanceMatrix.needsUpdate = true;
     tMesh.instanceMatrix.needsUpdate = true;
     root.add(rMesh, tMesh);
-  }
-
-  function _addAtmosphericHorizon(zCenter) {
-    const ringCount = 22;
-    for (let i = 0; i < ringCount; i++) {
-      const ang = (i / ringCount) * Math.PI * 2;
-      const dist = 235 + (i % 3) * 42;
-      const peakGeo = pbr.getMountainPeakGeometry(i % 4);
-      const pk = new THREE.Mesh(peakGeo, mats.peak);
-      const h = 56 + (i % 4) * 14;
-      const rad = 49 + (i % 3) * 16;
-      pk.scale.set(rad, h, rad * 0.92);
-      pk.position.set(Math.cos(ang) * dist, -6, zCenter + Math.sin(ang) * dist);
-      pk.rotation.y = ang + i * 0.5;
-      root.add(pk);
-    }
   }
 
   function buildCanyonCliffs(zStart, zEnd, step = 7) {
@@ -361,15 +351,11 @@ export function createMapHelpers(root, colliders, opts = {}) {
     trunk.castShadow = true;
     g.add(trunk);
 
-    for (let i = 0; i < 4; i++) {
-      const r = (2.05 - i * 0.38) * scale;
-      const h = (2.3 - i * 0.18) * scale;
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), mats.leaf);
-      cone.position.y = (2.2 + i * 1.22) * scale;
-      cone.rotation.y = i * 0.85;
-      cone.castShadow = cone.receiveShadow = true;
-      g.add(cone);
-    }
+    const crown = new THREE.Mesh(crownGeometry, foliage);
+    crown.scale.setScalar(scale);
+    crown.rotation.y = x * 1.7 + z;
+    crown.castShadow = crown.receiveShadow = true;
+    g.add(crown);
     root.add(g);
     if (solid) colliders.push(makeBoxCollider(x, y + 1.5, z, 0.65 * scale, 3.0, 0.65 * scale, 'wood'));
   }
