@@ -1425,7 +1425,6 @@ export class UIManager {
                   <div class="aw-head">
                     <span class="aw-name">${w.name}</span>
                     <span class="aw-badges">
-                      <span class="aw-glb-tag">3D GLB</span>
                       ${slotBadge ? `<span class="aw-slot">${slotBadge}</span>` : modCount > 0 ? `<span class="gwt-mods">+${modCount}</span>` : ''}
                     </span>
                   </div>
