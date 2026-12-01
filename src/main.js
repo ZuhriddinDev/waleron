@@ -330,6 +330,7 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
 
   activeMission = new MissionCls({
     scene,
+    renderer,
     hud,
     ui,
     particles,
@@ -1090,7 +1091,7 @@ function gameLoop(now) {
   }
   const showVM = (state === 'PLAYING' || state === 'PAUSED') && player.alive && !inVehicle && !inCutscene;
   playableOperator.update(player, state === 'PLAYING' ? dt : 0,
-    showVM && cam === player.camera && String(currentMissionId).startsWith('oper707_'));
+    showVM && cam === player.camera && !activeMission?.btrRideActive && String(currentMissionId).startsWith('oper707_'));
   renderer.render(scene, cam, showVM ? weapons.vmScene : null, weapons.vmCamera);
   input.endFrame();
 }

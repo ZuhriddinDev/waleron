@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { setActiveTerrain, getTerrainHeight, getCanyonCenterX, hasLineOfSight, makeBoxCollider } from '../../engine/physics.js';
+import { setActiveTerrain, getTerrainHeight, getCanyonCenterX, hasLineOfSight, makeBoxCollider, rayAABB } from '../../engine/physics.js';
 import { createMapHelpers } from '../../level/mapBuilder.js';
 import { Oper707MissionBase } from './shared/oper707Shared.js';
 import { createStoryCharacter3D } from './shared/worldKit.js';
@@ -16,14 +16,88 @@ function faceNegZ(obj, target) {
   }
 }
 
+let _uzFlagTex = null;
+function getUzbekistanFlagTexture() {
+  if (_uzFlagTex) return _uzFlagTex;
+  if (typeof document === 'undefined') {
+    _uzFlagTex = new THREE.DataTexture(new Uint8Array([0, 153, 181, 255]), 1, 1);
+    _uzFlagTex.needsUpdate = true;
+    return _uzFlagTex;
+  }
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext('2d');
+  // Moviy, qizil hoshiya, oq, qizil hoshiya, yashil
+  g.fillStyle = '#0089a8';
+  g.fillRect(0, 0, 256, 41);
+  g.fillStyle = '#bd202e';
+  g.fillRect(0, 41, 256, 3);
+  g.fillStyle = '#f1f5f9';
+  g.fillRect(0, 44, 256, 40);
+  g.fillStyle = '#bd202e';
+  g.fillRect(0, 84, 256, 3);
+  g.fillStyle = '#1ca33b';
+  g.fillRect(0, 87, 256, 41);
+
+  // Yarim oy va 12 yulduz
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  g.arc(32, 20, 12, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#0089a8';
+  g.beginPath();
+  g.arc(36, 20, 10, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#ffffff';
+  const rows = [3, 4, 5];
+  rows.forEach((cnt, rIdx) => {
+    for (let i = 0; i < cnt; i++) {
+      const sx = 54 + (5 - cnt) * 9 + i * 9;
+      const sy = 10 + rIdx * 9.5;
+      g.fillRect(sx, sy, 3.2, 3.2);
+    }
+  });
+  _uzFlagTex = new THREE.CanvasTexture(c);
+  _uzFlagTex.colorSpace = THREE.SRGBColorSpace;
+  return _uzFlagTex;
+}
+
+function spinBTRWheels(btr, distanceDelta, steerAngle = 0, pitchBump = 0, rollBump = 0) {
+  if (!btr) return;
+  const spinDelta = distanceDelta / 0.56;
+  btr.wheelSpin = (btr.wheelSpin || 0) - spinDelta;
+  btr.steerAngle = steerAngle;
+  btr.hullPitch = pitchBump;
+  btr.hullRoll = rollBump;
+  const ud = btr.mesh?.userData;
+  if (!ud) return;
+  if (ud.wheels) {
+    for (const w of ud.wheels) {
+      w.spinGroup.rotation.x = btr.wheelSpin;
+      if (w.canSteer) w.steerPivot.rotation.y = steerAngle;
+    }
+  }
+  if (ud.glbWheelSpinners) {
+    for (const sp of ud.glbWheelSpinners) {
+      sp.rotation.x = btr.wheelSpin;
+    }
+  }
+  if (ud.hull) {
+    ud.hull.rotation.x = pitchBump;
+    ud.hull.rotation.z = rollBump;
+  }
+}
+
 /**
- * WALERON — KINEMATIK PROLOG: "SARIOSIYO YO‘LI" (ID: oper707_prologue, partNum: 0)
- * Ushbu kirish qismi 1-bob EMAS — u alohida Prolog bo‘lib, 4 ta uzviy sahnadan iborat:
- *  - 1-sahna (Iyun–Iyul 2000): Sariosiyo tog‘ bazasida ~54 askar safi, General nutqi va 3 marta "O‘ZBEKISTON BUYUK!"
- *  - 2-sahna: Harbiy tayyorgarlik montaji (AK, SVD, RPK, RPG parvozi, BTR va Tank manyovri, vertolyot va aloqa) + amaliy otish
- *  - 3-sahna (Iyul–Avgust 2000): Chegara buzilishi xabari, qurol olish, vertolyotga chiqish, 2 ta Mi-24 va 3 ta BTR karvoni (yuqori rakurs)
- *  - 4-sahna (2 kunlik tog‘ jangi): Qoya jangi, 1 ta vertolyotning RPG zarbasidan qulashi, 2-kun snayper qurboni,
- *             Tarpedaning RPG zarbasi (kamera raketa ortidan uchadi!) -> Tutun va vayronalar -> WALERON logotipi -> 1-bob!
+ * WALERON — REALISTIK 1-SHAXS PROLOG: "SARIOSIYO YO‘LI" (ID: oper707_prologue, partNum: 0)
+ * "Multfilm" suzuvchi 3-shaxs kameralari va qora ekran uzilishlarisiz, 100% Tarpedaning o'z ko'zi bilan (CoD MW / BF3 uslubida):
+ *  - 1-bosqich: Saf ichida Tarpedaning o'z ko'zi (360° erkin qarash), bosh ustidan Mi-24 juftligi uchib chang ko'tarishi va General nutqi.
+ *  - 2-bosqich (Qora ekransiz!): Saf tarqalib jonli poligonda nishonlarga o't ochish -> To'satdan TREVOGA SIRENASI va Uzun postidan yordam chaqirig'i!
+ *  - 3-bosqich (Qora ekransiz!): BTR-80 zirhiga chiqib tog' darasiga kirish (aylanuvchi 8x8 g'ildiraklar, dizel tutuni, Mi-8/Mi-24 havo kuzatuvi)
+ *               -> Qoyadan otilgan RPG oldingi BTRni portlatadi! Zarba to'lqini (Shockwave) + Kontuziya (Shell-Shock) -> Yerga yiqilib JONLI jangga kirish!
+ *  - 4-bosqich: Sariosiyo tog' jangi, BTR KPVT ko'magi, Mi-24 vertolyotining RPGdan qulashi.
+ *  - 5-bosqich: 2-kun tonggi tutunli dara, snayper pistirmasi va RPG zarbasi -> WALERON logotipi -> 1-bob!
  */
 export class Oper707Prologue extends Oper707MissionBase {
   constructor(ctx) {
@@ -33,26 +107,26 @@ export class Oper707Prologue extends Oper707MissionBase {
       title: 'Sariosiyo yo‘li',
       loadoutType: 'oper707',
       includeAliInSquad: false,
-      deployCaption: '◈ IYUN–IYUL 2000 · SURXONDARYO, SARIOSIYO TOG‘ BAZASI...',
+      deployCaption: '◈ IYUN–AVGUST 2000 · SURXONDARYO, SARIOSIYO–UZUN...',
       briefingLines: [
-        'PROLOG: SARIOSIYO YO‘LI (IYUN–AVGUST 2000)',
-        'Surxondaryo viloyati · Sariosiyo va Uzun tog‘ oldi harbiy bazasi',
-        'Harbiy bo‘linma tog‘li chegara hududini himoya qilish uchun tayyorgarlikka yetib keldi.',
-        'Uzun postidan kelgan yarimta xabar Tarpedaning yo‘lini o‘zgartiradi.',
+        'PROLOG: SARIOSIYO YO‘LI (YOZ 2000)',
+        'Surxondaryo viloyati · Sariosiyo harbiy bazasi va Uzun tog‘ darasi',
+        'Harbiy bo‘linma janubiy tog‘ sarhadlarini himoya qilish uchun jangovar shay holatga keltirildi.',
+        'Uzun postidan kelgan favqulodda trevoga Tarpedani to‘g‘ridan-to‘g‘ri olov ichiga olib kiradi.',
       ],
       briefingDialogues: [
-        { speaker: 'TARIXIY MA’LUMOT', text: '2000-yil yozi. Janubiy sarhadlarni mustahkamlash uchun tog‘li Sariosiyo bazasiga maxsus bo‘linmalar jamlandi.', dur: 5.2 },
+        { speaker: 'TARIXIY XRONIKA', text: '2000-yil yozi. Surxondaryoning Sariosiyo va Uzun tog‘larida tinchlikni asrash uchun og‘ir janglar boshlandi.', dur: 5.0 },
       ],
     });
 
-    this.has3DBriefing = false; // Prolog o'zining to'liq 4 sahnali kinematik kirishi bilan ochiladi
+    this.has3DBriefing = false;
 
     setActiveTerrain({
       minZ: -390,
       maxZ: 55,
       freeBounds: { minX: -52, maxX: 52, minZ: -385, maxZ: 50 },
       centerX(z) {
-        if (z > -85) return 0; // Sariosiyo harbiy bazasi tekisligi
+        if (z > -85) return 0;
         return Math.sin((z + 85) * 0.025) * 9.5;
       },
       halfWidth(z) {
@@ -62,11 +136,9 @@ export class Oper707Prologue extends Oper707MissionBase {
       },
       height(x, z) {
         if (z > -82) {
-          // Harbiy baza maydoni tekis (mashq va saf uchun)
           const edge = Math.max(0, Math.abs(x) - 36);
           return edge * edge * 0.04;
         }
-        // z = -82 dan shimolga Sariosiyo tog' yo'li va jang darasi ko'tarilib boradi
         const t = Math.min(1, (-82 - z) / 260);
         const ridge = t * t * (3 - 2 * t) * 16.5;
         const und = Math.sin(x * 0.16 + z * 0.11) * 0.45 + Math.cos(x * 0.28 - z * 0.19) * 0.22;
@@ -78,11 +150,22 @@ export class Oper707Prologue extends Oper707MissionBase {
     this.formationSoldiers = [];
     this.friendlyLine = [];
     this.propHelis = [];
+    this.flyoverHelis = [];
     this.convoyBTRs = [];
-    this.montageActors = [];
+    this.hullRiders = [];
     this.flyingRockets = [];
+    this.rangeTargets = [];
     this.skipKeyCooldown = 0;
-    this.rangeHits = 0;
+    this.rangeShotCount = 0;
+    this.alarmTriggered = false;
+    this.btrRideActive = false;
+    this.btrRideTime = 0;
+    this.btrLeadZ = -8;
+    this.ambushRocketLaunched = false;
+    this.concussionTimer = 0;
+    this.wreckedBtrPos = null;
+    this.supportBtr = null;
+    this.supportBtrFireCd = 0.8;
     this.heliDownTriggered = false;
     this.crashingGunship = null;
     this.sniperTargetPos = new THREE.Vector3(4.5, 0, -352);
@@ -94,29 +177,32 @@ export class Oper707Prologue extends Oper707MissionBase {
 
   dispose() {
     this.openingTransition = false;
+    sound.stopBaseSiren();
+    sound.stopVehicleEngine();
     this.film.dispose();
     super.dispose();
   }
 
   _buildEnvironment() {
-    this.scene.background = new THREE.Color(0x7c909e);
-    this.scene.fog = new THREE.FogExp2(0xa4a69c, 0.0048);
+    // 2000-yil yozgi Surxondaryo: quyosh kuydirgan changli-oxra osmon va og'ir tog' sarobi (multfilm ko'k rang EMAS!)
+    this.scene.background = new THREE.Color(0xb7a68e);
+    this.scene.fog = new THREE.FogExp2(0xb2a189, 0.0052);
 
-    const hemi = new THREE.HemisphereLight(0xc7d9ee, 0x696050, 1.58);
-    const sun = new THREE.DirectionalLight(0xffd09a, 2.55);
-    sun.position.set(76, 52, 23);
+    const hemi = new THREE.HemisphereLight(0xeadbc5, 0x5c5040, 1.42);
+    const sun = new THREE.DirectionalLight(0xffcb8c, 2.75);
+    sun.position.set(78, 48, 26);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;
-    sc.left = -110; sc.right = 110; sc.top = 110; sc.bottom = -110; sc.near = 5; sc.far = 310;
+    sc.left = -115; sc.right = 115; sc.top = 115; sc.bottom = -115; sc.near = 5; sc.far = 320;
     this.root.add(hemi, sun);
     this.sunLight = sun;
     this.hemiLight = hemi;
 
     this.map = createMapHelpers(this.root, this.colliders, {
-      rockColor: 0x59626e,
-      cliffColor: 0x404954,
-      leafColor: 0x25442b,
+      rockColor: 0x625c52,
+      cliffColor: 0x4b463e,
+      leafColor: 0x3b4a2e,
     });
     this.barrels = this.map.barrels;
 
@@ -126,97 +212,120 @@ export class Oper707Prologue extends Oper707MissionBase {
       zCenter: -175,
       segX: 92,
       segZ: 280,
-      groundColor: 0x585e4e,
+      groundColor: 0x69604d,
       cliffRise: 2.4,
     });
-    this.map.buildCanyonCliffs(-85, -380, 8.0);
+    this.map.buildCanyonCliffs(-85, -380, 8.2);
 
-    // === 1. SARIOSIYO HARBIY BAZASI (z = +36 .. -80) ===
+    // === 1. SARIOSIYO DALA HARBIY BAZASI (Eskirgan beton plitalar va changli saf maydoni) ===
     const paradeGround = new THREE.Mesh(
-      new THREE.PlaneGeometry(56, 68),
+      new THREE.PlaneGeometry(54, 66),
       this.map.mats.concrete
     );
     const pavingUV = paradeGround.geometry.attributes.uv;
-    for (let i = 0; i < pavingUV.count; i++) pavingUV.setXY(i, pavingUV.getX(i) * 8, pavingUV.getY(i) * 10);
+    for (let i = 0; i < pavingUV.count; i++) pavingUV.setXY(i, pavingUV.getX(i) * 9, pavingUV.getY(i) * 11);
     paradeGround.rotation.x = -Math.PI / 2;
     paradeGround.position.set(0, 0.03, -8);
     paradeGround.receiveShadow = true;
     this.root.add(paradeGround);
+
     const stripes = new THREE.InstancedMesh(
-      new THREE.PlaneGeometry(0.13, 1.65),
-      new THREE.MeshStandardMaterial({ color: 0xb99a5d, roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -1 }),
+      new THREE.PlaneGeometry(0.12, 1.6),
+      new THREE.MeshStandardMaterial({ color: 0x9c8454, roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -1 }),
       20
     );
     const stripe = new THREE.Object3D();
     stripe.rotation.x = -Math.PI / 2;
     for (let i = 0; i < 20; i++) {
-      stripe.position.set(i < 10 ? -22 : 22, 0.035, -35 + (i % 10) * 5.5);
+      stripe.position.set(i < 10 ? -21 : 21, 0.035, -35 + (i % 10) * 5.5);
       stripe.updateMatrix();
       stripes.setMatrixAt(i, stripe.matrix);
     }
     this.root.add(stripes);
 
-    // A silent roadside radio anchors the opening shot in the actual valley.
-    const relay = new THREE.Group();
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.29, 0.22), this.map.mats.darkIron);
-    box.position.y = 0.15;
-    const aerial = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.012, 0.68, 6), this.map.mats.steel);
-    aerial.position.set(-0.18, 0.62, 0);
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.021, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffaa54 }));
-    lamp.position.set(0.15, 0.2, 0.12);
-    relay.add(box, aerial, lamp);
-    const relayX = getCanyonCenterX(-167);
-    relay.position.set(relayX, getTerrainHeight(relayX, -167), -167);
-    this.root.add(relay);
-
-    // Shtab kazarmasi, kuzatuv minoralari va qurol ombori
+    // Shtab bunkeri, kuzatuv minoralari va qum-qopli poligon istehkomi
     this.map.addBunker(0, 32);
-    this.map.addWatchtower(-26, 26, 5.8);
+    this.map.addWatchtower(-26, 24, 5.8);
     this.map.addWatchtower(26, -38, 5.8);
-    this.map.addSandbagWall(-14, -42, 5.5, 0.05);
-    this.map.addSandbagWall(14, -42, 5.5, -0.05);
+    this.map.addSandbagWall(-9.5, -42, 5.5, 0.04);
+    this.map.addSandbagWall(-1.5, -42, 5.5, 0.0);
+    this.map.addSandbagWall(7.5, -42, 5.5, -0.04);
 
-    // O'zbekiston bayrog'i ustuni (Shtab oldida)
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 9.5, 8), this.map.mats.steel);
-    pole.position.set(-7.5, 4.75, 24);
-    const fBlue = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.42, 0.04), new THREE.MeshBasicMaterial({ color: 0x0099b5 }));
-    fBlue.position.set(-6.4, 9.1, 24);
-    const fWhite = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.42, 0.04), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    fWhite.position.set(-6.4, 8.66, 24);
-    const fGreen = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.42, 0.04), new THREE.MeshBasicMaterial({ color: 0x1eb53a }));
-    fGreen.position.set(-6.4, 8.22, 24);
-    this.root.add(pole, fBlue, fWhite, fGreen);
+    // Shamolda haqiqiy matodek to'lqinlanib hilpiraydigan O'zbekiston bayrog'i!
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.085, 9.6, 10), this.map.mats.steel);
+    pole.position.set(-7.5, 4.8, 22);
+    pole.castShadow = true;
+    const flagGeo = new THREE.PlaneGeometry(2.35, 1.18, 18, 8);
+    const flagMat = new THREE.MeshStandardMaterial({
+      map: getUzbekistanFlagTexture(),
+      roughness: 0.78,
+      metalness: 0.04,
+      side: THREE.DoubleSide,
+    });
+    this.flagMesh = new THREE.Mesh(flagGeo, flagMat);
+    this.flagMesh.position.set(-6.32, 8.85, 22);
+    this.flagBasePositions = Float32Array.from(flagGeo.attributes.position.array);
+    this.root.add(pole, this.flagMesh);
 
-    // Qurol tarqatish stoli (Armory Rack: AK, SVD, PKM, RPG qutilari)
-    this.armoryPos = new THREE.Vector3(-10.5, 0, -22);
-    const rackTable = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.95, 1.4), this.map.mats.wood);
-    rackTable.position.set(-10.5, 0.48, -22);
+    // Qurol-aslaha stoli va o'q-dori qutisi
+    this.armoryPos = new THREE.Vector3(-8.5, 0, -24);
+    const rackTable = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.92, 1.35), this.map.mats.wood);
+    rackTable.position.set(-8.5, 0.46, -24);
     rackTable.castShadow = true;
     this.root.add(rackTable);
-    this.colliders.push(makeBoxCollider(-10.5, 0.48, -22, 5.6, 0.95, 1.4, 'wood'));
-    this.ammoCrates.addCrate(-14.2, -22);
+    this.colliders.push(makeBoxCollider(-8.5, 0.46, -24, 5.2, 0.92, 1.35, 'wood'));
+    this.ammoCrates.addCrate(-12.2, -24);
+    this.ammoCrates.addCrate(2.6, -41.2);
 
-    // Poligon otish nishonlari (z = -62 .. -76)
+    // Realistik harbiy faner ko'krak-bo'y nishonlari (yorqin multfilm qizil taxta EMAS — o'q tekkanda yiqiladi!)
     this.rangeTargets = [];
-    for (const tx of [-8, -2.5, 3.0, 8.5]) {
+    const targetMat = new THREE.MeshStandardMaterial({ color: 0x3b4238, roughness: 0.88 });
+    const postMat = this.map.mats.wood;
+    for (const tx of [-8.0, -2.6, 2.8, 8.2]) {
       const ty = getTerrainHeight(tx, -68);
-      const stand = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.65, 0.16), new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.6 }));
-      stand.position.set(tx, ty + 0.95, -68);
-      stand.castShadow = true;
-      this.root.add(stand);
-      this.map.addBarrel(tx, -67.2);
-      this.rangeTargets.push(stand);
-    }
+      this.map.addSandbagWall(tx, -66.6, 2.2, 0);
+      const pivot = new THREE.Group();
+      pivot.position.set(tx, ty + 0.35, -68);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.95, 0.10), postMat);
+      post.position.y = 0.45;
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.72, 0.06), targetMat);
+      torso.position.y = 1.02;
+      torso.castShadow = true;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.06), targetMat);
+      head.position.y = 1.52;
+      const ring = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.20, 0.24),
+        new THREE.MeshBasicMaterial({ color: 0xd6cbb5, side: THREE.DoubleSide })
+      );
+      ring.position.set(0, 1.05, 0.036);
+      pivot.add(post, torso, head, ring);
+      this.root.add(pivot);
 
-    // === 2. TOG' JANGI HUDUDI (z = -210 .. -365) ===
-    for (let z = -115; z >= -355; z -= 20) {
+      this.rangeTargets.push({
+        pivot,
+        down: false,
+        recoverTimer: 0,
+        aabb: {
+          minx: tx - 0.38, maxx: tx + 0.38,
+          miny: ty + 0.65, maxy: ty + 2.05,
+          minz: -68.25, maxz: -67.75,
+        },
+      });
+    }
+    this.map.addBarrel(10.8, -67.5);
+
+    // === 2. SARIOSIYO TOG' DARASI VA JANG MAYDONI (z = -95 .. -365) ===
+    for (let z = -105; z >= -355; z -= 18) {
       const cx = getCanyonCenterX(z);
-      this.map.addBoulder(cx - 5.6, z, 2.1, 1.6, 1.9);
-      this.map.addBoulder(cx + 5.8, z - 8, 2.0, 1.5, 1.8);
-      this.map.addTree(cx - 11.5, z - 3, 1.05);
-      this.map.addTree(cx + 11.8, z + 4, 1.0);
+      this.map.addBoulder(cx - 5.8, z, 2.2, 1.7, 2.0);
+      this.map.addBoulder(cx + 6.0, z - 8, 2.1, 1.6, 1.9);
+      this.map.addTree(cx - 11.8, z - 3, 1.05);
+      this.map.addTree(cx + 12.0, z + 4, 1.0);
     }
 
+    // Pistirma nuqtasidagi qoya panalari (z = -216 .. -242)
+    const ambushCx = getCanyonCenterX(-216);
+    this.map.addBoulder(ambushCx + 3.4, -216.5, 2.4, 1.65, 2.1);
     const battleCx = getCanyonCenterX(-255);
     this.map.addSandbagWall(battleCx - 3.6, -242, 4.6, 0.12);
     this.map.addSandbagWall(battleCx + 3.6, -242, 4.6, -0.12);
@@ -224,13 +333,40 @@ export class Oper707Prologue extends Oper707MissionBase {
     this.map.addSandbagWall(getCanyonCenterX(-298) - 3.2, -298, 4.4, 0.08);
     this.ammoCrates.addCrate(getCanyonCenterX(-298) - 1.5, -296);
 
-    // 4-sahna yakunidagi baland qoya snayper uyasi (z = -352)
+    // 2-kun yakunidagi baland qoya snayper minorasi (z = -352)
     const snCx = getCanyonCenterX(-352) + 3.5;
     const snY = getTerrainHeight(snCx, -352);
     this.sniperTargetPos.set(snCx, snY + 3.2, -352);
     this.map.addWatchtower(snCx, -352, 4.8);
     this.map.addSandbagWall(snCx, -346, 4.5, 0);
     this.map.addBarrel(snCx - 1.4, -350);
+  }
+
+  raycastTargets(origin, dir, maxDist) {
+    if (this.sector !== 2) return null;
+    let bestT = maxDist;
+    let bestTarget = null;
+    for (const rt of this.rangeTargets) {
+      if (rt.down) continue;
+      const t = rayAABB(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, rt.aabb, bestT);
+      if (t >= 0 && t < bestT) {
+        bestT = t;
+        bestTarget = rt;
+      }
+    }
+    if (!bestTarget) return null;
+    bestTarget.down = true;
+    bestTarget.recoverTimer = 3.2;
+    bestTarget.pivot.rotation.x = -Math.PI / 2.2;
+    const hitPoint = origin.clone().addScaledVector(dir, bestT);
+    sound.bulletImpact(hitPoint, 'metal');
+    const headY = bestTarget.aabb.maxy - 0.34;
+    this._recordRangeProgress(2);
+    return {
+      point: hitPoint,
+      headshot: hitPoint.y >= headY,
+      friendly: false,
+    };
   }
 
   _clearSceneProps() {
@@ -240,8 +376,12 @@ export class Oper707Prologue extends Oper707MissionBase {
     this.friendlyLine = [];
     for (const h of this.propHelis) this.root.remove(h.mesh);
     this.propHelis = [];
-    for (const m of this.montageActors) this.root.remove(m.mesh);
-    this.montageActors = [];
+    for (const fh of this.flyoverHelis) this.root.remove(fh.mesh);
+    this.flyoverHelis = [];
+    for (const r of this.hullRiders) {
+      if (r.mesh.parent) r.mesh.parent.remove(r.mesh);
+    }
+    this.hullRiders = [];
     for (const r of this.flyingRockets) this.root.remove(r.mesh);
     this.flyingRockets = [];
     if (this.generalActor) {
@@ -257,71 +397,366 @@ export class Oper707Prologue extends Oper707MissionBase {
       this.rpgFollowRocket = null;
     }
     this.crashingGunship = null;
+    this.btrRideActive = false;
+    this.wreckedBtrPos = null;
+    this.supportBtr = null;
   }
 
   _spawnBaseFormationAndVehicles() {
     this._clearSceneProps();
     this.vehicles.dispose();
 
-    // 54 nafar askar (6 qator x 9 ustun) — jonli nafas olish va qurol ushlash animatsiyasi bilan!
+    // Safdagi askarlar — oldingi markaziy joy (r=4, c=4 -> x=0, z=-7.6) AYNAN TARPEDA UCHUN BO'SH QOLDIRILADI!
     const weaponsPool = ['ak74', 'ak74', 'svd', 'pkm', 'rpg', 'ak74'];
-    for (let r = 0; r < 6; r++) {
+    for (let r = 0; r < 5; r++) {
       for (let c = 0; c < 9; c++) {
-        const sx = (c - 4) * 1.85;
-        const sz = 2.0 - r * 2.15;
+        if (r === 4 && c === 4) continue; // Tarpedaning o'z safdagi o'rni!
+        const sx = (c - 4) * 1.82;
+        const sz = 0.5 - r * 2.05;
         const sy = getTerrainHeight(sx, sz);
-        const wep = weaponsPool[(r + c) % weaponsPool.length];
+        const isSiroj = r === 4 && c === 3;
+        const wep = isSiroj ? 'svd' : weaponsPool[(r + c) % weaponsPool.length];
         const mesh = buildAnatomicalSoldier({
-          role: r === 0 && c === 4 ? 'siroj' : 'ally_assault',
+          role: isSiroj ? 'siroj' : 'ally_assault',
           weaponId: wep,
-          cacheKey: `prol_form_${wep}_${(r + c) % 3}`,
+          cacheKey: isSiroj ? 'prol_siroj_svd' : `prol_form_${wep}_${(r + c) % 3}`,
         });
         mesh.position.set(sx, sy, sz);
-        mesh.rotation.y = 0; // Shimolga / General tomonga qarab (+Z emas, -Z general z = -14 da turadi!)
+        mesh.rotation.y = 0;
         this.root.add(mesh);
         this.formationSoldiers.push({
           mesh,
-          baseX: sx,
-          baseZ: sz,
+          targetPos: new THREE.Vector3(sx, sy, sz),
+          moveSpeed: 0,
+          faceYaw: 0,
           seed: r * 3.1 + c * 1.3,
           wep,
+          isRangeShooter: false,
         });
       }
     }
 
-    // General (z = -14 da askarlarga yuzlanib turadi, rotation.y = Math.PI -> +Z ga qaraydi)
+    // General saf oldiga yurib keladi (Tarpedaning shundoq 4.5m ro'parasida!)
     this.generalActor = createStoryCharacter3D('general');
-    this.generalActor.position.set(0, getTerrainHeight(0, -16.5), -16.5);
+    this.generalActor.position.set(0, getTerrainHeight(0, -17.2), -17.2);
     this.generalActor.rotation.y = Math.PI;
     this.root.add(this.generalActor);
 
-    // Yon qanotlarda 3 ta BTR va 2 ta Tank
+    // Chap qanotda motorlari qizib turgan 3 ta BTR-80 karvoni va o'ngda 2 ta T-72 Tank
     this.convoyBTRs = [
-      this.vehicles.addBTR({ x: -18.5, z: 4, ry: 0, faction: 'ally', holdPosition: true }),
-      this.vehicles.addBTR({ x: -18.5, z: -8, ry: 0, faction: 'ally', holdPosition: true }),
-      this.vehicles.addBTR({ x: -18.5, z: -20, ry: 0, faction: 'ally', holdPosition: true }),
+      this.vehicles.addBTR({ x: -16.5, z: -22, ry: 0, faction: 'ally', holdPosition: true }),
+      this.vehicles.addBTR({ x: -16.5, z: -10, ry: 0, faction: 'ally', holdPosition: true }),
+      this.vehicles.addBTR({ x: -16.5, z: 2, ry: 0, faction: 'ally', holdPosition: true }),
     ];
-    this.baseTank1 = this.vehicles.addTank({ x: 19.5, z: 0, ry: 0, faction: 'ally', holdPosition: true });
-    this.baseTank2 = this.vehicles.addTank({ x: 19.5, z: -14, ry: 0, faction: 'ally', holdPosition: true });
+    this.baseTank1 = this.vehicles.addTank({ x: 19.5, z: -2, ry: 0, faction: 'ally', holdPosition: true });
+    this.baseTank2 = this.vehicles.addTank({ x: 19.5, z: -16, ry: 0, faction: 'ally', holdPosition: true });
 
-    // Vertolyot maydonchasida 1 ta Mi-8 desant vertolyoti va 2 ta Mi-24/Mi-35M zarba vertolyoti
+    // Vertolyot maydonchasida Mi-8 va 2 ta pastlab uchib o'tuvchi Mi-24 zarba vertolyoti
     const mi8 = buildMi8TransportMesh('ally');
     mi8.position.set(22, getTerrainHeight(22, -32) + 1.35, -32);
     this.root.add(mi8);
+    this.propHelis.push({ mesh: mi8, rotorSpd: 14.0, kind: 'mi8' });
 
-    const mi24A = buildMi24Mesh('ally');
-    mi24A.position.set(-22, getTerrainHeight(-22, -34) + 1.65, -34);
-    this.root.add(mi24A);
+    for (let i = 0; i < 2; i++) {
+      const hind = buildMi24Mesh('ally');
+      hind.position.set(-7 + i * 14, 17.5 + i * 2.5, 58 + i * 22);
+      hind.rotation.x = -0.09;
+      this.root.add(hind);
+      this.flyoverHelis.push({ mesh: hind, speed: 30 + i * 2, baseX: -7 + i * 14, alt: 17.5 + i * 2.5 });
+    }
+  }
 
-    const mi24B = buildMi24Mesh('ally');
-    mi24B.position.set(-22, getTerrainHeight(-22, -52) + 1.65, -52);
-    this.root.add(mi24B);
+  _assignRangeDrillPositions() {
+    for (let i = 0; i < this.formationSoldiers.length; i++) {
+      const s = this.formationSoldiers[i];
+      s.isRangeShooter = false;
+      if (i < 6) {
+        const tx = i < 3 ? (-10.2 + i * 2.1) : (4.2 + (i - 3) * 2.1);
+        s.targetPos.set(tx, getTerrainHeight(tx, -41.2), -41.2);
+        s.moveSpeed = 3.8 + (i % 3) * 0.4;
+        s.faceYaw = 0;
+        s.isRangeShooter = true;
+      } else if (i < 18) {
+        const k = i - 6;
+        const tx = 15.5 + (k % 3) * 1.7;
+        const tz = -25 - Math.floor(k / 3) * 2.3;
+        s.targetPos.set(tx, getTerrainHeight(tx, tz), tz);
+        s.moveSpeed = 3.4;
+        s.faceYaw = -Math.PI / 2;
+      } else {
+        const k = i - 18;
+        const tx = -24 + (k % 5) * 1.9;
+        const tz = 4 - Math.floor(k / 5) * 3.2;
+        s.targetPos.set(tx, getTerrainHeight(tx, tz), tz);
+        s.moveSpeed = 3.2;
+        s.faceYaw = 0.35;
+      }
+    }
+  }
 
-    this.propHelis.push(
-      { mesh: mi8, rotorSpd: 3.5, kind: 'mi8' },
-      { mesh: mi24A, rotorSpd: 4.0, kind: 'mi24_1' },
-      { mesh: mi24B, rotorSpd: 4.0, kind: 'mi24_2' }
-    );
+  _transitionToRangeLive() {
+    if (this.sector !== 1) return;
+    this.sector = 2;
+    this.sceneTimer = 0;
+    this.rangeShotCount = 0;
+    this.alarmTriggered = false;
+    this.film.hide();
+    this.saveCheckpoint(2);
+
+    this._assignRangeDrillPositions();
+    if (this.generalActor) {
+      this.generalActor.rotation.y = -0.5;
+    }
+
+    this.pickups.spawnDroppedWeapon({ weaponId: 'svd', pos: new THREE.Vector3(-10.0, 1.0, -24), yaw: 0.15 });
+    this.pickups.spawnDroppedWeapon({ weaponId: 'pkm', pos: new THREE.Vector3(-8.5, 1.0, -24), yaw: 0.0 });
+    this.pickups.spawnDroppedWeapon({ weaponId: 'rpg', pos: new THREE.Vector3(-7.0, 1.0, -24), yaw: -0.15 });
+
+    this.hud.showToast('SAF TARQALDI · POLIGON MARRASIGA BORIB NISHONLARGA O‘T OCHING');
+    this.hud.setObjective('POLIGON MARRASIDAN NISHONLARGA O‘T OCHING (0/3)', new THREE.Vector3(0, 1.2, -42));
+    this.radio.play([
+      { delay: 250, speaker: 'SIROJ PO‘LATOV', text: '"Tarpeda, yur poligonga! Qurol stolidan o‘q-dori olib nishonlarni tekshirib olamiz."', dur: 4.3 },
+    ]);
+  }
+
+  _recordRangeProgress(points = 1) {
+    if (this.sector !== 2 || this.alarmTriggered) return;
+    this.rangeShotCount = Math.min(3, this.rangeShotCount + points);
+    this.hud.setObjective(`POLIGON MARRASIDAN NISHONLARGA O‘T OCHING (${this.rangeShotCount}/3)`, new THREE.Vector3(0, 1.2, -68));
+    if (this.rangeShotCount >= 3) {
+      this._triggerLiveBorderAlarm();
+    }
+  }
+
+  _triggerLiveBorderAlarm() {
+    if (this.alarmTriggered) return;
+    this.alarmTriggered = true;
+    this.sector = 3;
+    this.sceneTimer = 0;
+    this.saveCheckpoint(3);
+
+    sound.startBaseSiren();
+    setTimeout(() => sound.stopBaseSiren(), 6200);
+    this.player.refillAllAmmo();
+    this.player.addShake(0.18);
+
+    // Barcha poligon askarlari mashqni tashlab BTR va Mi-8 bortiga yuguradi!
+    for (let i = 0; i < this.formationSoldiers.length; i++) {
+      const s = this.formationSoldiers[i];
+      s.isRangeShooter = false;
+      s.moveSpeed = 5.4 + (i % 3) * 0.5;
+      if (i % 2 === 0) {
+        const bIdx = i % 3;
+        const btr = this.convoyBTRs[bIdx];
+        const tx = (btr ? btr.pos.x : -16.5) + 2.6 + (i % 2) * 0.9;
+        const tz = (btr ? btr.pos.z : -10) + ((i % 3) - 1) * 1.4;
+        s.targetPos.set(tx, getTerrainHeight(tx, tz), tz);
+        s.faceYaw = Math.PI / 2;
+      } else {
+        s.targetPos.set(18.5 + (i % 3) * 1.2, 0, -29 - (i % 4) * 1.3);
+        s.faceYaw = -Math.PI / 2;
+      }
+    }
+    for (const h of this.propHelis) h.rotorSpd = 28;
+
+    const boardBtr = this.convoyBTRs[1] || this.convoyBTRs[0];
+    const boardPos = boardBtr ? boardBtr.pos.clone().add(new THREE.Vector3(2.4, 0, 0)) : new THREE.Vector3(-14.2, 0, -10);
+
+    this.hud.showToast('⚠ FAVQULODDA TREVOGA: UZUN CHEGARA POSTIGA HUJUM BO‘LDI!');
+    this.hud.setObjective('SHOSHILINCH: ZIRHLI BTR-80 KARVONIGA YUGURING VA CHIQING [E]', boardPos);
+
+    this.radio.clear();
+    this.radio.play([
+      { delay: 150, mystery: true, speaker: 'UZUN POSTI (ALOQA)', text: '"Sariosiyo!! Uzun darasidan og‘ir qurolli guruh o‘tdi — post o‘t ichida, yordam bering—!"', dur: 4.5 },
+      { delay: 4900, speaker: 'GENERAL', text: '"Jangovar trevoga!! Mashg‘ulot to‘xtatilsin — barcha guruhlar darhol BTR karvoni va vertolyotlarga chiqsin!"', dur: 4.8 },
+    ]);
+
+    this.interactables = [];
+    this.addInteractable({
+      pos: boardPos,
+      radius: 5.8,
+      label: 'BTR-80 ZIRHIGA CHIQISH (SARIOSIYO DARASIGA YURISH)',
+      onUse: () => this._beginFirstPersonBTRConvoyRide(),
+    });
+  }
+
+  _beginFirstPersonBTRConvoyRide() {
+    if (this.btrRideActive) return;
+    this.btrRideActive = true;
+    this.btrRideTime = 0;
+    this.btrLeadZ = -22;
+    this.ambushRocketLaunched = false;
+    this.cutsceneCamera = null; // 100% Tarpedaning o'z 1-shaxs ko'zi — erkin 360° qarash!
+
+    sound.stopBaseSiren();
+    sound.startVehicleEngine(false);
+    this.interactables = [];
+    this.hud.setInteractPrompt(null);
+    this.player.crouched = true;
+    this.player.yaw = 0;
+    this.player.pitch = -0.02;
+
+    // BTR ustida Tarpeda yonida Siroj va desant askari zirhga o'rnashib o'tiradi
+    const playerBtr = this.convoyBTRs[1];
+    if (playerBtr) {
+      const sirojRider = buildAnatomicalSoldier({ role: 'siroj', weaponId: 'svd', cacheKey: 'prol_rider_siroj' });
+      sirojRider.position.set(-0.68, 1.86, 1.25);
+      sirojRider.rotation.y = 0.08;
+      playerBtr.mesh.add(sirojRider);
+      updateSoldierAnimation(sirojRider.userData, { dt: 0.016, speed: 0, crouched: true, aiming: true, idleSeed: 1.2 });
+      this.hullRiders.push({ mesh: sirojRider, seed: 1.2 });
+    }
+    const leadBtr = this.convoyBTRs[0];
+    if (leadBtr) {
+      for (const [rx, rz, wep] of [[-0.65, 0.9, 'ak74'], [0.65, 1.3, 'pkm']]) {
+        const rm = buildAnatomicalSoldier({ role: 'ally_assault', weaponId: wep, cacheKey: `prol_rider_${wep}` });
+        rm.position.set(rx, 1.86, rz);
+        leadBtr.mesh.add(rm);
+        updateSoldierAnimation(rm.userData, { dt: 0.016, speed: 0, crouched: true, aiming: true, idleSeed: rx });
+        this.hullRiders.push({ mesh: rm, seed: rx + 2 });
+      }
+    }
+
+    // Havoda dara bo'ylab karvon tepasidan uchib boruvchi Mi-8 va 2 ta Mi-24
+    this.flyoverHelis.forEach((fh) => this.root.remove(fh.mesh));
+    this.flyoverHelis = [];
+    for (let i = 0; i < 2; i++) {
+      const hind = buildMi24Mesh('ally');
+      this.root.add(hind);
+      this.flyoverHelis.push({ mesh: hind, offsetX: i === 0 ? -7.5 : 8.2, offsetZ: i === 0 ? -16 : 6, alt: 18 + i * 3.5 });
+    }
+
+    this.film.show('UZUN DARASI · AVGUST 2000', 'Aloqa uzildi');
+    this.hud.setObjective('BTR-80 KARVONIDA SARIOSIYO DARASIGA KIRISH — QOYALARNI KUZATING');
+    this.hud.showToast('ZIRHLI KARVON TOG‘ DARASIGA KIRDI · ATROFGA SICHQONCHA BILAN QARANG');
+
+    this.radio.clear();
+    this.radio.play([
+      { delay: 300, speaker: 'KARVON KOMANDIRI', text: '"Zirh ustidagi guruh — mahkam ushlang! Uzun darasiga kiryapmiz, Mi-24 juftligi tepamizdan yopib boryapti!"', dur: 4.8 },
+      { delay: 5600, speaker: 'SIROJ PO‘LATOV', text: '"Tarpeda, qoyalarning ustiga qara... juda jimjit. Bu yerda nimadir noto‘g‘ri..."', dur: 4.4 },
+    ]);
+  }
+
+  _detonateLiveConvoyAmbush(hitPos) {
+    this.btrRideActive = false;
+    this.film.hide();
+    sound.stopVehicleEngine();
+
+    // Kuchli RPG portlashi + Zarba to'lqini + Kontuziya (quloq chiyillashi va bo'g'iq tovush)!
+    this.particles.spawnExplosion(hitPos, 3.1, 'rpg');
+    sound.explosion(hitPos);
+    sound.shellShock?.(3.6);
+    this.renderer?.triggerShockwave?.(1.3);
+    this.hud.showFlash(0.65);
+    this.player.addShake(1.25);
+    this.concussionTimer = 1.85;
+
+    // 1-BTR (oldingi mashina) yonib to'xtaydi va qora tutun chiqaruvchi haqiqiy zirhli panaga aylanadi!
+    const leadBtr = this.convoyBTRs[0];
+    if (leadBtr) {
+      leadBtr.yaw = -0.32;
+      leadBtr.mesh.rotation.y = -0.32;
+      leadBtr.syncCollider?.();
+      this.wreckedBtrPos = leadBtr.pos.clone();
+    }
+
+    // 2-BTR (sizning mashinangiz) keskin tormoz berib qiyshayib to'xtaydi va KPVT minorasidan o't ochishga tayyor turadi!
+    const playerBtr = this.convoyBTRs[1];
+    if (playerBtr) {
+      playerBtr.yaw = 0.28;
+      playerBtr.mesh.rotation.y = 0.28;
+      playerBtr.syncCollider?.();
+      this.supportBtr = playerBtr;
+    }
+    for (const r of this.hullRiders) {
+      if (r.mesh.parent) r.mesh.parent.remove(r.mesh);
+    }
+    this.hullRiders = [];
+    for (const fh of this.flyoverHelis) this.root.remove(fh.mesh);
+    this.flyoverHelis = [];
+    for (const h of this.propHelis) this.root.remove(h.mesh);
+    this.propHelis = [];
+    for (const s of this.formationSoldiers) this.root.remove(s.mesh);
+    this.formationSoldiers = [];
+
+    // O'yinchi portlash to'lqinidan BTR yonidagi qoya tosh panasiga yiqilib tushadi — QORA EKRANSIZ!
+    const dropZ = playerBtr ? playerBtr.pos.z + 1.5 : -215;
+    const dropX = getCanyonCenterX(dropZ) + 2.2;
+    this.player.pos.set(dropX, getTerrainHeight(dropX, dropZ), dropZ);
+    this.player.vel.set(0, 0, 0);
+    this.player.crouched = true;
+
+    this._activateSector4Battle(true);
+  }
+
+  _activateSector4Battle(fromSeamlessAmbush = false) {
+    this.sector = 4;
+    this.sceneTimer = 0;
+    this.cutsceneCamera = null;
+    this.heliDownTriggered = false;
+    this.crashingGunship = null;
+    this.saveCheckpoint(4);
+
+    if (!fromSeamlessAmbush) {
+      this._clearSceneProps();
+      this.vehicles.dispose();
+      this.helis.dispose();
+      const startCx = getCanyonCenterX(-216);
+      this.player.reset(new THREE.Vector3(startCx + 1.8, getTerrainHeight(startCx + 1.8, -216), -216), 0);
+      this.player.refillAllAmmo();
+
+      const wreckX = getCanyonCenterX(-228) - 1.2;
+      const wreckBtr = this.vehicles.addBTR({ x: wreckX, z: -228, ry: -0.32, faction: 'ally', holdPosition: true });
+      this.wreckedBtrPos = wreckBtr.pos.clone();
+      const supX = getCanyonCenterX(-215) - 2.0;
+      this.supportBtr = this.vehicles.addBTR({ x: supX, z: -215, ry: 0.28, faction: 'ally', holdPosition: true });
+    }
+
+    this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: false });
+
+    // Qoyalarda panada o't ochayotgan safdosh askarlar
+    for (const [fx, fz, wep] of [[-5.2, -228, 'ak74'], [5.4, -230, 'pkm'], [-4.4, -242, 'svd'], [4.8, -244, 'ak74']]) {
+      const wx = getCanyonCenterX(fz) + fx;
+      const wy = getTerrainHeight(wx, fz);
+      const m = buildAnatomicalSoldier({ role: 'ally_assault', weaponId: wep, cacheKey: `prol_ally_${wep}` });
+      m.position.set(wx, wy, fz);
+      this.root.add(m);
+      this.friendlyLine.push({ mesh: m, weaponId: wep, fireCd: 0.5 + Math.random() * 0.7, seed: Math.random() * 5 });
+    }
+
+    // 2 ta Mi-24 zarba vertolyoti: 1-si havo ko'magida, 2-si dushman RPG raketasidan urib tushiriladi!
+    this.helis.spawnOrbitingGunship({
+      center: new THREE.Vector3(getCanyonCenterX(-275), getTerrainHeight(0, -275), -275),
+      radius: 42,
+      altitude: 25,
+      duration: 180,
+    });
+
+    const gunship2 = buildMi24Mesh('ally');
+    gunship2.position.set(getCanyonCenterX(-265) - 18, getTerrainHeight(0, -265) + 25, -250);
+    this.root.add(gunship2);
+    this.gunship2Obj = gunship2;
+
+    const wave1 = [];
+    const positions = [
+      [-4, -256, 'assault'], [4.5, -260, 'rpg'], [-6.5, -268, 'sniper'], [2.5, -274, 'heavy'],
+      [-3.5, -284, 'assault'], [5.5, -288, 'rpg'], [0, -294, 'assault'], [-5.2, -302, 'sniper'],
+      [4.2, -308, 'heavy'], [-2.0, -314, 'assault'],
+    ];
+    for (const [ox, ez, role] of positions) {
+      const ex = getCanyonCenterX(ez) + ox;
+      wave1.push({ x: ex, z: ez, role });
+    }
+    this.spawner.spawnWave(wave1);
+
+    this.hud.showToast('PISTIRMA! TOSH PANASIDAN QOYADAGI JANGARILARNI YO‘Q QILING!');
+    this.hud.setObjective('QOYADAGI DUSHMAN MARRALARINI TOR-MOR ETING', new THREE.Vector3(getCanyonCenterX(-285), getTerrainHeight(0, -285), -285));
+
+    this.radio.clear();
+    this.radio.play([
+      { delay: 200, speaker: 'SIROJ PO‘LATOV', text: '"Pistirma!! Oldingi BTR urildi — Tarpeda, ko‘zingni och, tosh orqasiga o‘t! Tepalikdan o‘t ochishyapti!"', dur: 4.8 },
+      { delay: 5300, speaker: 'BURGUT-2 (MI-24)', text: '"Karvonni eshitaman! Qoyadagi o‘t nuqtalariga raketa zarbasini boshlayapmiz!"', dur: 4.0 },
+    ]);
   }
 
   _onEnterSector(sector) {
@@ -332,208 +767,69 @@ export class Oper707Prologue extends Oper707MissionBase {
     this.film.hide();
 
     if (sector === 1) {
-      // =========================================================================
-      // 1-SAHNA: HARBIY SAF VA GENERAL NUTQI (IYUN–IYUL 2000, SARIOSIYO BAZASI)
-      // =========================================================================
+      // 1-BOSQICH: 100% BIRINCHI SHAXS (SAF ICHIDA TARPEDANING O'Z KO'ZI!)
       this._spawnBaseFormationAndVehicles();
-      this.player.reset(new THREE.Vector3(0, getTerrainHeight(0, 4), 4), 0);
+      const standY = getTerrainHeight(0, -7.6);
+      this.player.reset(new THREE.Vector3(0, standY, -7.6), 0);
       this.squad.dispose();
+      this.cutsceneCamera = null; // Suzuvchi multfilm kamerasi YO'Q — o'yinchi o'z ko'zi bilan qaraydi!
 
-      this.cutsceneCamera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 420);
-      this.hud.setObjective('IYUN–IYUL 2000 · SARIOSIYO HARBIY BAZASI — [SPACE] O‘TKAZIB YUBORISH');
+      this.hud.setObjective('SAF KO‘RIGI · SICHQONCHA BILAN ATROFGA QARANG — [SPACE] O‘TKAZIB YUBORISH');
       this.film.show('2000-YIL YOZI · SURXONDARYO', 'Sariosiyo yo‘li');
       sound.prologueCue();
       this.radio.play([
-        { delay: 900, speaker: 'ALOQA', text: '«Uzun posti, men Sariosiyo. Mashina yetib keldi. Ichida hech kim yo‘q. Eshityapsizmi?»', dur: 4.4 },
-        { delay: 7000, speaker: 'GENERAL', text: '«Bu yo‘lning narigi tomonida odamlar bizga qarab turibdi. Bugun safda yoningizdagi odamning yuzini eslab qoling.»', dur: 6.7 },
-        { delay: 14300, speaker: 'GENERAL', text: '«Aloqa uzilishi mumkin. Bir-biringizni ko‘zdan qochirmang. Saf tarqalsin.»', dur: 5.2 },
+        { delay: 600, mystery: true, speaker: 'ALOQA', text: '«Uzun posti, men Sariosiyo. Mashina yetib keldi. Ichida hech kim yo‘q. Eshityapsizmi?»', dur: 4.2 },
+        { delay: 5200, speaker: 'GENERAL', text: '«Askarlar! Bu tog‘lar ortida xalqimiz bizga ishonib turibdi. Safda yoningizdagi safdoshingizning yuzini eslab qoling!»', dur: 4.8 },
+        { delay: 10300, speaker: 'GENERAL', text: '«Saf tarqalsin! Barcha bo‘linmalar poligonda jangovar otishga kirishsin!»', dur: 3.4 },
       ]);
       return;
     }
 
     if (sector === 2) {
-      // =========================================================================
-      // 2-SAHNA: HARBIY TAYYORGARLIK MONTAJI + POLIGON SINOVI
-      // =========================================================================
       this._spawnBaseFormationAndVehicles();
-      // Safdagi askarlarni mashg'ulot chizig'iga va vertolyot atrofiga joylashtiramiz
-      for (let i = 0; i < this.formationSoldiers.length; i++) {
-        const s = this.formationSoldiers[i];
-        if (i < 10) {
-          // Otish chizig'i: AK, SVD, RPK, RPG
-          s.mesh.position.set(-13 + i * 2.8, 0, -45);
-          s.mesh.rotation.y = 0;
-        } else if (i < 22) {
-          // Vertolyotga chiqish va aloqa guruhi
-          const k = i - 10;
-          s.mesh.position.set(16 + (k % 3) * 1.6, 0, -24 - Math.floor(k / 3) * 2.2);
-          s.mesh.rotation.y = -Math.PI / 2;
-        } else {
-          // Tog'li taktika bo'linmasi
-          const k = i - 22;
-          s.mesh.position.set(-28 + (k % 6) * 2.1, 0, 8 - Math.floor(k / 6) * 3.0);
-          s.mesh.rotation.y = 0.25;
-        }
-      }
-
-      this.montageDone = false;
-      this.montageRocketFired = false;
+      this.cutsceneCamera = null;
       this.rangeShotCount = 0;
-      this.cutsceneCamera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 420);
-      this.player.reset(new THREE.Vector3(-1.5, 0, -44), 0);
-      this.hud.setObjective('HARBIY TAYYORGARLIK MONTAJI — [SPACE] AMALIY MASHQQA O‘TISH');
-      this.hud.showToast('2-SAHNA: INTENSIV TAKTIK VA TEXNIK TAYYORGARLIK');
-
-      this.radio.play([
-        { delay: 400, speaker: 'YO‘RIQCHI OFITSER', text: '"AK-47, SVD mergan miltig‘i va RPK pulemyotchilari — nishonlarga o‘t oching!"', dur: 4.2 },
-        { delay: 5000, speaker: 'POLIGON KOMANDIRI', text: '"RPG hisobi — zirhli nishonga zarba bering! BTR va tank ekipajlari tog‘ manyovriga!"', dur: 4.6 },
-        { delay: 10000, speaker: 'UCHUVCHI-KOMANDIR', text: '"Vertolyot bortiga chiqish va tog‘ aloqa mashg‘uloti davom etmoqda!"', dur: 4.2 },
-      ]);
+      this.alarmTriggered = false;
+      this._assignRangeDrillPositions();
+      this.player.reset(new THREE.Vector3(0, getTerrainHeight(0, -18), -18), 0);
+      this.pickups.spawnDroppedWeapon({ weaponId: 'svd', pos: new THREE.Vector3(-10.0, 1.0, -24), yaw: 0.15 });
+      this.pickups.spawnDroppedWeapon({ weaponId: 'pkm', pos: new THREE.Vector3(-8.5, 1.0, -24), yaw: 0.0 });
+      this.pickups.spawnDroppedWeapon({ weaponId: 'rpg', pos: new THREE.Vector3(-7.0, 1.0, -24), yaw: -0.15 });
+      this.hud.setObjective('POLIGON MARRASIDAN NISHONLARGA O‘T OCHING (0/3)', new THREE.Vector3(0, 1.2, -42));
+      this.hud.showToast('POLIGON SINOVI: NISHONLARGA O‘T OCHING');
       return;
     }
 
     if (sector === 3) {
-      // =========================================================================
-      // 3-SAHNA: CHEGARA MOJAROSI BOSHLANISHI (IYUL–AVGUST 2000) — QUROL OLISH VA KARVON
-      // =========================================================================
       this._spawnBaseFormationAndVehicles();
       this.cutsceneCamera = null;
-      this.convoyCutscene = false;
-      this.convoyTime = 0;
-      this.weaponsPicked = false;
-
-      // Askarlarni qurolxona va vertolyot bortiga yo'naltiramiz
-      for (let i = 0; i < this.formationSoldiers.length; i++) {
-        const s = this.formationSoldiers[i];
-        if (i < 14) {
-          s.mesh.position.set(17.5 + (i % 2) * 1.4, 0, -18 - i * 1.1);
-          s.mesh.rotation.y = -0.3;
-        } else {
-          s.mesh.position.set(-6 + (i % 7) * 2.1, 0, -8 - Math.floor((i - 14) / 7) * 2.4);
-          s.mesh.rotation.y = 0.4;
-        }
-      }
-
-      this.player.reset(new THREE.Vector3(-2, 0, -14), 0.5);
-      sound.startBaseSiren();
-      setTimeout(() => sound.stopBaseSiren(), 5500);
-
-      this.hud.showToast('IYUL–AVGUST 2000: CHEGARADA JANG BOSHLANDI!');
-      this.hud.setObjective('QUROL STOLIDAN JANGOVAR QUROLLARNI OLING [E]', this.armoryPos);
-
-      // Yerga va stol ustiga ko'rinadigan qurollar qo'yamiz
-      this.pickups.spawnDroppedWeapon({ weaponId: 'svd', pos: new THREE.Vector3(-12.2, 1.0, -22), yaw: 0.2 });
-      this.pickups.spawnDroppedWeapon({ weaponId: 'pkm', pos: new THREE.Vector3(-10.5, 1.0, -22), yaw: 0.0 });
-      this.pickups.spawnDroppedWeapon({ weaponId: 'rpg', pos: new THREE.Vector3(-8.8, 1.0, -22), yaw: -0.2 });
-
-      this.radio.play([
-        { delay: 250, speaker: 'TEZKOR NAVBATCHI', text: '"Shoshilinch xabar! Qurolli jangarilar Sariosiyo va Uzun tumanlari chegarasini buzib o‘tdi!"', dur: 4.8 },
-        { delay: 5300, speaker: 'GENERAL', text: '"Barcha bo‘linmalar jangovar shaylikka! Qurol-aslahani oling — vertolyotlar va BTR karvoni darhol yo‘lga chiqsin!"', dur: 5.2 },
-      ]);
-
-      this.addInteractable({
-        pos: this.armoryPos,
-        radius: 4.2,
-        label: 'QUROL VA O‘Q-DORILARNI OLISH (AK / SVD / RPG)',
-        onUse: () => {
-          this.weaponsPicked = true;
-          this.player.refillAllAmmo();
-          sound.ObjectiveComplete?.() || sound.objectiveComplete();
-          this.hud.showToast('JANGOVAR KOMPLEKT OLINDI — BTR KARVONIGA CHIQING!');
-          const btrBoardPos = new THREE.Vector3(-16.2, 0, -8);
-          this.hud.setObjective('ZIRHLI BTR MASHINASIGA CHIQING [E]', btrBoardPos);
-
-          this.addInteractable({
-            pos: btrBoardPos,
-            radius: 5.0,
-            label: 'ZIRHLI BTRGA CHIQISH (SARIOSIYO KARVONI)',
-            onUse: () => this._startConvoyAerialSequence(),
-          });
-        },
-      });
+      this.alarmTriggered = false;
+      this.player.reset(new THREE.Vector3(-4, getTerrainHeight(-4, -18), -18), 0.5);
+      this._triggerLiveBorderAlarm();
       return;
     }
 
     if (sector === 4) {
-      // =========================================================================
-      // 4-SAHNA (1-KUN): SARIOSIYO TOG‘ JANGI VA VERTOLYOT QULASHI
-      // =========================================================================
-      this._clearSceneProps();
-      this.vehicles.dispose();
-      this.helis.dispose();
-      this.cutsceneCamera = null;
-      this.heliDownTriggered = false;
-      this.crashingGunship = null;
-
-      const startCx = getCanyonCenterX(-218);
-      this.player.reset(new THREE.Vector3(startCx, getTerrainHeight(startCx, -218), -218), 0);
-      this.player.refillAllAmmo();
-      this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: false });
-
-      // Qoyalarda panada o't ochayotgan safdosh askarlar
-      for (const [fx, fz, wep] of [[-5.2, -228, 'ak74'], [5.4, -230, 'pkm'], [-4.4, -242, 'svd'], [4.8, -244, 'ak74']]) {
-        const wx = getCanyonCenterX(fz) + fx;
-        const wy = getTerrainHeight(wx, fz);
-        const m = buildAnatomicalSoldier({ role: 'ally_assault', weaponId: wep, cacheKey: `prol_ally_${wep}` });
-        m.position.set(wx, wy, fz);
-        this.root.add(m);
-        this.friendlyLine.push({ mesh: m, weaponId: wep, fireCd: 0.6 + Math.random(), seed: Math.random() * 5 });
-      }
-
-      // 2 ta Mi-24 zarba vertolyoti: 1-si davomiy havo ko'magida, 2-si RPG raketasidan urib tushiriladi!
-      this.helis.spawnOrbitingGunship({
-        center: new THREE.Vector3(getCanyonCenterX(-275), getTerrainHeight(0, -275), -275),
-        radius: 42,
-        altitude: 26,
-        duration: 180,
-      });
-
-      const gunship2 = buildMi24Mesh('ally');
-      gunship2.position.set(getCanyonCenterX(-265) - 18, getTerrainHeight(0, -265) + 25, -250);
-      this.root.add(gunship2);
-      this.gunship2Obj = gunship2;
-
-      // Dushman jangarilari (qoyalar va istehkomlardan o't ochadi, RPG hisoblari bilan)
-      const wave1 = [];
-      const positions = [
-        [-4, -258, 'assault'], [4.5, -262, 'rpg'], [-6.5, -270, 'sniper'], [2.5, -274, 'heavy'],
-        [-3.5, -284, 'assault'], [5.5, -288, 'rpg'], [0, -294, 'assault'], [-5.2, -302, 'sniper'],
-        [4.2, -308, 'heavy'], [-2.0, -314, 'assault'],
-      ];
-      for (const [ox, ez, role] of positions) {
-        const ex = getCanyonCenterX(ez) + ox;
-        wave1.push({ x: ex, z: ez, role });
-      }
-      this.spawner.spawnWave(wave1);
-
-      this.hud.showToast('4-SAHNA · 1-KUN: SARIOSIYO TOG‘ JANGI');
-      this.hud.setObjective('QOYADAGI DUSHMAN POZITSIYALARINI YO‘Q QILING', new THREE.Vector3(getCanyonCenterX(-285), getTerrainHeight(0, -285), -285));
-
-      this.radio.play([
-        { delay: 300, speaker: 'KOMANDIR (ALOQA)', text: '"Zirhli mashinalar aylanma yo‘nalishga o‘tdi! Piyodalar — tepalikni egallab dushman ustiga o‘t oching!"', dur: 4.8 },
-        { delay: 5400, speaker: 'BURQUT-2 (MI-24)', text: '"Qanotdan raketa zarbasini boshlayapmiz, boshni eginglar!"', dur: 3.8 },
-      ]);
+      this._activateSector4Battle(false);
       return;
     }
 
     if (sector === 5) {
-      // =========================================================================
-      // 4-SAHNA (2-KUN): MAYDONNI TEKSHIRISH, SNAYPER QURBONI, RPG PARVOZI -> WALERON LOGO
-      // =========================================================================
+      // 2-KUN: Tonggi tutunli Sariosiyo darasi, snayper pistirmasi va kinematik RPG zarbasi -> WALERON logotipi!
       this._clearSceneProps();
+      this.vehicles.dispose();
+      this.helis.dispose();
       this.cutsceneCamera = null;
       this.sniperAmbushDone = false;
       this.rpgCinematicDone = false;
 
-      // 2-kun tonggi tumanli tutunli atmosfera
-      this.scene.background = new THREE.Color(0x52657a);
-      this.scene.fog = new THREE.FogExp2(0x6e7d8c, 0.0062);
+      this.scene.background = new THREE.Color(0x6b757e);
+      this.scene.fog = new THREE.FogExp2(0x767f86, 0.0064);
 
       const pCx = getCanyonCenterX(-304);
       this.player.reset(new THREE.Vector3(pCx, getTerrainHeight(pCx, -304), -304), 0);
       this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: false });
 
-      // Oldinda maydonni tekshirayotgan askar (snayper o'qidan yiqiladi)
       const casX = getCanyonCenterX(-318) - 1.2;
       const casY = getTerrainHeight(casX, -318);
       this.casualtySoldier = buildAnatomicalSoldier({ role: 'ally_assault', weaponId: 'ak74', cacheKey: 'prol_casualty' });
@@ -541,33 +837,16 @@ export class Oper707Prologue extends Oper707MissionBase {
       this.root.add(this.casualtySoldier);
       this.casualtyPos = new THREE.Vector3(casX, casY, -318);
 
-      // RPG-7 o'q-dorisi va quroli shundoq tosh yonida tayyor turadi
       this.pickups.spawnDroppedWeapon({ weaponId: 'rpg', pos: new THREE.Vector3(pCx + 1.4, getTerrainHeight(pCx + 1.4, -312), -312), yaw: 0 });
       this.ammoCrates.addCrate(pCx - 1.8, -312);
 
-      this.hud.showToast('2-KUN · DUSHMAN QARSHILIGI SINDI — HUDUDNI TEKSHIRING');
+      this.hud.showToast('2-KUN · TONG: DUSHMAN QARSHILIGI SINDI — DARANI TEKSHIRING');
       this.hud.setObjective('OLDINGI MARRANI KO‘ZDAN KECHIRING', this.casualtyPos);
 
       this.radio.play([
         { delay: 400, speaker: "SIROJ PO'LATOV", text: '"Ikki kunlik og‘ir jangdan so‘ng dara tinchidi... Hushyor bo‘lib oxirgi marralarni tekshiramiz."', dur: 4.8 },
       ]);
     }
-  }
-
-  _startConvoyAerialSequence() {
-    if (this.convoyCutscene) return;
-    this.convoyCutscene = true;
-    this.convoyTime = 0;
-    this.cutsceneCamera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 460);
-    this.hud.setInteractPrompt(null);
-    this.hud.setObjective('SARIOSIYO HARBIY KARVONI — [SPACE] O‘TKAZIB YUBORISH');
-    this.hud.showToast('VERTOLYOTLAR VA ZIRHLI KARVON SARIOSIYO TOG‘LARIGA YO‘L OLDI');
-
-    this.radio.clear();
-    this.radio.play([
-      { delay: 300, speaker: 'BORT KOMANDIRI', text: '"Eshiklar yopildi! Dvigatellar ishga tushdi — ikki zarba vertolyoti va zirhli karvon Sariosiyo darasiga kirdi!"', dur: 5.5 },
-      { delay: 6300, speaker: 'SHTAB ALOQASI', text: '"Karvon tog‘ yo‘li bo‘ylab harakatlanmoqda. Havodan Mi-24 juftligi kuzatib bormoqda."', dur: 5.0 },
-    ]);
   }
 
   _triggerHelicopterRPGHit() {
@@ -595,9 +874,10 @@ export class Oper707Prologue extends Oper707MissionBase {
       speed: 58,
       onHit: (hitPos) => {
         this.particles.spawnExplosion(hitPos, 2.2, 'rpg');
+        this.renderer?.triggerShockwave?.(0.75);
         sound.heliMaydaySiren?.(hitPos);
         this.player.addShake(0.65);
-        this.hud.showRadio('BURQUT-2 (MI-24)', '"RPG tegdi! Dvigatel yonyapti — boshqaruvni yo‘qotyapmiz, qulayapmiz!"', 4.4);
+        this.hud.showRadio('BURGUT-2 (MI-24)', '"RPG tegdi! Dvigatel yonyapti — boshqaruvni yo‘qotyapmiz, qulayapmiz!"', 4.4);
         this.crashingGunship = {
           mesh: this.gunship2Obj,
           vel: new THREE.Vector3(7.5, -6.5, -14.0),
@@ -614,7 +894,7 @@ export class Oper707Prologue extends Oper707MissionBase {
     this.film.show();
     this.interactables = [];
     this.hud.setInteractPrompt(null);
-    this.hud.setObjective('SNIPER NUQTASIGA RPG ZARBASI!');
+    this.hud.setObjective('SNAYPER NUQTASIGA RPG ZARBASI!');
 
     sound.rocketLaunch(fromPos);
     const grp = new THREE.Group();
@@ -654,7 +934,7 @@ export class Oper707Prologue extends Oper707MissionBase {
       this.saveCheckpoint(5);
       setTimeout(() => {
         if (this.sector === 4) {
-          this.ui.playBlackFadeTransition(750, () => this.startFromSector(5), '◈ 2-KUN · SARIOSIYO JANG MAYDONI...');
+          this.ui.playBlackFadeTransition(750, () => this.startFromSector(5), '◈ 2-KUN · SARIOSIYO DARASI TONGI...');
         }
       }, 4200);
     }
@@ -662,11 +942,9 @@ export class Oper707Prologue extends Oper707MissionBase {
 
   onExplosion(center, radius) {
     super.onExplosion(center, radius);
-    // 2-sahna poligon sinovida portlash nishoni hisoblash
-    if (this.sector === 2 && this.montageDone && center.z < -55) {
-      this.rangeShotCount += 3;
+    if (this.sector === 2 && center.z < -52) {
+      this._recordRangeProgress(3);
     }
-    // 5-sektorda o'yinchi o'z RPG-7 qurolidan snayper minorasiga otsa ham darhol kinematik RPG kamerasi ishga tushadi!
     if (this.sector === 5 && this.sniperAmbushDone && !this.rpgCinematicDone) {
       if (center.distanceTo(this.sniperTargetPos) < radius + 14) {
         this._launchFinalRPGRocketCinematic(this.player.pos.clone().add(new THREE.Vector3(0, 1.5, -1.2)));
@@ -675,18 +953,11 @@ export class Oper707Prologue extends Oper707MissionBase {
   }
 
   onPlayerFired() {
-    if (this.sector === 2 && this.montageDone) {
-      this.rangeShotCount++;
-      if (this.rangeShotCount >= 5 && !this._advancingTo3) {
-        this._advancingTo3 = true;
-        sound.objectiveComplete();
-        this.saveCheckpoint(3);
-        this.ui.playBlackFadeTransition(700, () => this.startFromSector(3), '◈ IYUL–AVGUST 2000 · CHEGARA TREVOGASI!');
-      }
+    if (this.sector === 2 && !this.alarmTriggered) {
+      this._recordRangeProgress(1);
     }
-    // Agar o'yinchi 5-sektorda RPG-7 qurolini qo'liga olib snayper qoyasi tomonga otsa — raketani havoda tutib kinokamerani ulaymiz!
     if (this.sector === 5 && this.sniperAmbushDone && !this.rpgCinematicDone) {
-      const curWep = this.player.weapons?.currentWeapon?.id;
+      const curWep = this.player.weapons?.currentWeapon?.id || this.player.weapons?.current?.id;
       if (curWep === 'rpg') {
         const startP = this.player.camera.position.clone().add(new THREE.Vector3(0, -0.1, -1.0));
         this._launchFinalRPGRocketCinematic(startP);
@@ -694,23 +965,83 @@ export class Oper707Prologue extends Oper707MissionBase {
     }
   }
 
+  _updateWavingFlag(worldTime) {
+    if (!this.flagMesh || !this.flagBasePositions) return;
+    const pos = this.flagMesh.geometry.attributes.position;
+    const base = this.flagBasePositions;
+    for (let i = 0; i < pos.count; i++) {
+      const bx = base[i * 3];
+      const by = base[i * 3 + 1];
+      const pinFactor = Math.max(0, (bx + 1.175) / 2.35);
+      const wave = Math.sin(worldTime * 5.8 - bx * 3.4 + by * 1.2) * 0.16 * pinFactor
+        + Math.cos(worldTime * 9.2 - bx * 5.5) * 0.04 * pinFactor;
+      pos.setZ(i, wave);
+    }
+    pos.needsUpdate = true;
+  }
+
   _onUpdateMission(dt, worldTime) {
     this.sceneTimer += dt;
     if (this.skipKeyCooldown > 0) this.skipKeyCooldown -= dt;
-
     const spaceSkip = this.skipKeyCooldown <= 0 && this.input.wasPressed('Space');
 
-    // Safdagi va bazadagi askarlar jonli harakati (hech qachon haykaldek qotib turmaydi!)
+    // Shamolda hilpirayotgan O'zbekiston bayrog'i
+    this._updateWavingFlag(worldTime);
+
+    // Poligon yiqilgan nishonlarining qayta ko'tarilishi
+    for (const rt of this.rangeTargets) {
+      if (rt.down) {
+        rt.recoverTimer -= dt;
+        if (rt.recoverTimer <= 0) {
+          rt.down = false;
+          rt.pivot.rotation.x = 0;
+        }
+      }
+    }
+
+    // Kontuziyadan keyin dubulg'a qiyshayishi silliq tiklanishi
+    if (this.concussionTimer > 0) {
+      this.concussionTimer = Math.max(0, this.concussionTimer - dt);
+      const tilt = Math.sin(worldTime * 5.5) * 0.14 * (this.concussionTimer / 1.85);
+      this.player.camera.rotation.z += tilt;
+    }
+
+    // Safdagi va poligondagi askarlarning haqiqiy qadam tashlab yurishi va otish mashqi
     for (let i = 0; i < this.formationSoldiers.length; i++) {
       const s = this.formationSoldiers[i];
-      const shootingMontage = this.sector === 2 && !this.montageDone && i < 10 && Math.sin(worldTime * 9 + i) > 0.75;
+      const dx = s.targetPos.x - s.mesh.position.x;
+      const dz = s.targetPos.z - s.mesh.position.z;
+      const dist = Math.hypot(dx, dz);
+      let actualSpeed = 0;
+      if (dist > 0.12 && s.moveSpeed > 0) {
+        const step = Math.min(dist, s.moveSpeed * dt);
+        s.mesh.position.x += (dx / dist) * step;
+        s.mesh.position.z += (dz / dist) * step;
+        s.mesh.position.y = getTerrainHeight(s.mesh.position.x, s.mesh.position.z);
+        s.mesh.rotation.y = Math.atan2(-dx, -dz);
+        actualSpeed = s.moveSpeed;
+      } else {
+        s.mesh.rotation.y = s.faceYaw;
+      }
+
+      let shootKick = 0;
+      if (this.sector === 2 && !this.alarmTriggered && s.isRangeShooter && dist <= 0.15) {
+        if (Math.random() < dt * 1.6) {
+          shootKick = 0.85;
+          const muz = s.mesh.position.clone().add(new THREE.Vector3(0, 1.32, -0.75));
+          const tgt = new THREE.Vector3(s.mesh.position.x * 0.75, 1.25, -68);
+          this.particles.spawnTracer(muz, tgt, 0xffe08a, 250, 0.026);
+          sound.ak74Shot(muz, true);
+        }
+      }
+
       updateSoldierAnimation(s.mesh.userData, {
         dt,
-        speed: this.sector === 3 ? 1.8 : 0,
-        walkPhase: worldTime * 3.5 + s.seed,
-        crouched: this.sector === 2 && i < 10 && (i % 2 === 1),
-        aiming: this.sector === 2,
-        shootKick: shootingMontage ? 0.75 : 0,
+        speed: actualSpeed,
+        walkPhase: worldTime * (actualSpeed > 4.2 ? 6.2 : 4.2) + s.seed,
+        crouched: s.isRangeShooter && dist <= 0.15 && (i % 2 === 1),
+        aiming: s.isRangeShooter && dist <= 0.15,
+        shootKick,
         idleSeed: s.seed,
       });
     }
@@ -723,14 +1054,14 @@ export class Oper707Prologue extends Oper707MissionBase {
       if (ud?.tailRotor) ud.tailRotor.rotation.x += dt * (h.rotorSpd * 1.25);
     }
 
-    // Uchuvchi skriptlangan raketalar (montaj va vertolyot urib tushirilishi)
+    // Uchuvchi skriptlangan RPG raketalari (pistirma va Mi-24 urib tushirilishi)
     for (let i = this.flyingRockets.length - 1; i >= 0; i--) {
       const r = this.flyingRockets[i];
       const tgt = r.targetObj ? r.targetObj.position : r.targetPos;
       const dir = tgt.clone().sub(r.mesh.position);
       const dist = dir.length();
       const step = r.speed * dt;
-      if (dist <= step + 0.8) {
+      if (dist <= step + 0.9) {
         const hitP = tgt.clone();
         this.root.remove(r.mesh);
         this.flyingRockets.splice(i, 1);
@@ -741,211 +1072,211 @@ export class Oper707Prologue extends Oper707MissionBase {
         r.mesh.lookAt(tgt);
         this.particles.spawnOne({
           pos: r.mesh.position.clone(),
-          vel: new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.3, (Math.random() - 0.5) * 0.6),
-          life: 0.45,
-          size: 0.24,
-          grow: 2.1,
+          vel: new THREE.Vector3((Math.random() - 0.5) * 0.7, 0.35, (Math.random() - 0.5) * 0.7),
+          life: 0.52,
+          size: 0.26,
+          grow: 2.2,
           grav: -0.2,
-          color: 0xcbd5e1,
+          color: 0xd8dee6,
         });
       }
     }
 
-    // === 1-SAHNA LOGIKASI (SAF KO'RIGI VA GENERAL NUTQI) ===
-    if (this.sector === 1 && this.cutsceneCamera) {
-      this.cutsceneCamera.aspect = window.innerWidth / window.innerHeight;
-      this.cutsceneCamera.updateProjectionMatrix();
+    // === 1-BOSQICH: SAF ICHIDA 1-SHAXS KO'RIGI + MI-24 PASTDAN UCHIB O'TISHI ===
+    if (this.sector === 1) {
+      // O'yinchi safda turadi, lekin boshi (sichqoncha) bilan 360° erkin qaray oladi!
+      const standY = getTerrainHeight(0, -7.6);
+      this.player.pos.set(0, standY, -7.6);
+      this.player.vel.set(0, 0, 0);
+      this.player.camera.position.set(0, standY + (this.player.crouched ? 1.05 : 1.65), -7.6);
 
-      // General sekin saf oldiga yurib keladi
-      if (this.generalActor && this.sceneTimer < 5.0) {
-        this.generalActor.position.z = THREE.MathUtils.lerp(-18.5, -12.8, Math.min(1, this.sceneTimer / 5.0));
+      // Bosh ustidan gumburlab uchib o'tuvchi Mi-24 juftligi va chang bo'roni!
+      for (const fh of this.flyoverHelis) {
+        const ud = fh.mesh.userData;
+        if (ud?.mainRotor) ud.mainRotor.rotation.y += dt * 34;
+        if (ud?.glbMainRotorPivot) ud.glbMainRotorPivot.rotation.y += dt * 34;
+        if (ud?.tailRotor) ud.tailRotor.rotation.x += dt * 40;
+        fh.mesh.position.z -= fh.speed * dt;
+        if (Math.abs(fh.mesh.position.z - this.player.pos.z) < 28) {
+          sound.tickHeliRotor(fh.mesh.position, dt, 0.92);
+          if (Math.abs(fh.mesh.position.z - this.player.pos.z) < 9) {
+            this.player.addShake(dt * 0.45);
+            this.particles.spawnOne({
+              pos: new THREE.Vector3((Math.random() - 0.5) * 18, 0.3, -10 + (Math.random() - 0.5) * 14),
+              vel: new THREE.Vector3((Math.random() - 0.5) * 6, 1.4 + Math.random() * 1.6, -4),
+              life: 0.9,
+              size: 0.55,
+              grow: 2.5,
+              grav: -0.3,
+              color: 0xb9a68b,
+            });
+          }
+        }
+      }
+
+      if (this.generalActor) {
+        const walking = this.sceneTimer < 4.2;
+        if (walking) {
+          this.generalActor.position.z = THREE.MathUtils.lerp(-17.2, -12.4, Math.min(1, this.sceneTimer / 4.2));
+        }
         updateSoldierAnimation(this.generalActor.userData, {
           dt,
-          speed: this.sceneTimer < 4.9 ? 1.4 : 0,
+          speed: walking ? 1.35 : 0,
           walkPhase: worldTime * 3.8,
-          talking: this.sceneTimer > 1.2,
-          idleSeed: 0.5,
-        });
-      } else if (this.generalActor) {
-        updateSoldierAnimation(this.generalActor.userData, {
-          dt,
-          speed: 0,
           talking: this.hud.radioTimer > 0,
           idleSeed: 0.5,
         });
       }
 
-      const t = this.sceneTimer;
-      this.film.updateOpening(this.cutsceneCamera, t, this.generalActor?.position.z ?? -12.8);
-      if (t >= 5.7) this.film.clearTitle();
-      if (!this.openingTransition && (spaceSkip || t >= 20.7)) {
-        this.openingTransition = true;
-        this.radio.clear();
-        this.saveCheckpoint(2);
-        this.ui.playBlackFadeTransition(500, () => {
-          if (this.openingTransition) this.startFromSector(2);
-        }, 'SARIOSIYO BAZASI · TONG');
+      if (this.sceneTimer >= 5.2) this.film.clearTitle();
+      if (spaceSkip || this.sceneTimer >= 13.8) {
+        this._transitionToRangeLive();
       }
       return;
     }
 
-    // === 2-SAHNA LOGIKASI (TAYYORGARLIK MONTAJI -> AMALIY OTISH) ===
-    if (this.sector === 2) {
-      if (!this.montageDone && this.cutsceneCamera) {
-        this.film.show();
-        this.cutsceneCamera.aspect = window.innerWidth / window.innerHeight;
-        this.cutsceneCamera.updateProjectionMatrix();
-        const t = this.sceneTimer;
+    // === 3-BOSQICH: BTR-80 ZIRHI USTIDA DARAGA JONLI KIRISH VA RPG PISTIRMASI ===
+    if (this.sector === 3 && this.btrRideActive) {
+      this.btrRideTime += dt;
+      if (this.btrRideTime >= 4.2) this.film.clearTitle();
 
-        // Askarlar otish mashqi (trasserlar va ovoz)
-        if (t < 5.2 && Math.random() < dt * 7) {
-          const idx = Math.floor(Math.random() * 8);
-          const shooter = this.formationSoldiers[idx];
-          if (shooter) {
-            const muz = shooter.mesh.position.clone().add(new THREE.Vector3(0, 1.35, -0.8));
-            const tgt = new THREE.Vector3(-8 + (idx % 4) * 5.5, 1.2, -68);
-            this.particles.spawnTracer(muz, tgt, 0xffe08a, 240, 0.03);
-            if (idx % 3 === 0) sound.svdShot(muz, true);
-            else if (idx % 3 === 1) sound.pkmShot(muz, true);
-            else sound.ak74Shot(muz, true);
-          }
-        }
+      // [SPACE] bosilsa qora ekransiz to'g'ridan-to'g'ri pistirma nuqtasi oldiga olib keladi!
+      if (spaceSkip && this.btrLeadZ > -216 && !this.ambushRocketLaunched) {
+        this.btrLeadZ = -218;
+      }
 
-        // 5.4-soniyada RPG raketasi uchib borib nishonni portlatadi!
-        if (!this.montageRocketFired && t >= 5.3) {
-          this.montageRocketFired = true;
-          const rStart = new THREE.Vector3(8.5, 1.5, -45);
-          const rEnd = new THREE.Vector3(8.5, 1.1, -68);
-          sound.rocketLaunch(rStart);
-          const rm = new THREE.Group();
-          const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.85, 8), new THREE.MeshBasicMaterial({ color: 0xffd266 }));
-          cyl.rotation.x = Math.PI / 2;
-          rm.add(cyl);
-          rm.position.copy(rStart);
-          this.root.add(rm);
-          this.flyingRockets.push({
-            mesh: rm,
-            targetPos: rEnd,
-            speed: 36,
-            onHit: (hp) => {
-              this.particles.spawnExplosion(hp, 1.85, 'rpg');
-              sound.explosion(hp);
-            },
+      const convoySpeed = this.ambushRocketLaunched ? 7.5 : 14.2;
+      const stepDist = convoySpeed * dt;
+      this.btrLeadZ -= stepDist;
+
+      for (let b = 0; b < this.convoyBTRs.length; b++) {
+        const btr = this.convoyBTRs[b];
+        const bz = this.btrLeadZ + b * 14.0;
+        const bx = getCanyonCenterX(bz) + (bz > -82 ? THREE.MathUtils.lerp(-16.5, 0, Math.min(1, (-10 - bz) / 68)) : 0);
+        const nextZ = bz - 4.0;
+        const nextBx = getCanyonCenterX(nextZ) + (nextZ > -82 ? THREE.MathUtils.lerp(-16.5, 0, Math.min(1, (-10 - nextZ) / 68)) : 0);
+        const by = getTerrainHeight(bx, bz);
+        const steer = THREE.MathUtils.clamp(-(nextBx - bx) * 0.08, -0.32, 0.32);
+        const pitchBump = Math.sin(bz * 0.55 + b) * 0.028;
+        const rollBump = Math.cos(bz * 0.42 + b * 1.7) * 0.024;
+
+        const newYaw = Math.atan2(-(nextBx - bx), 4.0);
+        const scanYaw = Math.sin(worldTime * 0.9 + b * 1.5) * 0.45;
+        btr.pos.set(bx, by, bz);
+        btr.yaw = newYaw;
+        btr.turretYaw = scanYaw;
+        btr.mesh.position.copy(btr.pos);
+        btr.mesh.rotation.y = newYaw;
+        btr.syncCollider?.();
+        spinBTRWheels(btr, stepDist, steer, pitchBump, rollBump);
+
+        // Oldingi BTRning KPVT minorasi qoyalarni skanerlab boradi
+        const ud = btr.mesh.userData;
+        if (ud?.turret) ud.turret.rotation.y = scanYaw;
+        if (ud?.glbTurretPivot) ud.glbTurretPivot.rotation.y = scanYaw;
+
+        // G'ildirak ostidan haqiqiy tog' changi va motordan qora dizel tutuni!
+        if (Math.random() < dt * 20) {
+          this.particles.spawnOne({
+            pos: new THREE.Vector3(bx + (Math.random() < 0.5 ? -1.2 : 1.2), by + 0.25, bz + 2.4),
+            vel: new THREE.Vector3((Math.random() - 0.5) * 1.8, 0.8 + Math.random() * 0.9, 3.2),
+            life: 0.85,
+            size: 0.48,
+            grow: 2.6,
+            grav: -0.25,
+            color: 0xa89578,
           });
         }
-
-        // BTR va Tank harakati, vertolyot parraklari tezlashishi
-        if (this.convoyBTRs[0]) this.convoyBTRs[0].pos.z = -8 - Math.sin(t * 0.5) * 9;
-        if (this.baseTank1) this.baseTank1.pos.z = -Math.sin(t * 0.45) * 8;
-        for (const h of this.propHelis) h.rotorSpd = 26;
-
-        // 3 ta kino rakursi: 1) Otish chizig'i · 2) RPG parvozi va Tank/BTR · 3) Vertolyotga chiqish
-        if (t < 5.0) {
-          const p = t / 5.0;
-          this.cutsceneCamera.position.set(THREE.MathUtils.lerp(-15, 6, p), 2.1, -41.5);
-          this.cutsceneCamera.lookAt(0, 1.3, -66);
-        } else if (t < 10.0) {
-          const p = (t - 5.0) / 5.0;
-          this.cutsceneCamera.position.set(THREE.MathUtils.lerp(13, 25, p), 3.6, THREE.MathUtils.lerp(-42, -16, p));
-          this.cutsceneCamera.lookAt(8.5, 1.2, -55);
-        } else {
-          const p = Math.min(1, (t - 10.0) / 4.8);
-          this.cutsceneCamera.position.set(THREE.MathUtils.lerp(13, 18, p), 3.2, -21);
-          this.cutsceneCamera.lookAt(22, 1.8, -32);
-        }
-
-        if (spaceSkip || t >= 14.8) {
-          this.montageDone = true;
-          this.film.hide();
-          this.cutsceneCamera = null;
-          this.player.reset(new THREE.Vector3(-1.5, 0, -44), 0);
-          this.hud.setObjective('POLIGON NISHONLARIGA 5 MARTA O‘T OCHING (AK / SVD / RPG)', new THREE.Vector3(0, 1.2, -68));
-          this.hud.showToast('AMALIY MASHG‘ULOT: NISHONLARGA O‘T OCHING!');
-        }
-        return;
       }
-    }
 
-    // === 3-SAHNA LOGIKASI (VERTOLYOT PARVOZI VA YUQORI RAKURSLI BTR KARVONI) ===
-    if (this.sector === 3 && this.convoyCutscene && this.cutsceneCamera) {
-      const previousTime = this.convoyTime;
-      this.convoyTime += dt;
-      const t = this.convoyTime;
-      if (previousTime === 0) this.film.show('UZUN YO‘LI · AVGUST', 'Aloqa uzildi');
-      if (t >= 4 && previousTime < 4) this.film.clearTitle();
-      this.cutsceneCamera.aspect = window.innerWidth / window.innerHeight;
-      this.cutsceneCamera.updateProjectionMatrix();
+      // Tarpeda 2-BTR zirhining ustida o'tiradi — kamera mashina titrashiga mos tebranadi, sichqoncha 360° erkin!
+      const myBtr = this.convoyBTRs[1] || this.convoyBTRs[0];
+      if (myBtr) {
+        const vibY = Math.sin(worldTime * 26) * 0.018 + Math.cos(worldTime * 13) * 0.024;
+        const yaw = myBtr.mesh.rotation.y;
+        const localX = 0.42;
+        const localZ = 1.05;
+        const wx = myBtr.pos.x + localX * Math.cos(yaw) + localZ * Math.sin(yaw);
+        const wz = myBtr.pos.z - localX * Math.sin(yaw) + localZ * Math.cos(yaw);
+        const wy = myBtr.pos.y + 1.88 + vibY;
+        this.player.pos.set(wx, wy, wz);
+        this.player.vel.set(0, 0, 0);
+        this.player.camera.position.set(wx, wy + 0.92, wz);
+        this.player.camera.rotation.z = Math.sin(worldTime * 7.5) * 0.016;
+      }
 
-      for (const h of this.propHelis) h.rotorSpd = Math.min(34, 8 + t * 10);
+      // Dara ustidan uchib borayotgan Mi-24 zarba vertolyotlari
+      for (const fh of this.flyoverHelis) {
+        const ud = fh.mesh.userData;
+        if (ud?.mainRotor) ud.mainRotor.rotation.y += dt * 34;
+        if (ud?.glbMainRotorPivot) ud.glbMainRotorPivot.rotation.y += dt * 34;
+        if (ud?.tailRotor) ud.tailRotor.rotation.x += dt * 40;
+        const hz = this.btrLeadZ + fh.offsetZ;
+        const hx = getCanyonCenterX(hz) + fh.offsetX;
+        fh.mesh.position.set(hx, getTerrainHeight(hx, hz) + fh.alt, hz);
+        fh.mesh.rotation.x = -0.10;
+        sound.tickHeliRotor(fh.mesh.position, dt, 0.88);
+      }
 
-      if (t < 5.5) {
-        // Vertolyotlar parrak aylantirib yuqoriga ko'tariladi, BTRlar bazadan chiqadi
-        const lift = Math.max(0, t - 1.2) * 3.8;
-        for (const h of this.propHelis) {
-          h.mesh.position.y += dt * (t > 1.2 ? 3.8 : 0.2);
-          h.mesh.position.z -= dt * (t > 2.2 ? 9.5 : 0);
-        }
-        for (let b = 0; b < this.convoyBTRs.length; b++) {
-          const btr = this.convoyBTRs[b];
-          btr.pos.z -= dt * 8.5;
-          btr.pos.y = getTerrainHeight(btr.pos.x, btr.pos.z);
-          btr.mesh.position.copy(btr.pos);
-        }
-        this.cutsceneCamera.position.set(-6, 5.5 + lift * 0.4, -12 - t * 3.2);
-        this.cutsceneCamera.lookAt(-16, 2.5 + lift * 0.3, -34 - t * 4.5);
-        sound.tickHeliRotor(this.cutsceneCamera.position, dt, 0.85);
-      } else {
-        // YUQORI HAVO RAKURSI: 3 ta BTR tog' yo'lida, tepada 2 ta Mi-24 zarba vertolyoti uchib bormoqda!
-        const p = Math.min(1, (t - 5.5) / 8.5);
-        const leadZ = THREE.MathUtils.lerp(-98, -196, p);
+      // Daraning tor qismiga yetganda qoyadan JONLI RPG-7 raketasi otilib oldingi BTRni uradi!
+      if (!this.ambushRocketLaunched && this.btrLeadZ <= -222) {
+        this.ambushRocketLaunched = true;
+        const leadBtr = this.convoyBTRs[0];
+        const cliffPos = new THREE.Vector3(getCanyonCenterX(-258) + 9.5, getTerrainHeight(0, -258) + 6.8, -258);
+        sound.rocketLaunch(cliffPos);
+        this.hud.showRadio('SIROJ PO‘LATOV', '"QOYADA RPG!! YOT, TARPEDA—!!"', 2.2);
 
-        for (let b = 0; b < this.convoyBTRs.length; b++) {
-          const btr = this.convoyBTRs[b];
-          const bz = leadZ + b * 14.5;
-          const bx = getCanyonCenterX(bz);
-          const nextBx = getCanyonCenterX(bz - 4);
-          btr.pos.set(bx, getTerrainHeight(bx, bz), bz);
-          btr.mesh.position.copy(btr.pos);
-          btr.mesh.rotation.y = Math.atan2(-(nextBx - bx), 4);
-        }
-
-        const h1 = this.propHelis[1]?.mesh;
-        const h2 = this.propHelis[2]?.mesh;
-        if (h1) {
-          h1.position.set(getCanyonCenterX(leadZ - 12) - 8, getTerrainHeight(0, leadZ) + 21, leadZ - 10);
-          h1.rotation.y = 0;
-        }
-        if (h2) {
-          h2.position.set(getCanyonCenterX(leadZ + 8) + 9, getTerrainHeight(0, leadZ) + 24, leadZ + 8);
-          h2.rotation.y = 0;
-        }
-
-        // Yuqoridan kino darajasidagi kuzatuv kamerasi (Aerial Convoy Cam)
-        const sideShot = t >= 10.5;
-        const cameraZ = leadZ + (sideShot ? 9 : 34);
-        const side = sideShot ? THREE.MathUtils.lerp(-17, -10, (t - 10.5) / 3.5) : 18;
-        const cameraX = getCanyonCenterX(cameraZ) + side;
-        this.cutsceneCamera.position.set(
-          cameraX,
-          getTerrainHeight(cameraX, cameraZ) + (sideShot ? 5.8 : 32),
-          cameraZ
+        const rGrp = new THREE.Group();
+        const rBody = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.08, 0.09, 0.95, 8),
+          new THREE.MeshBasicMaterial({ color: 0xffe07a })
         );
-        this.cutsceneCamera.lookAt(getCanyonCenterX(leadZ - 6), getTerrainHeight(0, leadZ - 6) + 4, leadZ - 8);
-        sound.tickHeliRotor(this.cutsceneCamera.position, dt, 0.9);
-      }
+        rBody.rotation.x = Math.PI / 2;
+        rGrp.add(rBody);
+        rGrp.position.copy(cliffPos);
+        this.root.add(rGrp);
 
-      if (spaceSkip || t >= 14.0) {
-        this.convoyCutscene = false;
-        this.film.hide();
-        this.cutsceneCamera = null;
-        this.saveCheckpoint(4);
-        this.ui.playBlackFadeTransition(600, () => this.startFromSector(4), '◈ 4-SAHNA: SARIOSIYO TOG‘ JANGI...');
+        this.flyingRockets.push({
+          mesh: rGrp,
+          targetObj: leadBtr ? leadBtr.mesh : null,
+          targetPos: leadBtr ? leadBtr.pos.clone().add(new THREE.Vector3(0, 1.4, 0)) : new THREE.Vector3(0, 2, -226),
+          speed: 54,
+          onHit: (hitPos) => this._detonateLiveConvoyAmbush(hitPos.clone().add(new THREE.Vector3(0, 1.2, 0))),
+        });
       }
       return;
     }
 
-    // === 4-SAHNA (1-KUN): TOG' JANGI VA 2-VERTOLYOT QULASHI ===
+    // === 4-BOSQICH (1-KUN): SARIOSIYO TOG' JANGI, YONAYOTGAN BTR VA MI-24 QULASHI ===
     if (this.sector === 4) {
+      // Oldingi portlagan BTR-80 dan doimiy qora tutun va olov uchqunlari ko'tariladi!
+      if (this.wreckedBtrPos && Math.random() < dt * 16) {
+        this.particles.spawnOne({
+          pos: this.wreckedBtrPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.4, 1.8, (Math.random() - 0.5) * 2.2)),
+          vel: new THREE.Vector3((Math.random() - 0.5) * 1.1, 2.4 + Math.random() * 1.5, (Math.random() - 0.5) * 1.1),
+          life: 1.5,
+          size: 0.72,
+          grow: 2.4,
+          grav: -0.35,
+          color: Math.random() < 0.28 ? 0xff6a1a : 0x1b1f24,
+        });
+      }
+
+      // Sizning 2-BTR mashinangiz KPVT minorasidan dushman tepaligiga yordamchi o't ochib turadi!
+      if (this.supportBtr) {
+        this.supportBtrFireCd -= dt;
+        if (this.supportBtrFireCd <= 0) {
+          this.supportBtrFireCd = 1.6 + Math.random() * 1.4;
+          const aliveEnemy = this.enemies.find((e) => e.alive && !e.disposed);
+          if (aliveEnemy) {
+            const muz = this.supportBtr.pos.clone().add(new THREE.Vector3(0, 2.35, -1.6));
+            const aim = aliveEnemy.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.2, 1.2, 0));
+            sound.pkmShot(muz, true);
+            this.particles.spawnTracer(muz, aim, 0xffbe55, 310, 0.042);
+          }
+        }
+      }
+
       for (const ally of this.friendlyLine) {
         ally.fireCd -= dt;
         ally.kick = Math.max(0, (ally.kick ?? 0) - dt * 8);
@@ -978,7 +1309,7 @@ export class Oper707Prologue extends Oper707MissionBase {
         if (target.takeDamage(14, direction)) this.onEnemyKilled(target, { byPlayer: false });
       }
 
-      // 2-Mi-24 vertolyoti harakati va 9-soniyada RPG zarbasidan qulashi!
+      // 2-Mi-24 vertolyoti harakati va RPG zarbasidan qulashi!
       if (this.gunship2Obj && !this.crashingGunship) {
         const ud = this.gunship2Obj.userData;
         if (ud.mainRotor) ud.mainRotor.rotation.y += dt * 32;
@@ -1015,6 +1346,7 @@ export class Oper707Prologue extends Oper707MissionBase {
         if (cg.mesh.position.y <= groundY + 1.2) {
           const crashPos = cg.mesh.position.clone().setY(groundY + 0.8);
           this.particles.spawnExplosion(crashPos, 3.2, 'heli');
+          this.renderer?.triggerShockwave?.(1.1);
           sound.heliExplosion ? sound.heliExplosion(crashPos) : sound.explosion(crashPos);
           this.player.addShake(1.1);
           this.root.remove(cg.mesh);
@@ -1025,7 +1357,7 @@ export class Oper707Prologue extends Oper707MissionBase {
       }
     }
 
-    // === 4-SAHNA (2-KUN): SNAYPER QURBONI VA RPG FOLLOW-CAM -> WALERON LOGOTIPI ===
+    // === 5-BOSQICH (2-KUN): SNAYPER PISTIRMASI VA KINEMATIK RPG PARVOZI -> WALERON LOGOTIPI ===
     if (this.sector === 5) {
       if (this.casualtySoldier && !this.sniperAmbushDone) {
         updateSoldierAnimation(this.casualtySoldier.userData, {
@@ -1047,12 +1379,11 @@ export class Oper707Prologue extends Oper707MissionBase {
           );
           this.particles.spawnBlood(this.casualtyPos.clone().add(new THREE.Vector3(0, 1.3, 0)), true);
 
-          // Askar og'ir yaralanib yerga yiqiladi
           this.casualtySoldier.rotation.x = -Math.PI / 2.15;
           this.casualtySoldier.position.y = getTerrainHeight(this.casualtyPos.x, this.casualtyPos.z) + 0.22;
 
           this.player.refillAllAmmo();
-          this.player.weapons?.selectSlot?.(4); // RPG-7 slotiga o'tkazish (yoki [E] orqali bevosita otish)
+          this.player.weapons?.selectSlot?.(4);
 
           this.hud.showToast('DIQQAT: QOYADA DUSHMAN SNAYPERI! RPG BILAN YO‘Q QILING!');
           this.hud.setObjective('SNAYPER MINORASIGA RPG OTING (YOKI [E] BOSING)', this.sniperTargetPos);
@@ -1061,7 +1392,6 @@ export class Oper707Prologue extends Oper707MissionBase {
             { delay: 150, speaker: "SIROJ PO'LATOV", text: '"Snayper!! Askarimizga o‘q tegdi — yerga yotinglar! Tarpeda, shimoliy qoyadagi minorada snayper — RPG bilan ur uni!"', dur: 5.2 },
           ]);
 
-          // O'yinchi RPG-7 dan o'zi otsa ham, yoki tosh panadan [E] bossa ham RPG Follow-Cam ishga tushadi!
           this.addInteractable({
             pos: this.casualtyPos.clone().add(new THREE.Vector3(1.2, 0, 3.5)),
             radius: 9.0,
@@ -1073,7 +1403,6 @@ export class Oper707Prologue extends Oper707MissionBase {
         }
       }
 
-      // RPG RAKETA ORTIDAN UCHUVCHI KINEMATIK KAMERA -> PORTLASH -> TUTUN ICHIDAN O'TISH -> WALERON LOGO!
       if (this.rpgFollowRocket && this.cutsceneCamera) {
         const rf = this.rpgFollowRocket;
         this.cutsceneCamera.aspect = window.innerWidth / window.innerHeight;
@@ -1086,7 +1415,6 @@ export class Oper707Prologue extends Oper707MissionBase {
           rf.mesh.position.lerpVectors(rf.start, rf.target, ease);
           rf.mesh.lookAt(rf.target);
 
-          // Raketa tutun izi
           this.particles.spawnOne({
             pos: rf.mesh.position.clone(),
             vel: new THREE.Vector3((Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.9, 1.5),
@@ -1097,7 +1425,6 @@ export class Oper707Prologue extends Oper707MissionBase {
             color: 0xdbe2ea,
           });
 
-          // Kamera raketa orqasidan va biroz yonidan havoda ergashib boradi!
           const dir = rf.target.clone().sub(rf.start).normalize();
           const camPos = rf.mesh.position.clone()
             .addScaledVector(dir, -3.4)
@@ -1109,8 +1436,8 @@ export class Oper707Prologue extends Oper707MissionBase {
             rf.exploded = true;
             this.root.remove(rf.mesh);
             this.particles.spawnExplosion(rf.target, 3.4, 'rpg');
+            this.renderer?.triggerShockwave?.(1.35);
             sound.explosion(rf.target);
-            // Qalin tutun va uchqun buluti
             for (let s = 0; s < 22; s++) {
               this.particles.spawnOne({
                 pos: rf.target.clone().add(new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 2.5, (Math.random() - 0.5) * 4)),
@@ -1125,7 +1452,6 @@ export class Oper707Prologue extends Oper707MissionBase {
           }
         } else {
           rf.postTimer += dt;
-          // Kamera tutun va vayronalar orasidan silliq suzib o'tadi
           const k = Math.min(1, rf.postTimer / 2.8);
           const smokeStart = rf.target.clone().add(new THREE.Vector3(0.6, 1.2, 8.5));
           const smokeThrough = rf.target.clone().add(new THREE.Vector3(0.1, 1.8, -1.5));

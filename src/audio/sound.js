@@ -74,6 +74,12 @@ export class SoundEngine {
     };
     for (const b of Object.values(this.buses)) b.connect(this.master);
 
+    // Kontuziya (Shell-Shock) uchun dinamik Low-Pass filtr (oddiy holatda 20000 Hz ochiq)
+    this.masterFilter = this.ctx.createBiquadFilter();
+    this.masterFilter.type = 'lowpass';
+    this.masterFilter.frequency.value = 20000;
+    this.masterFilter.Q.value = 0.7;
+
     // Dinamik kompressor — kuchli otishmalarda ovoz chirsillab (clip) ketmasdan zich chiqishi uchun
     const comp = this.ctx.createDynamicsCompressor();
     comp.threshold.value = -10;
@@ -81,7 +87,8 @@ export class SoundEngine {
     comp.ratio.value = 5;
     if (comp.attack) comp.attack.value = 0.002;
     if (comp.release) comp.release.value = 0.18;
-    this.master.connect(comp);
+    this.master.connect(this.masterFilter);
+    this.masterFilter.connect(comp);
     comp.connect(this.ctx.destination);
 
     // Oq shovqin buferi (2.5 soniya)
@@ -1238,6 +1245,44 @@ export class SoundEngine {
     this._tone(out, 2800, 1150, 0.11, 0.34, 'triangle', 0);
     this._burstNoise(out, 3800, 2.4, 0.14, 0.48, 'bandpass', 0.02, 1200);
     this._tone(out, 165, 58, 0.18, 0.52, 'sine', 0.04);
+  }
+
+  /**
+   * Yaqin RPG / BTR pistirma portlashida haqiqiy kontuziya (Shell-Shock) effekti:
+   *  - Barcha tashqi tovushlar vaqtincha bo'g'iladi (340 Hz low-pass -> asta 20000 Hz ga ochiladi)
+   *  - Quloqda ingichka chiyillash (tinnitus) va og'ir yurak urishi (lub-dub) eshitiladi
+   */
+  shellShock(durationSec = 3.5) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.masterFilter) {
+      const f = this.masterFilter.frequency;
+      f.cancelScheduledValues(now);
+      f.setValueAtTime(320, now);
+      f.exponentialRampToValueAtTime(950, now + durationSec * 0.45);
+      f.exponentialRampToValueAtTime(20000, now + durationSec);
+    }
+
+    // Ingichka quloq chiyillashi (Tinnitus — 3850 Hz)
+    const tinOsc = this.ctx.createOscillator();
+    const tinGain = this.ctx.createGain();
+    tinOsc.type = 'sine';
+    tinOsc.frequency.setValueAtTime(3860, now);
+    tinGain.gain.setValueAtTime(0.0001, now);
+    tinGain.gain.linearRampToValueAtTime(0.095, now + 0.08);
+    tinGain.gain.exponentialRampToValueAtTime(0.0008, now + durationSec * 0.95);
+    tinOsc.connect(tinGain);
+    tinGain.connect(this.ctx.destination);
+    tinOsc.start(now);
+    tinOsc.stop(now + durationSec);
+
+    // Ko'krakda og'ir yurak urishi (3 marta lub-dub)
+    const sfxOut = this.buses.sfx || this.master;
+    for (let i = 0; i < 3; i++) {
+      const t0 = now + 0.22 + i * 0.88;
+      this._tone(sfxOut, 68, 34, 0.18, 0.62, 'sine', t0 - now);
+      this._tone(sfxOut, 56, 28, 0.22, 0.46, 'sine', (t0 - now) + 0.24);
+    }
   }
 
   /** Qorong'u va salobatli WALERON logotipi chiqish zarbi */

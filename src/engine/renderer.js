@@ -256,7 +256,11 @@ export class Renderer {
   setChapterPalette(partNum = 0) {
     const u = this.gradePass?.uniforms;
     if (!u) return;
-    if (partNum === 3) {
+    if (partNum === 0) {
+      // Sariosiyo 2000 (Urush xronikasi): issiq changli oxra yorug'lik va og'ir tutunli soyalar
+      u.uShadowTint.value.set(-0.038, -0.006, 0.028);
+      u.uHighlightTint.value.set(0.072, 0.028, -0.048);
+    } else if (partNum === 3) {
       // Chimyon qorli tog'lari: sovuq kumush-ko'kimtir soyalar va tiniq alp nuri
       u.uShadowTint.value.set(-0.045, 0.020, 0.085);
       u.uHighlightTint.value.set(-0.010, 0.018, 0.042);

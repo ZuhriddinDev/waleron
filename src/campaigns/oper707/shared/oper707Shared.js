@@ -134,6 +134,7 @@ export class Oper707MissionBase {
     sound.setAcousticEnvironment(this.acousticEnv);
 
     this.scene = ctx.scene;
+    this.renderer = ctx.renderer || null;
     this.hud = ctx.hud;
     this.ui = ctx.ui;
     this.particles = ctx.particles;
