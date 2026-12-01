@@ -102,9 +102,9 @@ export class Oper707Prologue extends Oper707MissionBase {
     this.scene.background = new THREE.Color(0x7c909e);
     this.scene.fog = new THREE.FogExp2(0xa4a69c, 0.0048);
 
-    const hemi = new THREE.HemisphereLight(0xc7d9ee, 0x5b492f, 1.2);
+    const hemi = new THREE.HemisphereLight(0xc7d9ee, 0x696050, 1.58);
     const sun = new THREE.DirectionalLight(0xffd09a, 2.55);
-    sun.position.set(76, 44, -30);
+    sun.position.set(76, 52, 23);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;

@@ -263,6 +263,7 @@ export class GrenadeSystem {
       _prev.copy(g.mesh.position);
       g.vel.y -= 20 * dt;
       const stepDist = g.vel.length() * dt;
+      let moveTime = dt;
       if (colliders && stepDist > 0.001) {
         _stepDir.copy(g.vel).normalize();
         const wHit = raycastWorld(_prev, _stepDir, stepDist, colliders, false);
@@ -275,11 +276,13 @@ export class GrenadeSystem {
           const axis = dx <= dy && dx <= dz ? 'x' : dy <= dz ? 'y' : 'z';
           g.vel.multiplyScalar(0.82);
           g.vel[axis] *= -0.5;
-          sound.grenadeBounce(wHit.point);
+          g.mesh.position.copy(point).addScaledVector(_stepDir, -Math.min(0.025, wHit.t));
+          moveTime = dt * Math.max(0, 1 - wHit.t / stepDist);
+          sound.grenadeBounce(point);
         }
       }
 
-      g.mesh.position.addScaledVector(g.vel, dt);
+      g.mesh.position.addScaledVector(g.vel, moveTime);
       g.mesh.rotation.x += dt * 8;
       g.mesh.rotation.z += dt * 6;
 

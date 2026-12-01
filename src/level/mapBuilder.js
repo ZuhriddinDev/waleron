@@ -229,8 +229,8 @@ export function createMapHelpers(root, colliders, opts = {}) {
       const dist = 235 + (i % 3) * 42;
       const peakGeo = pbr.getMountainPeakGeometry(i % 4);
       const pk = new THREE.Mesh(peakGeo, mats.peak);
-      const h = 68 + (i % 4) * 22;
-      const rad = 36 + (i % 3) * 12;
+      const h = 56 + (i % 4) * 14;
+      const rad = 49 + (i % 3) * 16;
       pk.scale.set(rad, h, rad * 0.92);
       pk.position.set(Math.cos(ang) * dist, -6, zCenter + Math.sin(ang) * dist);
       pk.rotation.y = ang + i * 0.5;

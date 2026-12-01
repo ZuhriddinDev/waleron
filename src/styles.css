@@ -4026,3 +4026,42 @@ body.reduced-motion *::after {
 }
 .prologue-debrief kbd { margin-left: 10px; }
 .prologue-debrief button:focus-visible { outline: 2px solid #fff3d9; outline-offset: 5px; }
+
+.screen.waleron-opening {
+  background:
+    radial-gradient(ellipse at 50% 46%, #10171b54, #06090ded 75%),
+    url('/images/sariosiyo-briefing.webp') center 55% / cover !important;
+}
+.waleron-opening > div {
+  animation: waleron-opening-reveal 1.3s ease-out both;
+}
+.waleron-opening h1 { font-family: var(--font-display); }
+.waleron-opening button { padding: 12px 18px; }
+@keyframes waleron-opening-reveal {
+  from { opacity: 0; transform: translateY(10px) scale(.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .waleron-opening > div { animation: none; }
+}
+
+.armory-screen .armory-panel {
+  background: linear-gradient(145deg, #14222bf5, #0d151ceb);
+  border-color: #56718255;
+  border-top: 2px solid #946e53;
+  backdrop-filter: none;
+}
+.armory-screen .armory-center-stage {
+  border: 1px solid #7895a442;
+  box-shadow: inset 0 0 42px #05090c66;
+}
+.armory-screen .armory-wep-card.active,
+.armory-screen .armory-mode-btn.active {
+  border-color: #e0a46f;
+  background: linear-gradient(110deg, #624731, #252f35);
+}
+.armory-screen .armory-stage-hint {
+  background: #101a22e8;
+  color: #e0e8eb;
+  border-color: #6e87964a;
+}
