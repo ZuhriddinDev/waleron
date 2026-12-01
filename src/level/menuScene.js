@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { pbr } from '../engine/pbr.js';
 import { disposeSceneGraph } from '../engine/dispose.js';
-import { buildMi24Mesh } from '../entities/helicopter.js';
+import { buildMi24Mesh, spinHeliRotors } from '../entities/helicopter.js';
 import { buildT72Mesh } from '../entities/vehicles/tank.js';
 import { buildBTR80Mesh } from '../entities/vehicles/btr.js';
 
@@ -204,9 +204,7 @@ export function buildCinematicMenuScene(scene) {
     root,
     update(dt, time, particles, camera) {
       // Mi-35M hujum vertolyoti osmon bo'ylab salobatli parvozda
-      if (patrolHeli.userData?.mainRotor) patrolHeli.userData.mainRotor.rotation.y += dt * 28;
-      if (patrolHeli.userData?.glbMainRotorPivot) patrolHeli.userData.glbMainRotorPivot.rotation.y += dt * 28;
-      if (patrolHeli.userData?.tailRotor) patrolHeli.userData.tailRotor.rotation.x += dt * 34;
+      spinHeliRotors(patrolHeli, dt, 28);
       const hx = ((time * 5.2 + 52) % 108) - 54;
       patrolHeli.position.set(hx, 15.8 + Math.sin(time * 0.85) * 0.65, -62 + Math.cos(time * 0.4) * 5.0);
       patrolHeli.rotation.set(0.08, -Math.PI / 2, -0.06);

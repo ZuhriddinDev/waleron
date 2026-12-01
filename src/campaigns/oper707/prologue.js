@@ -4,7 +4,7 @@ import { createMapHelpers } from '../../level/mapBuilder.js';
 import { Oper707MissionBase } from './shared/oper707Shared.js';
 import { createStoryCharacter3D } from './shared/worldKit.js';
 import { buildAnatomicalSoldier, updateSoldierAnimation } from '../../entities/characterRig.js';
-import { buildMi24Mesh, buildMi8TransportMesh } from '../../entities/helicopter.js';
+import { buildMi24Mesh, buildMi8TransportMesh, spinHeliRotors } from '../../entities/helicopter.js';
 import { sound } from '../../audio/sound.js';
 import { PrologueFilm } from './shared/PrologueFilm.js';
 
@@ -1048,10 +1048,7 @@ export class Oper707Prologue extends Oper707MissionBase {
 
     // Vertolyot parraklari aylanishi
     for (const h of this.propHelis) {
-      const ud = h.mesh.userData;
-      if (ud?.mainRotor) ud.mainRotor.rotation.y += dt * h.rotorSpd;
-      if (ud?.glbMainRotorPivot) ud.glbMainRotorPivot.rotation.y += dt * h.rotorSpd;
-      if (ud?.tailRotor) ud.tailRotor.rotation.x += dt * (h.rotorSpd * 1.25);
+      spinHeliRotors(h.mesh, dt, h.rotorSpd);
     }
 
     // Uchuvchi skriptlangan RPG raketalari (pistirma va Mi-24 urib tushirilishi)
@@ -1092,10 +1089,7 @@ export class Oper707Prologue extends Oper707MissionBase {
 
       // Bosh ustidan gumburlab uchib o'tuvchi Mi-24 juftligi va chang bo'roni!
       for (const fh of this.flyoverHelis) {
-        const ud = fh.mesh.userData;
-        if (ud?.mainRotor) ud.mainRotor.rotation.y += dt * 34;
-        if (ud?.glbMainRotorPivot) ud.glbMainRotorPivot.rotation.y += dt * 34;
-        if (ud?.tailRotor) ud.tailRotor.rotation.x += dt * 40;
+        spinHeliRotors(fh.mesh, dt, 34);
         fh.mesh.position.z -= fh.speed * dt;
         if (Math.abs(fh.mesh.position.z - this.player.pos.z) < 28) {
           sound.tickHeliRotor(fh.mesh.position, dt, 0.92);
@@ -1207,10 +1201,7 @@ export class Oper707Prologue extends Oper707MissionBase {
 
       // Dara ustidan uchib borayotgan Mi-24 zarba vertolyotlari
       for (const fh of this.flyoverHelis) {
-        const ud = fh.mesh.userData;
-        if (ud?.mainRotor) ud.mainRotor.rotation.y += dt * 34;
-        if (ud?.glbMainRotorPivot) ud.glbMainRotorPivot.rotation.y += dt * 34;
-        if (ud?.tailRotor) ud.tailRotor.rotation.x += dt * 40;
+        spinHeliRotors(fh.mesh, dt, 34);
         const hz = this.btrLeadZ + fh.offsetZ;
         const hx = getCanyonCenterX(hz) + fh.offsetX;
         fh.mesh.position.set(hx, getTerrainHeight(hx, hz) + fh.alt, hz);
@@ -1311,10 +1302,7 @@ export class Oper707Prologue extends Oper707MissionBase {
 
       // 2-Mi-24 vertolyoti harakati va RPG zarbasidan qulashi!
       if (this.gunship2Obj && !this.crashingGunship) {
-        const ud = this.gunship2Obj.userData;
-        if (ud.mainRotor) ud.mainRotor.rotation.y += dt * 32;
-        if (ud.glbMainRotorPivot) ud.glbMainRotorPivot.rotation.y += dt * 32;
-        if (ud.tailRotor) ud.tailRotor.rotation.x += dt * 38;
+        spinHeliRotors(this.gunship2Obj, dt, 32);
         this.gunship2Obj.position.x = getCanyonCenterX(-265) - 14 + Math.sin(worldTime * 0.7) * 12;
         this.gunship2Obj.position.z = -255 + Math.cos(worldTime * 0.6) * 14;
 

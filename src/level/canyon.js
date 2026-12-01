@@ -5,6 +5,7 @@ import {
   getCanyonHalfWidth,
   makeBoxCollider,
 } from '../engine/physics.js';
+import { buildMi8TransportMesh, spinHeliRotors } from '../entities/helicopter.js';
 
 /**
  * Sariosiyo tog' darasi xaritasi (Avgust 2000, soat 03:40).
@@ -366,22 +367,12 @@ export function buildCanyonLevel(scene) {
   tower.add(antenna, towerBeacon, beaconLight);
   root.add(tower);
 
-  // ---- Evakuatsiya Mi-8 Vertolyoti (topshiriq yakunida uchib keladi!) ----
-  const heli = new THREE.Group();
-  const heliMat = new THREE.MeshStandardMaterial({ color: 0x2a382c, roughness: 0.6, metalness: 0.35 });
-  const fuselage = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.2, 6.8), heliMat);
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.8, 6.2), heliMat);
-  tail.position.set(0, 0.4, 6.0);
-  const mainRotor = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.08, 0.35), steelMat);
-  mainRotor.position.y = 1.35;
-  const mainRotor2 = mainRotor.clone();
-  mainRotor2.rotation.y = Math.PI / 2;
-  const rotorGroup = new THREE.Group();
-  rotorGroup.add(mainRotor, mainRotor2);
+  // ---- Evakuatsiya Vertolyoti (haqiqiy GLB model bilan, topshiriq yakunida uchib keladi!) ----
+  const heli = buildMi8TransportMesh('ally');
   const searchLight = new THREE.SpotLight(0xfff4d4, 80, 55, 0.45, 0.5);
   searchLight.position.set(0, -1.1, -2.8);
   searchLight.target.position.set(0, -14, -10);
-  heli.add(fuselage, tail, rotorGroup, searchLight, searchLight.target);
+  heli.add(searchLight, searchLight.target);
   heli.position.set(bx + 35, by + 26, -295);
   heli.visible = false;
   root.add(heli);
@@ -429,7 +420,7 @@ export function buildCanyonLevel(scene) {
 
       // Evakuatsiya vertolyoti animatsiyasi
       if (heliActive) {
-        rotorGroup.rotation.y += dt * 26;
+        spinHeliRotors(heli, dt, 26);
         const targetPos = new THREE.Vector3(bx + 4, by + 13.5 + Math.sin(time * 1.8) * 0.4, -226);
         heli.position.lerp(targetPos, 1 - Math.exp(-0.55 * dt));
         heli.rotation.y = 0.35 + Math.sin(time * 0.7) * 0.08;

@@ -3,7 +3,7 @@ import { setActiveTerrain, getTerrainHeight, getCanyonCenterX } from '../../engi
 import { createMapHelpers } from '../../level/mapBuilder.js';
 import { Oper707MissionBase } from './shared/oper707Shared.js';
 import { createStoryCharacter3D } from './shared/worldKit.js';
-import { buildMi8TransportMesh } from '../../entities/helicopter.js';
+import { buildMi8TransportMesh, spinHeliRotors } from '../../entities/helicopter.js';
 import { updateSoldierAnimation } from '../../entities/characterRig.js';
 import { sound } from '../../audio/sound.js';
 
@@ -284,9 +284,8 @@ export class Oper707Mission5 extends Oper707MissionBase {
     const spk = String(this.hud.activeSpeaker || '').toUpperCase();
     updateSoldierAnimation(this.mayorActor.userData, { dt, speed: 0, talking: spk.includes('AKROM'), idleSeed: 0.7 });
 
-    if (this.rtbHeli?.userData?.mainRotor) {
-      this.rtbHeli.userData.mainRotor.rotation.y += dt * (this.argidonHanded ? 26 : 5);
-      this.rtbHeli.userData.tailRotor.rotation.x += dt * (this.argidonHanded ? 32 : 7);
+    if (this.rtbHeli) {
+      spinHeliRotors(this.rtbHeli, dt, this.argidonHanded ? 26 : 5);
     }
 
     // 1-bosqichda BTR (yoki o'yinchi) z < -305 ga yetib borganda 2-bosqich (Baza jangi) boshlanadi!

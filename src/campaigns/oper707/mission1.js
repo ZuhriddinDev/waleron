@@ -7,7 +7,7 @@ import {
   buildBarracksAndCommandHQ,
   buildMi8InteriorCabin,
 } from './shared/worldKit.js';
-import { buildMi8TransportMesh } from '../../entities/helicopter.js';
+import { buildMi8TransportMesh, spinHeliRotors } from '../../entities/helicopter.js';
 import { updateSoldierAnimation } from '../../entities/characterRig.js';
 import { sound } from '../../audio/sound.js';
 
@@ -480,9 +480,8 @@ export class Oper707Mission1 extends Oper707MissionBase {
         idleSeed: 2.3,
       });
 
-      if (this.parkedMi8?.userData?.mainRotor) {
-        this.parkedMi8.userData.mainRotor.rotation.y += dt * (this.briefingDone ? 18 : 2.5);
-        this.parkedMi8.userData.tailRotor.rotation.x += dt * (this.briefingDone ? 24 : 3.0);
+      if (this.parkedMi8) {
+        spinHeliRotors(this.parkedMi8, dt, this.briefingDone ? 18 : 2.5);
       }
 
       if (!this.wakeDone && this.cutsceneCamera) {

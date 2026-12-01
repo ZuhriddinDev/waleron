@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { setActiveTerrain, makeBoxCollider, rayAABB } from '../engine/physics.js';
 import { createMapHelpers } from '../level/mapBuilder.js';
 import { AmmoCrateManager } from '../entities/ammoCrate.js';
+import { buildMi8TransportMesh, spinHeliRotors } from '../entities/helicopter.js';
 import { sound } from '../audio/sound.js';
 
 function makeSignTexture(topText, mainText) {
@@ -99,54 +100,9 @@ function createSilhouetteTarget(x, y, z, type = 'enemy') {
   };
 }
 
-/** Protsedural 3D Mi-8 Harbiy-Transport Vertolyoti */
+/** Haqiqiy GLB asosidagi harbiy-transport vertolyoti (mi35m.glb bilan hot-swap ulanadi) */
 function buildMi8Helicopter() {
-  const g = new THREE.Group();
-  const camoMat = new THREE.MeshStandardMaterial({ color: 0x3b4f37, roughness: 0.58, metalness: 0.3 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x1b3344, roughness: 0.15, metalness: 0.85 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1a1e24, roughness: 0.45, metalness: 0.7 });
-
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.45, 7.8), camoMat);
-  cabin.position.y = 1.85;
-  cabin.castShadow = true;
-
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(1.32, 12, 10), glassMat);
-  nose.position.set(0, 1.75, -3.9);
-  nose.scale.set(0.96, 0.85, 1.15);
-
-  const engines = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.75, 4.2), camoMat);
-  engines.position.set(0, 3.35, -0.8);
-
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.95, 7.6), camoMat);
-  tail.position.set(0, 2.45, 7.4);
-  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.3, 1.5), camoMat);
-  fin.position.set(0, 3.4, 10.9);
-
-  // Shassi g'ildiraklari
-  for (const [wx, wz] of [[-1.45, 1.2], [1.45, 1.2], [0, -3.3]]) {
-    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 10), darkMat);
-    wheel.rotation.z = Math.PI / 2;
-    wheel.position.set(wx, 0.36, wz);
-    g.add(wheel);
-  }
-
-  // 5 parrakli asosiy vint + dum vinti
-  const mainRotor = new THREE.Group();
-  mainRotor.position.set(0, 3.95, -0.6);
-  for (let i = 0; i < 5; i++) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.05, 7.6), darkMat);
-    blade.position.z = 3.8;
-    const p = new THREE.Group();
-    p.rotation.y = (i * Math.PI * 2) / 5;
-    p.add(blade);
-    mainRotor.add(p);
-  }
-  const tailRotor = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.5, 0.24), darkMat);
-  tailRotor.position.set(0.5, 3.85, 11.1);
-
-  g.add(cabin, nose, engines, tail, fin, mainRotor, tailRotor);
-  g.userData = { mainRotor, tailRotor };
-  return g;
+  return buildMi8TransportMesh('ally');
 }
 
 /**
@@ -405,7 +361,7 @@ export class Mission0 {
     this.root.add(pad);
 
     this.mi8 = buildMi8Helicopter();
-    this.mi8.position.set(0, 0.12, -168);
+    this.mi8.position.set(0, 1.47, -168);
     this.mi8.rotation.y = 0.35;
     this.root.add(this.mi8);
     this.colliders.push(makeBoxCollider(0, 1.8, -168, 2.8, 3.2, 7.6, 'metal'));
@@ -636,8 +592,7 @@ export class Mission0 {
 
     if (this.alarmActive) {
       this.rotorSpeed = Math.min(30, this.rotorSpeed + dt * 12);
-      this.mi8.userData.mainRotor.rotation.y += this.rotorSpeed * dt;
-      this.mi8.userData.tailRotor.rotation.x += this.rotorSpeed * 1.3 * dt;
+      spinHeliRotors(this.mi8, dt, this.rotorSpeed);
       if (this.rotorSpeed > 10) sound.tickHeliRotor(this.mi8.position, dt, 0.95);
 
       const flashOn = Math.sin(worldTime * 11) > 0;

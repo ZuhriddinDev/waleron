@@ -3,7 +3,7 @@ import { setActiveTerrain, getTerrainHeight, makeBoxCollider } from '../../engin
 import { createMapHelpers } from '../../level/mapBuilder.js';
 import { Oper707MissionBase } from './shared/oper707Shared.js';
 import { createStoryCharacter3D } from './shared/worldKit.js';
-import { buildMi8TransportMesh, buildMi24Mesh } from '../../entities/helicopter.js';
+import { buildMi8TransportMesh, buildMi24Mesh, spinHeliRotors } from '../../entities/helicopter.js';
 import { updateSoldierAnimation } from '../../entities/characterRig.js';
 import { sound } from '../../audio/sound.js';
 
@@ -327,15 +327,8 @@ export class Oper707Mission6 extends Oper707MissionBase {
 
   _onUpdateMission(dt, worldTime) {
     // Vertolyotlar parragi mashg'ulot davomida aylanib turadi
-    if (this.mi8Prop?.userData?.mainRotor) {
-      this.mi8Prop.userData.mainRotor.rotation.y += dt * 18;
-      this.mi8Prop.userData.tailRotor.rotation.x += dt * 24;
-    }
-    if (this.mi35Prop?.userData?.mainRotor) {
-      this.mi35Prop.userData.mainRotor.rotation.y += dt * 22;
-      if (this.mi35Prop.userData.glbMainRotorPivot) this.mi35Prop.userData.glbMainRotorPivot.rotation.y += dt * 22;
-      this.mi35Prop.userData.tailRotor.rotation.x += dt * 28;
-    }
+    if (this.mi8Prop) spinHeliRotors(this.mi8Prop, dt, 18);
+    if (this.mi35Prop) spinHeliRotors(this.mi35Prop, dt, 22);
 
     // Siroj mustaqil ravishda SVD mergan miltig'idan uzoq nishonlarga o't ochib mashq qiladi!
     this.sirojFireCd -= dt;

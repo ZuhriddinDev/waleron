@@ -12,6 +12,144 @@ function facePointNegZ(mesh, target) {
   }
 }
 
+export function spinHeliRotors(heliMesh, dt, speed = 28) {
+  const ud = heliMesh?.userData;
+  if (!ud) return;
+  if (ud.mainRotor) ud.mainRotor.rotation.y += dt * speed;
+  if (ud.glbMainRotorPivot) ud.glbMainRotorPivot.rotation.y += dt * speed;
+  if (ud.tailRotor) ud.tailRotor.rotation.x += dt * (speed * 1.22);
+  if (ud.glbTailRotorPivot) ud.glbTailRotorPivot.rotation.x += dt * (speed * 1.22);
+}
+
+function splitRotorMeshByLocalY(rotorMesh, splitY = -9.5) {
+  const srcGeo = rotorMesh.geometry;
+  const posAttr = srcGeo?.attributes?.position;
+  if (!posAttr) return null;
+
+  const nonIdx = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo;
+  const pArr = nonIdx.attributes.position.array;
+  const nArr = nonIdx.attributes.normal?.array || null;
+  const uvArr = nonIdx.attributes.uv?.array || null;
+  const triCount = Math.floor(nonIdx.attributes.position.count / 3);
+
+  const mainP = [], mainN = [], mainU = [];
+  const tailP = [], tailN = [], tailU = [];
+
+  for (let t = 0; t < triCount; t++) {
+    const i0 = t * 3;
+    const cy = (pArr[i0 * 3 + 1] + pArr[(i0 + 1) * 3 + 1] + pArr[(i0 + 2) * 3 + 1]) / 3;
+    const isMain = cy >= splitY;
+    const dstP = isMain ? mainP : tailP;
+    const dstN = isMain ? mainN : tailN;
+    const dstU = isMain ? mainU : tailU;
+    for (let v = 0; v < 3; v++) {
+      const vi = i0 + v;
+      dstP.push(pArr[vi * 3], pArr[vi * 3 + 1], pArr[vi * 3 + 2]);
+      if (nArr) dstN.push(nArr[vi * 3], nArr[vi * 3 + 1], nArr[vi * 3 + 2]);
+      if (uvArr) dstU.push(uvArr[vi * 2], uvArr[vi * 2 + 1]);
+    }
+  }
+
+  const buildSub = (p, n, u) => {
+    if (p.length === 0) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    if (n.length > 0) g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
+    if (u.length > 0) g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2));
+    return g;
+  };
+
+  return {
+    mainGeo: buildSub(mainP, mainN, mainU),
+    tailGeo: buildSub(tailP, tailN, tailU),
+  };
+}
+
+function attachMi35GLB(root, airframe, mainRotor, tailRotor, redNav, greenNav, {
+  faction = 'ally',
+  yOffset = -1.55,
+  isTransport = false,
+} = {}) {
+  assets.attachWhenReady(
+    'aircraft_mi35m',
+    { mode: 'vehicle', targetLength: isTransport ? 17.8 : 17.5, rotY: 0 },
+    (glb) => {
+      for (const ch of airframe.children) {
+        if (ch === mainRotor || ch === tailRotor || ch === redNav || ch === greenNav) continue;
+        ch.visible = false;
+      }
+      glb.name = isTransport ? 'glb_mi35m_transport' : 'glb_mi35m';
+      glb.position.y = yOffset;
+      airframe.add(glb);
+      airframe.updateMatrixWorld(true);
+
+      if (faction === 'enemy' || isTransport) {
+        glb.traverse((n) => {
+          if (n.isMesh && n.material && !Array.isArray(n.material) && n.material.color) {
+            n.material = n.material.clone();
+            if (faction === 'enemy') {
+              n.material.color.multiplyScalar(0.72);
+            } else if (isTransport) {
+              n.material.color.lerp(new THREE.Color(0x4b5c42), 0.22);
+            }
+          }
+        });
+      }
+
+      // Mi-35M GLB ichidagi static_rotor meshini asosiy 5-parrakli va dum 3-parrakli qismlarga ajratib aylantirish!
+      const tmpBox = new THREE.Box3();
+      const tmpSize = new THREE.Vector3();
+      const tmpCenter = new THREE.Vector3();
+      let rotorMesh = null;
+      glb.traverse((n) => {
+        if (!n.isMesh) return;
+        tmpBox.setFromObject(n);
+        tmpBox.getSize(tmpSize);
+        if (tmpSize.x > 10 && tmpSize.z > 10 && tmpSize.y < 4.2) {
+          rotorMesh = n;
+        }
+      });
+
+      if (rotorMesh && rotorMesh.parent) {
+        const split = splitRotorMeshByLocalY(rotorMesh, -9.5);
+        if (split?.mainGeo) {
+          rotorMesh.visible = false;
+          const mainMesh = new THREE.Mesh(split.mainGeo, rotorMesh.material);
+          mainMesh.castShadow = true;
+          rotorMesh.parent.add(mainMesh);
+          glb.updateMatrixWorld(true);
+
+          tmpBox.setFromObject(mainMesh);
+          tmpBox.getCenter(tmpCenter);
+          const rPivot = new THREE.Group();
+          rPivot.position.copy(tmpCenter);
+          glb.worldToLocal(rPivot.position);
+          glb.add(rPivot);
+          rPivot.attach(mainMesh);
+          root.userData.glbMainRotorPivot = rPivot;
+          mainRotor.visible = false;
+
+          if (split.tailGeo) {
+            const tailMesh = new THREE.Mesh(split.tailGeo, rotorMesh.material);
+            rotorMesh.parent.add(tailMesh);
+            glb.updateMatrixWorld(true);
+
+            tmpBox.setFromObject(tailMesh);
+            tmpBox.getCenter(tmpCenter);
+            const tPivot = new THREE.Group();
+            tPivot.position.copy(tmpCenter);
+            glb.worldToLocal(tPivot.position);
+            glb.add(tPivot);
+            tPivot.attach(tailMesh);
+            root.userData.glbTailRotorPivot = tPivot;
+            tailRotor.visible = false;
+          }
+        }
+      }
+    }
+  );
+}
+
 // Umumiy materiallar va geometriyalar (VRAM va Draw-Call tejamkorligi uchun)
 let _heliMats = null;
 function getHeliMaterials(faction = 'ally') {
@@ -236,58 +374,12 @@ export function buildMi24Mesh(faction = 'ally') {
   greenNav.position.set(3.68, 0.02, -0.55);
   airframe.add(redNav, greenNav);
 
-  root.userData = { airframe, mainRotor, tailRotor, glbMainRotorPivot: null };
-
-  // Haqiqiy OPER 707 Mi-35M (mi35m.glb) hujum vertolyoti modelini ulash + asosiy 5-parrakli rotorni aylantirish!
-  assets.attachWhenReady(
-    'aircraft_mi35m',
-    { mode: 'vehicle', targetLength: 17.5, rotY: 0 },
-    (glb) => {
-      for (const ch of airframe.children) {
-        if (ch === mainRotor || ch === tailRotor || ch === redNav || ch === greenNav) continue;
-        ch.visible = false;
-      }
-      glb.name = 'glb_mi35m';
-      glb.position.y = -1.65;
-      airframe.add(glb);
-      airframe.updateMatrixWorld(true);
-
-      // Dushman gunship bo'lsa qoramtir tus berish
-      if (faction === 'enemy') {
-        glb.traverse((n) => {
-          if (n.isMesh && n.material && !Array.isArray(n.material) && n.material.color) {
-            n.material = n.material.clone();
-            n.material.color.multiplyScalar(0.72);
-          }
-        });
-      }
-
-      // Mi-35M GLB ichidagi keng parrak meshini (sz > 10m) topib aylanuvchi pivotga ulash
-      const tmpBox = new THREE.Box3();
-      const tmpSize = new THREE.Vector3();
-      const tmpCenter = new THREE.Vector3();
-      let rotorMesh = null;
-      glb.traverse((n) => {
-        if (!n.isMesh) return;
-        tmpBox.setFromObject(n);
-        tmpBox.getSize(tmpSize);
-        if (tmpSize.x > 10 && tmpSize.z > 10 && tmpSize.y < 3.5) {
-          rotorMesh = n;
-        }
-      });
-      if (rotorMesh) {
-        tmpBox.setFromObject(rotorMesh);
-        tmpBox.getCenter(tmpCenter);
-        const rPivot = new THREE.Group();
-        rPivot.position.copy(tmpCenter);
-        glb.worldToLocal(rPivot.position);
-        glb.add(rPivot);
-        rPivot.attach(rotorMesh);
-        root.userData.glbMainRotorPivot = rPivot;
-        mainRotor.visible = false;
-      }
-    }
-  );
+  root.userData = { airframe, mainRotor, tailRotor, glbMainRotorPivot: null, glbTailRotorPivot: null };
+  attachMi35GLB(root, airframe, mainRotor, tailRotor, redNav, greenNav, {
+    faction,
+    yOffset: -1.65,
+    isTransport: false,
+  });
 
   return root;
 }
@@ -370,7 +462,12 @@ export function buildMi8TransportMesh(faction = 'ally') {
   greenNav.position.set(1.85, -0.42, -0.3);
 
   airframe.add(cabin, noseGlass, noseChin, engineCowling, rearClamshell, tailBoom, tailFin, mainRotor, tailRotor, redNav, greenNav);
-  root.userData = { airframe, mainRotor, tailRotor };
+  root.userData = { airframe, mainRotor, tailRotor, glbMainRotorPivot: null, glbTailRotorPivot: null };
+  attachMi35GLB(root, airframe, mainRotor, tailRotor, redNav, greenNav, {
+    faction,
+    yOffset: -1.35,
+    isTransport: true,
+  });
   return root;
 }
 
@@ -420,9 +517,7 @@ export class Mi24AirStrike {
       this.mesh.userData.airframe.rotation.z = Math.sin(this.t * 1.4) * 0.08;
     }
 
-    this.mesh.userData.mainRotor.rotation.y += dt * 34;
-    if (this.mesh.userData.glbMainRotorPivot) this.mesh.userData.glbMainRotorPivot.rotation.y += dt * 34;
-    this.mesh.userData.tailRotor.rotation.x += dt * 40;
+    spinHeliRotors(this.mesh, dt, 34);
     sound.tickHeliRotor(this.mesh.position, dt, 1.0);
 
     for (const tg of this.targets) {
@@ -615,9 +710,7 @@ export class TacticalHelicopterSystem {
     for (let i = this.units.length - 1; i >= 0; i--) {
       const u = this.units[i];
       const ud = u.mesh.userData;
-      ud.mainRotor.rotation.y += dt * (u.crashing ? 16 : 34);
-      if (ud.glbMainRotorPivot) ud.glbMainRotorPivot.rotation.y += dt * (u.crashing ? 16 : 34);
-      ud.tailRotor.rotation.x += dt * (u.crashing ? 6 : 40);
+      spinHeliRotors(u.mesh, dt, u.crashing ? 16 : 34);
 
       // Urib tushirilgan vertolyotning 1.35s olovli aylanib qulashi va havoda portlashi!
       if (u.crashing) {
