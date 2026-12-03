@@ -1287,7 +1287,6 @@ export class SoundEngine {
       'tac_ali_clear',
       'enemy_spot_1',
       'enemy_spot_2',
-      'frag_grana',
       'enemy_surrender',
       'prol_roar',
       'prol_01_chronicle',

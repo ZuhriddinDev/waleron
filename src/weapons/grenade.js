@@ -164,7 +164,6 @@ export class GrenadeSystem {
 
     const mesh = this.buildBody(kind);
     if (kind === 'frag') {
-      sound.playCombatCallout('frag_grana', null, 0);
       const fallback = mesh.children[0];
       assets.attachWhenReady('proj_f1_grenade', { mode: 'character', targetHeight: 0.145, rotY: 0 }, (glb) => {
         fallback.visible = false;

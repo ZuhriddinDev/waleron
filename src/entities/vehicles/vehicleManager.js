@@ -78,6 +78,7 @@ export class VehicleManager {
     if (!veh || !veh.alive || this.controlled) return;
     this.controlled = veh;
     veh.playerControlled = true;
+    veh.thirdPersonCam = false;
     veh.turretYaw = 0;
     veh.gunPitch = 0.02;
     sound.startVehicleEngine(veh.type === 'tank');

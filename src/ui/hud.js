@@ -1,3 +1,4 @@
+import './vehicleSight.css';
 import { sound } from '../audio/sound.js';
 import { settings, formatKeyCode } from '../settings/settings.js';
 
@@ -69,6 +70,14 @@ export class HUD {
         <div id="stealth-arc" class="stealth-arc hidden"></div>
         <div id="damage-arc" class="damage-arc hidden"></div>
 
+        <div class="vehicle-sight" aria-hidden="true">
+          <svg viewBox="0 0 160 160" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M18 80h43m38 0h43M80 20v37m0 46v36"/>
+            <path class="vs-tank" d="M70 85l10-9 10 9m-19 13h18m-14 8h10"/>
+            <circle class="vs-btr" cx="80" cy="80" r="10"/>
+            <circle cx="80" cy="80" r="1.6" fill="currentColor"/>
+          </svg>
+        </div>
         <!-- Markaziy Crosshair va Hitmarker -->
         <div id="hud-crosshair" class="crosshair">
           <span class="ch-line ch-top"></span>
@@ -342,7 +351,9 @@ export class HUD {
     this.el.flash.style.opacity = '0';
   }
 
-  update(dt, player) {
+  update(dt, player, sight = null) {
+    const optic = sight?.type || '';
+    if (this.root.dataset.vehicleSight !== optic) this.root.dataset.vehicleSight = optic;
     if (this.flashRemaining > 0) {
       this.flashRemaining = Math.max(0, this.flashRemaining - dt);
       const fade = this.flashRemaining / this.flashDuration;

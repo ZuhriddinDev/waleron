@@ -1,6 +1,5 @@
 // Avtomatik generatsiya qilingan ElevenLabs O'zbekcha Harbiy Ovoz Manifesti (API kalitsiz, 100% statik MP3)
 export const VOICE_FILES = {
-  frag_grana: "/audio/voices/frag_grana.mp3",
   "memorial_motto": '/audio/voices/memorial_motto.mp3',
   "prol_roar": '/audio/voices/prol_roar.mp3',
   "tac_tarpeda_attack": '/audio/voices/tac_tarpeda_attack.mp3',

@@ -168,11 +168,11 @@ export class Oper707Mission9 extends Oper707MissionBase {
         { x: -5.5, z: -38, role: 'assault' },
         { x: 5.5, z: -48, role: 'assault' },
         { x: -12.0, z: -88, role: 'sniper' },
-        { x: 3.5, z: -76, role: 'heavy' },
+        { x: 2, z: -20, role: 'heavy', yaw: Math.PI },
         { x: -2.5, z: -82, role: 'leader' },
       ]);
 
-      this.hud.showToast('KOMPANIYA HOVLISI · RAZVEDKA VA QIDIRUV');
+      this.hud.showToast('KOMPANIYA HOVLISI · PO‘LAT — KARTELNING ZIRHLI QO‘RIQCHISI');
       this.hud.setObjective('SOQCHILARNI ZARARSIZLANTIRIB LOGISTIKA KOMPYUTERINI TEKSHIRING', this.intelPos1);
       return;
     }

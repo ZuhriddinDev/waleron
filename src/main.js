@@ -1104,7 +1104,7 @@ function gameLoop(now) {
     const activeCam = activeMission.getActiveCamera();
     sound.updateListener(activeCam.position, player.yaw);
     sound.updateGeneratorHum();
-    hud.update(dt, player);
+    hud.update(dt, player, activeCam === activeMission.sightCamera ? activeMission.vehicles.controlled : null);
     if (!input.locked && !inCutscene) {
       hud.setInteractPrompt('[SICHQONCHA CHAP TUGMASINI BOSING] — NISHON VA HARAKATNI YOQISH');
     }

@@ -328,7 +328,21 @@ export class Oper707MissionBase {
     if (this.inBriefing) return this.briefingCamera;
     if (this.cutsceneCamera) return this.cutsceneCamera;
     if (this.vehicles.controlled) {
-      this.vehicles.controlled.updateCamera(this.player.camera);
+      const vehicle = this.vehicles.controlled;
+      if (!vehicle.thirdPersonCam) {
+        const camera = this.sightCamera ??= new THREE.PerspectiveCamera();
+        const base = this.player.camera;
+        const fov = Math.min(base.fov, vehicle.type === 'tank' ? 40 : 52);
+        if (camera.aspect !== base.aspect || camera.fov !== fov || camera.far !== base.far) {
+          Object.assign(camera, { aspect: base.aspect, fov, near: base.near, far: base.far });
+          camera.updateProjectionMatrix();
+        }
+        vehicle.mesh.userData.muzzle.getWorldPosition(camera.position);
+        camera.rotation.set(vehicle.gunPitch, vehicle.yaw + vehicle.turretYaw, 0, 'YXZ');
+        camera.translateZ(-0.18);
+        return camera;
+      }
+      vehicle.updateCamera(this.player.camera);
     }
     return this.player.camera;
   }
