@@ -1211,18 +1211,207 @@ export class SoundEngine {
     return NORMALIZED_VOICE_MAP.get(normalizeVoiceLookupText(text)) || null;
   }
 
-  /** Statik ElevenLabs o'zbekcha ovoz faylini ijro etadi (oldingi replika to'xtatiladi) */
-  playVoiceFile(id) {
+  /** Personajga mos chuqur, jiddiy katta yoshli harbiy ovoz tembri va EQ profili */
+  _getVoicePitchProfile(id = '', speakerName = '') {
+    const key = `${id} ${speakerName}`.toLowerCase();
+    if (
+      key.includes('general') ||
+      key.includes('mayor') ||
+      key.includes('akrom') ||
+      key.includes('kartel') ||
+      key.includes('xronika') ||
+      key.includes('chronicle') ||
+      key.includes('prol_01') ||
+      key.includes('prol_02') ||
+      key.includes('prol_03') ||
+      key.includes('prol_06') ||
+      key.includes('m12_06')
+    ) {
+      return { pitch: 0.82, bassDb: 6.5 };
+    }
+    if (key.includes('enemy_') || key.includes('jangari') || key.includes('dushman')) {
+      return { pitch: 0.84, bassDb: 6.0 };
+    }
+    if (key.includes('fuqaro')) {
+      return { pitch: 0.90, bassDb: 3.5 };
+    }
+    return { pitch: 0.86, bassDb: 5.5 };
+  }
+
+  /** Ovoz faylini oldindan RAM buferiga yuklab dekodlaydi (0ms kechikishsiz ijro uchun) */
+  preloadVoiceFile(id) {
     const url = VOICE_FILES[id];
-    if (!url || typeof Audio === 'undefined') return null;
+    if (!url || typeof fetch === 'undefined') return Promise.resolve(null);
+    if (!this._voiceBufferCache) this._voiceBufferCache = new Map();
+    if (!this._voiceInFlight) this._voiceInFlight = new Map();
+
+    if (this._voiceBufferCache.has(id)) {
+      return Promise.resolve(this._voiceBufferCache.get(id));
+    }
+    if (this._voiceInFlight.has(id)) {
+      return this._voiceInFlight.get(id);
+    }
+
+    const p = fetch(url)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((arr) => {
+        if (!arr || !this.ctx) return null;
+        return this.ctx.decodeAudioData(arr.slice(0));
+      })
+      .then((buf) => {
+        if (buf) this._voiceBufferCache.set(id, buf);
+        this._voiceInFlight.delete(id);
+        return buf || null;
+      })
+      .catch(() => {
+        this._voiceInFlight.delete(id);
+        return null;
+      });
+
+    this._voiceInFlight.set(id, p);
+    return p;
+  }
+
+  preloadVoiceIds(ids = []) {
+    if (!this.ctx) return;
+    const seen = new Set();
+    for (const id of ids) {
+      if (!id || seen.has(id) || !VOICE_FILES[id]) continue;
+      seen.add(id);
+      this.preloadVoiceFile(id);
+    }
+  }
+
+  preloadCoreTacticalVoices() {
+    this.preloadVoiceIds([
+      'tac_tarpeda_attack',
+      'tac_tarpeda_cover',
+      'tac_tarpeda_burgut_atk',
+      'tac_tarpeda_reload',
+      'tac_tarpeda_stim',
+      'tac_tarpeda_ammo',
+      'tac_tarpeda_airstrike',
+      'tac_ali_ack_attack',
+      'tac_ali_clear',
+      'tac_siroj_ack_cover',
+      'tac_siroj_focus',
+      'enemy_spot_1',
+      'enemy_spot_2',
+      'enemy_grenade',
+      'enemy_surrender',
+      'prol_roar',
+      'prol_01_chronicle',
+      'prol_02_gen_speech',
+      'm01_siroj_open',
+      'm01_tarpeda_yes',
+    ]);
+  }
+
+  _stopActiveVoiceNode(isCombat = false) {
+    const key = isCombat ? '_combatVoiceSource' : '_voiceSource';
+    const src = this[key];
+    if (src) {
+      try {
+        src.onended = null;
+        src.stop();
+      } catch {}
+      this[key] = null;
+    }
+    const htmlKey = isCombat ? '_combatVoiceAudio' : '_voiceAudio';
+    if (this[htmlKey]) {
+      try {
+        this[htmlKey].pause();
+        this[htmlKey].currentTime = 0;
+      } catch {}
+      this[htmlKey] = null;
+    }
+  }
+
+  _isStoryVoicePlaying() {
+    if (this._voiceSource) return true;
+    if (this._voiceAudio && !this._voiceAudio.paused && !this._voiceAudio.ended) return true;
+    return false;
+  }
+
+  _playVoiceBuffer(buf, { pitch = 0.86, bassDb = 5.5, gainMul = 1.12, isCombat = false } = {}) {
+    if (!this.ctx || !buf) return null;
+    if (this.ctx.state === 'suspended') {
+      try { this.ctx.resume(); } catch {}
+    }
+    this._stopActiveVoiceNode(isCombat);
+    if (!isCombat) this._stopActiveVoiceNode(true);
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = pitch;
+
+    // Chuqur erkakcha harbiy ko'krak rezonansi + ingichka yuqori chastotalarni yumshatish
+    const bass = this.ctx.createBiquadFilter();
+    bass.type = 'lowshelf';
+    bass.frequency.value = 175;
+    bass.gain.value = bassDb;
+
+    const presence = this.ctx.createBiquadFilter();
+    presence.type = 'peaking';
+    presence.frequency.value = 2100;
+    presence.Q.value = 1.05;
+    presence.gain.value = 2.0;
+
+    const deHarsh = this.ctx.createBiquadFilter();
+    deHarsh.type = 'highshelf';
+    deHarsh.frequency.value = 5400;
+    deHarsh.gain.value = -5.5;
+
+    const g = this.ctx.createGain();
+    g.gain.value = gainMul;
+
+    src.connect(bass);
+    bass.connect(presence);
+    presence.connect(deHarsh);
+    deHarsh.connect(g);
+    g.connect(this.buses.voice || this.master);
+
+    const slot = isCombat ? '_combatVoiceSource' : '_voiceSource';
+    this[slot] = src;
+    src.onended = () => {
+      if (this[slot] === src) this[slot] = null;
+    };
+    src.start(0);
+    return src;
+  }
+
+  /** Statik ElevenLabs o'zbekcha ovoz faylini chuqur harbiy tembrda kechikishsiz ijro etadi */
+  playVoiceFile(id, speakerName = '') {
+    const url = VOICE_FILES[id];
+    if (!url) return null;
+    const profile = this._getVoicePitchProfile(id, speakerName);
+    this._voicePlayToken = (this._voicePlayToken || 0) + 1;
+    const myToken = this._voicePlayToken;
+
+    if (this.ctx) {
+      if (!this._voiceBufferCache) this._voiceBufferCache = new Map();
+      const cached = this._voiceBufferCache.get(id);
+      if (cached) {
+        return this._playVoiceBuffer(cached, { ...profile, gainMul: 1.15, isCombat: false });
+      }
+      this._stopActiveVoiceNode(false);
+      this._stopActiveVoiceNode(true);
+      this.preloadVoiceFile(id).then((buf) => {
+        if (!buf || myToken !== this._voicePlayToken) return;
+        this._playVoiceBuffer(buf, { ...profile, gainMul: 1.15, isCombat: false });
+      });
+      return true;
+    }
+
+    if (typeof Audio === 'undefined') return null;
     try {
-      if (this._voiceAudio) {
-        this._voiceAudio.pause();
-      }
-      if (this._combatVoiceAudio) {
-        this._combatVoiceAudio.pause();
-      }
+      this._stopActiveVoiceNode(false);
+      this._stopActiveVoiceNode(true);
       const a = new Audio(url);
+      if ('preservesPitch' in a) a.preservesPitch = false;
+      if ('mozPreservesPitch' in a) a.mozPreservesPitch = false;
+      if ('webkitPreservesPitch' in a) a.webkitPreservesPitch = false;
+      a.playbackRate = profile.pitch;
       const mv = this.volumes.masterVolume ?? 0.85;
       const vv = this.volumes.voiceVolume ?? 0.95;
       a.volume = Math.max(0, Math.min(1, mv * vv));
@@ -1236,13 +1425,13 @@ export class SoundEngine {
 
   /**
    * Jangovar qichqiriqlar va taktik ovozlar (o'qlash, ukol, granata ogohlantirishi, dushman aniqlanishi):
-   *  - Asosiy syujet/ratsiya dialogini (`_voiceAudio`) HECH QACHON uzib qo'ymaydi!
-   *  - Cooldown va 3D masofaga qarab ovoz balandligini avtomatik pasaytiradi.
+   *  - Asosiy syujet/ratsiya dialogini HECH QACHON uzib qo'ymaydi!
+   *  - Oldindan keshlangan Web Audio buferi orqali 0ms kechikish bilan chuqur harbiy ovozda chalinadi.
    */
   playCombatCallout(id, worldPos = null, cooldownMs = 6000) {
     const url = VOICE_FILES[id];
-    if (!url || typeof Audio === 'undefined') return null;
-    if (this._voiceAudio && !this._voiceAudio.paused && !this._voiceAudio.ended) return null;
+    if (!url) return null;
+    if (this._isStoryVoicePlaying()) return null;
 
     let att = 1.0;
     if (worldPos) {
@@ -1254,11 +1443,26 @@ export class SoundEngine {
     if (!this._canTrigger(`combat_vo_${id}`, cooldownMs)) return null;
     if (!this._canTrigger('combat_vo_any', 1650)) return null;
 
-    try {
-      if (this._combatVoiceAudio) {
-        this._combatVoiceAudio.pause();
+    const profile = this._getVoicePitchProfile(id, '');
+    if (this.ctx) {
+      if (!this._voiceBufferCache) this._voiceBufferCache = new Map();
+      const cached = this._voiceBufferCache.get(id);
+      if (cached) {
+        return this._playVoiceBuffer(cached, { ...profile, gainMul: Math.max(0.18, att * 1.05), isCombat: true });
       }
+      this.preloadVoiceFile(id).then((buf) => {
+        if (!buf || this._isStoryVoicePlaying()) return;
+        this._playVoiceBuffer(buf, { ...profile, gainMul: Math.max(0.18, att * 1.05), isCombat: true });
+      });
+      return true;
+    }
+
+    if (typeof Audio === 'undefined') return null;
+    try {
+      this._stopActiveVoiceNode(true);
       const a = new Audio(url);
+      if ('preservesPitch' in a) a.preservesPitch = false;
+      a.playbackRate = profile.pitch;
       const mv = this.volumes.masterVolume ?? 0.85;
       const vv = this.volumes.voiceVolume ?? 0.95;
       a.volume = Math.max(0.05, Math.min(1, mv * vv * att * 0.92));
@@ -1554,18 +1758,9 @@ export class SoundEngine {
     this.stopVehicleEngine();
     this.stopWaleronTheme(Math.min(0.6, fadeSec));
 
-    if (this._voiceAudio) {
-      try {
-        this._voiceAudio.pause();
-        this._voiceAudio.currentTime = 0;
-      } catch {}
-    }
-    if (this._combatVoiceAudio) {
-      try {
-        this._combatVoiceAudio.pause();
-        this._combatVoiceAudio.currentTime = 0;
-      } catch {}
-    }
+    this._voicePlayToken = (this._voicePlayToken || 0) + 1;
+    this._stopActiveVoiceNode(false);
+    this._stopActiveVoiceNode(true);
 
     if (this.ctx && this.master) {
       const now = this.ctx.currentTime;

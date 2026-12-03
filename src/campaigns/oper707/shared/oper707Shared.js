@@ -26,6 +26,8 @@ export class RadioTimeline {
 
   play(lines = []) {
     this.clear();
+    // Barcha dialog ovozlarini oldindan RAM buferiga yuklab qo'yamiz (0ms kechikish!)
+    sound.preloadVoiceIds(lines.map((ln) => ln.voiceId || sound.resolveVoiceId(ln.text)));
     let accDelay = 200;
     for (const ln of lines) {
       const d = ln.delay !== undefined ? ln.delay : accDelay;

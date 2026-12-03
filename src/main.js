@@ -327,6 +327,7 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
   closeGunsmithStudio();
   sound.init();
   sound.restoreMasterVolume();
+  sound.preloadCoreTacticalVoices();
   sound.stopMenuMusic();
   sound.stopMemorialElegy();
   sound.stopWaleronTheme(0.35);

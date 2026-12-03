@@ -265,7 +265,13 @@ export class HUD {
     this.activeSpeaker = speaker || '';
     const resolvedVoice = voiceId || sound.resolveVoiceId(text);
     sound.radioSquelch(speaker, resolvedVoice, worldPos);
-    if (resolvedVoice) sound.playVoiceFile(resolvedVoice);
+    if (resolvedVoice) {
+      sound.playVoiceFile(resolvedVoice, speaker);
+      // Haqiqiy ovozli dialog ijro etilganda ekranda ortiqcha matn (subtitr) qutisi chiqmaydi!
+      this.el.radio.classList.add('hidden');
+      this.radioTimer = 0;
+      return;
+    }
     if (settings.current.gameplay.subtitles === false) return;
     this.el.radioSpeaker.textContent = `[${speaker}]:`;
     this.el.radioText.textContent = text;
