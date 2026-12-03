@@ -4,6 +4,12 @@ modellar/
 dushman/
 banner/
 personaj/
+intro/
+godot-waleron/
+unity-waleron/
+Resources/
+Scripts/
+Shaders/
 .DS_Store
 *.log
 .env

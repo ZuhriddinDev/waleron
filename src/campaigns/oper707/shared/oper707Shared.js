@@ -3,6 +3,7 @@ import { buildChapterArchitecture } from './ChapterArchitecture.js';
 import { addMissionAtmosphere } from './MissionAtmosphere.js';
 import { buildVolumetricAtmosphere } from './VolumetricAtmosphere.js';
 import { buildTacticalLevelProps } from './TacticalLevelProps.js';
+import { attachChapterBiomeDirector } from '../../../env/structuresBuilder.js';
 import * as THREE from 'three';
 import { AmmoCrateManager } from '../../../entities/ammoCrate.js';
 import { GrenadeSystem } from '../../../weapons/grenade.js';
@@ -178,11 +179,17 @@ export class Oper707MissionBase {
   }
 
   applyEnvironmentArt() {
-    if (this.atmosphere) return;
+    if (this.atmosphere || this.biomeDirector) return;
+    const gfxQuality = settings.current?.graphics?.effectsQuality || 'HIGH';
     buildChapterArchitecture(this.root, this.colliders, this.partNum);
     buildChapterGroundDetail(this.root, this.partNum);
     buildTacticalLevelProps(this);
-    this.atmosphere = addMissionAtmosphere(this.root, this.scene, this.partNum);
+    this.biomeDirector = attachChapterBiomeDirector(this, gfxQuality);
+    if (!this.biomeDirector?.skyDome) {
+      this.atmosphere = addMissionAtmosphere(this.root, this.scene, this.partNum);
+    } else {
+      this.atmosphere = this.biomeDirector.skyDome;
+    }
     this.volumetricAtmosphere = buildVolumetricAtmosphere(this.root, this.partNum);
   }
 
@@ -514,6 +521,9 @@ export class Oper707MissionBase {
     }
 
     this._onUpdateMission(dt, worldTime, enemyCallbacks);
+    if (this.biomeDirector) {
+      this.biomeDirector.update(dt, worldTime, this.player?.pos, this.particles);
+    }
     if (this.volumetricAtmosphere) {
       const activeCam = this.getActiveCamera?.() || this.player?.camera;
       this.volumetricAtmosphere.update(dt, worldTime, activeCam?.position);

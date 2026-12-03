@@ -8,6 +8,7 @@ import { disposeSceneGraph } from './engine/dispose.js';
 import { InputManager } from './player/input.js';
 import { Player } from './player/player.js';
 import { setEnemyFactionTheme, preloadMissionCharacters } from './entities/characterGlbRig.js';
+import { spawnBlastScorchMark } from './env/structuresBuilder.js';
 import { FirstPersonWeapons } from './weapons/ak74.js';
 import { GrenadeSystem } from './weapons/grenade.js';
 import { WeaponPickupManager } from './weapons/weaponPickup.js';
@@ -266,11 +267,11 @@ function handleMissionVictory(result) {
   if (result.isOper707Prologue) {
     ui.showWaleronLogoReveal({
       subtitle: 'SARIOSIYO VA UZUN · YOZ 2000',
-      durationMs: 4400,
+      playThemeAudio: true,
       onFinished: () => {
         ui.playBlackFadeTransition(
           650,
-          () => launchMission('oper707_01', { withColdOpen: true }),
+          () => launchMission('oper707_01', { withColdOpen: false }),
           '◈ 1-BOB: NOMA’LUM ASKAR...'
         );
       },
@@ -279,6 +280,8 @@ function handleMissionVictory(result) {
   }
 
   if (result.isOper707Finale) {
+    sound.stopNightWind();
+    sound.stopMemorialElegy();
     ui.showOper707MemorialScreen({
       timeSec: result.timeSec,
       kills: player.stats.kills,
@@ -303,19 +306,23 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
   const missionId = normalizeOper707Id(rawMissionId);
   const loader = MISSION_LOADERS[missionId];
   if (!loader) return;
-  const showPrologueCard = missionId === 'oper707_prologue' && withColdOpen && !fromSavedCheckpoint;
+  const showOpeningCinema =
+    (missionId === 'oper707_prologue' || missionId === 'oper707_01' || missionId === 0 || missionId === 1) &&
+    withColdOpen &&
+    !fromSavedCheckpoint;
 
   const myToken = ++launchToken;
   closeGunsmithStudio();
   sound.init();
   sound.stopMenuMusic();
   sound.stopMemorialElegy();
+  sound.stopWaleronTheme(0.35);
   sound.applyAudioSettings(settings.current.audio);
-  if (!showPrologueCard) markMissionPlayed(missionId);
+  if (!showOpeningCinema) markMissionPlayed(missionId);
 
   currentMissionId = missionId;
   checkpoints.setMissionContext(missionId);
-  if (!fromSavedCheckpoint && !showPrologueCard) {
+  if (!fromSavedCheckpoint && !showOpeningCinema) {
     checkpoints.clear(true);
   }
 
@@ -382,15 +389,17 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
 
   const startMissionFlow = () => {
     if (myToken !== launchToken || !activeMission) return;
-    if (activeMission.partNum === 0 || activeMission.id === 'oper707_01') {
+    if (activeMission.partNum === 0 || activeMission.id === 'oper707_01' || missionId === 0 || missionId === 1) {
       const begin = () => {
         if (myToken !== launchToken || state === 'PLAYING') return;
-        if (showPrologueCard) {
+        sound.stopWaleronTheme(0.85);
+        if (showOpeningCinema) {
           checkpoints.clear(true);
           markMissionPlayed(missionId);
         }
         ui.hideAll();
         activeMission.startFromSector(1);
+        if (activeMission.partNum > 0) weapons.readyForDeployment();
         state = 'PLAYING';
         input.enabled = true;
         hud.show(true);
@@ -398,18 +407,23 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
         input.lock();
       };
       state = 'INTRO';
-      if (showPrologueCard) {
+      if (showOpeningCinema) {
         input.enabled = false;
         hud.show(false);
+        const isPart1 = activeMission.id === 'oper707_01' || missionId === 1;
         ui.showWaleronLogoReveal({
           opening: true,
-          durationMs: 4200,
-          subtitle: 'OPER 707 · SARIOSIYO–UZUN',
-          quote: 'Uzun postidan aloqa uzildi.',
-          onFinished: () => ui.showPrologueBriefing(begin, () => {
-            clearActiveMission();
-            ui.callbacks.onOpenCampaign();
-          }),
+          playThemeAudio: true,
+          durationMs: 15200,
+          subtitle: isPart1 ? 'OPER 707 · 1-BOB: NOMA’LUM ASKAR' : 'OPER 707 · SARIOSIYO VA UZUN · 2000',
+          quote: isPart1 ? 'Sariosiyo sarhadlari — burch va sadoqat sinovi.' : 'Uzun postidan aloqa uzildi.',
+          onFinished: () => {
+            ui.playBlackFadeTransition(
+              650,
+              begin,
+              isPart1 ? '◈ 1-BOB BOSHLANMOQDA...' : '◈ SARIOSIYO HARBIY BAZASI · YOZ 2000...'
+            );
+          },
         });
       } else {
         begin();
@@ -517,6 +531,7 @@ ui.callbacks = {
     input.unlock();
     sound.stopNightWind();
     sound.stopMemorialElegy();
+    sound.stopWaleronTheme(0.5);
     hud.show(false);
     ensureMenuBackdrop();
     state = 'MENU';
@@ -576,6 +591,7 @@ ui.callbacks = {
     input.unlock();
     sound.stopNightWind();
     sound.stopMemorialElegy();
+    sound.stopWaleronTheme(0.5);
     hud.show(false);
     ensureMenuBackdrop();
     state = 'MENU';
@@ -781,6 +797,18 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     }
 
     if (worldHit.tag === 'barrel' && activeMission.barrels) {
+      // O'q tekkanda yorqin temir uchqunlar otilib chiqadi!
+      particles.spawnImpact(worldHit.point, 'metal', worldHit.collider);
+      for (let sp = 0; sp < 6; sp++) {
+        particles.spawnOne({
+          pos: worldHit.point,
+          vel: new THREE.Vector3((Math.random() - 0.5) * 6.5, 1.5 + Math.random() * 4.2, (Math.random() - 0.5) * 6.5),
+          life: 0.28 + Math.random() * 0.22,
+          size: 0.042,
+          grav: 14,
+          color: sp % 2 === 0 ? 0xffd166 : 0xff7b22,
+        });
+      }
       const barrel = activeMission.barrels.find((b) => b.col === worldHit.collider);
       if (barrel && barrel.alive) {
         barrel.hp -= weapon.damage;
@@ -871,7 +899,9 @@ function detonateArea(center, radius, maxDamage) {
     if (pushHoriz.lengthSq() < 0.001) pushHoriz.set(0, 0, 1);
     else pushHoriz.normalize();
 
-    const dmg = maxDamage * Math.pow(falloff, 0.82) * obstructionMul;
+    // Juggernaut «PO‘LAT» og'ir zirhiga portlovchi bochka va granata zarbasi 1.45x kuchli ta'sir qiladi!
+    const juggernautBonus = e.role === 'heavy' ? 1.45 : 1.0;
+    const dmg = maxDamage * Math.pow(falloff, 0.82) * obstructionMul * juggernautBonus;
     const killed = e.takeDamage(dmg, null);
     e.applyExplosionForce(pushHoriz, falloff * obstructionMul, killed);
 
@@ -900,9 +930,12 @@ function detonateBarrel(barrel) {
   barrel.mesh.visible = false;
   barrel.col.noSolid = true;
   barrel.col.noShoot = true;
-  particles.spawnExplosion(barrel.pos, 1.35);
+  if (activeMission?.root) {
+    spawnBlastScorchMark(activeMission.root, barrel.pos, 3.2);
+  }
+  particles.spawnExplosion(barrel.pos, 1.55);
   sound.explosion(barrel.pos);
-  detonateArea(barrel.pos, 9.0, 150);
+  detonateArea(barrel.pos, 10.5, 225);
 }
 
 ui.showMainMenu();

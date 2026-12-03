@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getTerrainHeight, makeBoxCollider } from '../../../engine/physics.js';
 import { pbr } from '../../../engine/pbr.js';
+import { envPBR } from '../../../env/pbrTextures.js';
 import { buildAnatomicalSoldier } from '../../../entities/characterRig.js';
 
 /**
@@ -106,13 +107,24 @@ function installTrim(parent, material, parts) {
 export function buildUrbanBoulevard(root, colliders, { zStart = 28, zEnd = -260, roadWidth = 13 } = {}) {
   const len = zStart - zEnd;
   const zMid = (zStart + zEnd) * 0.5;
-  const cTex = pbr.concreteTextures(6, 40);
+  const cTex = envPBR.militaryConcrete(4, Math.max(8, Math.ceil(len / 6)));
+  const asphalt = envPBR.asphaltRoad(3, Math.max(12, Math.ceil(len / 4.5)));
 
-  const asphalt = pbr.groundTextures(12, Math.ceil(len / 2.5));
   const asphaltMat = new THREE.MeshStandardMaterial({
-    color: 0x565759, map: asphalt.map, bumpMap: asphalt.bumpMap, bumpScale: 0.031, roughness: 0.93,
+    color: 0xffffff,
+    map: asphalt.map,
+    normalMap: asphalt.normalMap,
+    normalScale: new THREE.Vector2(0.95, 0.95),
+    roughnessMap: asphalt.roughnessMap,
+    roughness: 0.90,
   });
-  const curbMat = new THREE.MeshStandardMaterial({ color: 0x646c78, map: cTex.map, roughness: 0.85 });
+  const curbMat = new THREE.MeshStandardMaterial({
+    color: 0x828890,
+    map: cTex.map,
+    normalMap: cTex.normalMap,
+    roughnessMap: cTex.roughnessMap,
+    roughness: 0.86,
+  });
   const lineMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x2c3440, metalness: 0.8, roughness: 0.35 });
 

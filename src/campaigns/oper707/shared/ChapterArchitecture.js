@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getCanyonCenterX, getTerrainHeight, makeBoxCollider } from '../../../engine/physics.js';
 import { pbr } from '../../../engine/pbr.js';
+import { envPBR } from '../../../env/pbrTextures.js';
 
 const layouts = [
   null,
@@ -151,14 +152,30 @@ export function buildChapterArchitecture(root, colliders, part) {
 
   const geometry = new THREE.BoxGeometry();
   const pose = new THREE.Object3D();
-  const textures = { concrete: () => pbr.concreteTextures(2, 2), rock: () => pbr.rockTextures(2, 2), wood: () => pbr.woodTextures(1, 1) };
+  const textures = {
+    concrete: () => envPBR.militaryConcrete(2, 2),
+    rock: () => envPBR.mountainRock(2, 2),
+    wood: () => envPBR.woodenAmmoCrate(1, 1),
+    metal: () => envPBR.corrugatedContainer(2, 1),
+    fabric: () => envPBR.burlapSandbag(1, 1),
+  };
   for (const [kind, rows] of batches) {
     const [color, texture] = materials[kind];
-    const surface = textures[texture]?.();
+    const texKey = texture || (kind === 'metal' || kind === 'dark' ? 'metal' : kind === 'fabric' ? 'fabric' : 'concrete');
+    const surface = textures[texKey]?.();
     const material = kind === 'light' || kind === 'blue'
       ? new THREE.MeshBasicMaterial({ color })
-      : new THREE.MeshStandardMaterial({ color, map: surface?.map ?? null, bumpMap: surface?.bumpMap ?? null, bumpScale: 0.035, roughness: 0.85 });
+      : new THREE.MeshStandardMaterial({
+          color,
+          map: surface?.map ?? null,
+          normalMap: surface?.normalMap ?? null,
+          normalScale: new THREE.Vector2(0.85, 0.85),
+          roughnessMap: surface?.roughnessMap ?? null,
+          roughness: kind === 'metal' || kind === 'dark' ? 0.55 : 0.86,
+          metalness: kind === 'metal' || kind === 'dark' ? 0.62 : 0.05,
+        });
     const mesh = new THREE.InstancedMesh(geometry, material, rows.length);
+    mesh.castShadow = !material.isMeshBasicMaterial;
     mesh.receiveShadow = !material.isMeshBasicMaterial;
     for (const [i, [x, y, z, w, h, d]] of rows.entries()) {
       pose.position.set(x, y, z);

@@ -318,6 +318,13 @@ export function recycleSoldier(root) {
   if (ud.weapon) {
     ud.weapon.visible = true;
     poseHeldWeapon(ud, 1);
+    if (ud.glbRig?.meta?.hasBuiltInWeapon) {
+      const muzzle = ud.weapon.userData?.muzzle;
+      ud.weapon.traverse((n) => {
+        if (n === ud.weapon || n === muzzle || n === ud.flash) return;
+        if (n.isMesh) n.visible = false;
+      });
+    }
   }
   syncGlbSkeleton(ud);
 
@@ -339,12 +346,151 @@ export function buildAnatomicalSoldier({
   variant = 0,
   cacheKey = null,
 } = {}) {
-  const isEnemyGeneric = role === 'enemy_rifle' || role === 'enemy_rusher' || role === 'enemy_recon' || role === 'enemy_medic';
-  const factionSuffix = isEnemyGeneric ? `_${getEnemyFactionTheme()}` : '';
+  const isFirstPersonLegs = cacheKey === 'player_tarpeda_body';
+  const isFactionDependent =
+    role === 'enemy_rifle' ||
+    role === 'enemy_assault' ||
+    role === 'assault' ||
+    role === 'rifle' ||
+    role === 'enemy_rusher' ||
+    role === 'rusher' ||
+    role === 'enemy_recon' ||
+    role === 'recon' ||
+    role === 'enemy_medic' ||
+    role === 'enemy_commander' ||
+    role === 'enemy_leader' ||
+    role === 'leader';
+  const factionSuffix = isFactionDependent ? `_${getEnemyFactionTheme()}` : '';
   const poolKey = (cacheKey || `rig_${role}_${weaponId || 'none'}_${variant}`) + factionSuffix;
   const pooledBucket = SOLDIER_POOL.get(poolKey);
   if (pooledBucket && pooledBucket.length > 0) {
-    return pooledBucket.pop();
+    const reused = pooledBucket.pop();
+    if (!isFirstPersonLegs && !reused.userData?._glbCharacterAttached) {
+      attachSkinnedCharacterGLB(reused, role, weaponId, variant);
+    }
+    return reused;
+  }
+
+  // Barcha 3-shaxs personajlar (OPER 707, Sariosiyo harbiylari, Tog' jangarilari, Azam Kartel, Juggernaut «PO‘LAT»)
+  // 100% haqiqiy GLB model sifatida yaratiladi — eski protsedural kapsula/multfilm tana umuman chizilmaydi!
+  if (!isFirstPersonLegs) {
+    const cfg = ROLE_PRESETS[role] || ROLE_PRESETS.tarpeda;
+    const bulk = cfg.bulk || 1.0;
+    const hScale = cfg.heightScale || 1.0;
+
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    body.scale.y = hScale;
+    root.add(body);
+
+    const makeLegPivot = (side) => {
+      const hip = new THREE.Group();
+      hip.position.set(side * 0.108 * bulk, 0.85, 0);
+      const kneePivot = new THREE.Group();
+      kneePivot.position.set(0, -0.39, 0);
+      hip.add(kneePivot);
+      hip.userData.knee = kneePivot;
+      body.add(hip);
+      return hip;
+    };
+
+    const lLeg = makeLegPivot(-1);
+    const rLeg = makeLegPivot(1);
+
+    const torso = new THREE.Group();
+    torso.position.y = 0.94;
+    body.add(torso);
+
+    const head = new THREE.Group();
+    head.position.set(0, 0.62, 0);
+    const jaw = new THREE.Group();
+    jaw.position.set(0, -0.05, -0.06);
+    head.add(jaw);
+    torso.add(head);
+
+    const makeArmPivot = (side) => {
+      const shoulder = new THREE.Group();
+      shoulder.position.set(side * 0.235 * bulk, 0.46, 0);
+      const elbow = new THREE.Group();
+      elbow.position.set(0, -0.26, 0);
+      elbow.rotation.x = 0.42;
+      shoulder.add(elbow);
+      shoulder.userData.elbow = elbow;
+      torso.add(shoulder);
+      return shoulder;
+    };
+
+    const rArm = makeArmPivot(1);
+    const lArm = makeArmPivot(-1);
+    if (weaponId) {
+      rArm.rotation.set(1.02, -0.12, -0.06);
+      lArm.rotation.set(1.10, 0.34, -0.26);
+    } else {
+      rArm.rotation.set(0.08, 0, -0.08);
+      lArm.rotation.set(0.08, 0, 0.08);
+      rArm.userData.elbow.rotation.x = 0.18;
+      lArm.userData.elbow.rotation.x = 0.18;
+    }
+
+    let weaponMesh = null;
+    const flashGeo = getSharedRigMat('flash_geo_holder', () => null) || new THREE.SphereGeometry(0.10, 6, 6);
+    pbr.geoCache?.set('rig_shared_flash_geo', flashGeo);
+    const flashMat = getSharedRigMat('flash_mat_std', () => new THREE.MeshBasicMaterial({
+      color: 0xffb84d,
+      transparent: true,
+      opacity: 0.9,
+    }));
+    const flash = new THREE.Mesh(flashGeo, flashMat);
+    flash.position.set(0.15, 0.35, -0.92);
+    flash.visible = false;
+    torso.add(flash);
+
+    if (weaponId) {
+      weaponMesh = createWorldWeaponMesh(weaponId);
+      weaponMesh.scale.setScalar(0.96);
+      weaponMesh.position.set(0.14, 0.33, -0.20);
+      weaponMesh.rotation.set(-0.08, 0.08, 0);
+      torso.add(weaponMesh);
+      const muzzle = weaponMesh.userData.muzzle;
+      if (muzzle) {
+        flash.position.set(0, 0, 0);
+        muzzle.add(flash);
+      }
+    }
+
+    root.userData = {
+      _poolKey: poolKey,
+      _isFirstPersonLegs: false,
+      role,
+      body,
+      torso,
+      head,
+      jaw,
+      lLeg,
+      rLeg,
+      rArm,
+      lArm,
+      weapon: weaponMesh,
+      weaponId,
+      flash,
+      strideStyle: cfg.strideStyle || 1.0,
+    };
+
+    poseHeldWeapon(root.userData, 1);
+    attachSkinnedCharacterGLB(root, role, weaponId, variant);
+
+    root.traverse((o) => {
+      if (o.isMesh && o.geometry && !o.geometry.userData?._pooled) {
+        o.geometry.userData = { ...(o.geometry.userData || {}), _pooled: true };
+        pbr.geoCache?.set(`riggeo_${++rigGeoSeq}`, o.geometry);
+      }
+      if (o.isMesh && o.material && !Array.isArray(o.material) && !o.material.userData?._pooledMat) {
+        o.material.userData = { ...(o.material.userData || {}), _pooledMat: true };
+        pbr.matCache?.set(`rigmat_auto_${++rigGeoSeq}`, o.material);
+      }
+    });
+
+    return root;
   }
 
   const buildFn = () => {
@@ -1022,8 +1168,9 @@ export function buildAnatomicalSoldier({
         o.geometry.userData = { ...(o.geometry.userData || {}), _pooled: true };
         pbr.geoCache?.set(`riggeo_${++rigGeoSeq}`, o.geometry);
       }
-      if (o.isMesh && o.material && !Array.isArray(o.material)) {
-        pbr.matCache?.set(`rigmat_auto_${rigGeoSeq}`, o.material);
+      if (o.isMesh && o.material && !Array.isArray(o.material) && !o.material.userData?._pooledMat) {
+        o.material.userData = { ...(o.material.userData || {}), _pooledMat: true };
+        pbr.matCache?.set(`rigmat_auto_${++rigGeoSeq}`, o.material);
       }
     });
 

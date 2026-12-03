@@ -7,6 +7,7 @@ import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { pbr } from './pbr.js';
+import { configureEnvPBRAnisotropy } from '../env/pbrTextures.js';
 
 const CinematicGradeShader = {
   uniforms: {
@@ -196,16 +197,19 @@ export class Renderer {
     this.frameHeadroom = 0;
     const maxAniso = this.webgl.capabilities.getMaxAnisotropy?.() || 4;
     pbr.configureQuality(this.gfx.textureQuality, maxAniso);
+    configureEnvPBRAnisotropy(this.webgl, this.gfx.textureQuality);
 
-    // Soyalar sifati va o'lchami
+    // Soyalar sifati va o'lchami (bias: -0.0005, normalBias: 0.03)
     const sq = this.gfx.shadowQuality;
     this.webgl.shadowMap.enabled = sq !== 'OFF';
-    this.webgl.shadowMap.type = (sq === 'HIGH' || sq === 'ULTRA') ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    this.webgl.shadowMap.type = sq === 'LOW' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 
-    const shadowMapDim = sq === 'ULTRA' ? 2048 : sq === 'HIGH' ? 1536 : sq === 'MEDIUM' ? 1024 : 512;
+    const shadowMapDim = sq === 'ULTRA' ? 2048 : sq === 'HIGH' ? 2048 : sq === 'MEDIUM' ? 1024 : 512;
     if (activeScene) {
       activeScene.traverse((obj) => {
         if (obj.isDirectionalLight && obj.castShadow) {
+          obj.shadow.bias = -0.0005;
+          obj.shadow.normalBias = 0.03;
           if (obj.shadow.mapSize.x !== shadowMapDim) {
             obj.shadow.mapSize.set(shadowMapDim, shadowMapDim);
             obj.shadow.map?.dispose();
@@ -219,8 +223,10 @@ export class Renderer {
     const vdMap = { NEAR: 220, MEDIUM: 320, FAR: 440, ULTRA: 600 };
     this.viewDistance = vdMap[this.gfx.viewDistance] || 420;
 
-    // Post-processing passlari
-    this.bloomPass.enabled = !!this.gfx.bloom;
+    // Post-processing passlari (Low / Medium / High ga mos)
+    const bloomAllowed = !!this.gfx.bloom && this.gfx.effectsQuality !== 'LOW';
+    this.bloomPass.enabled = bloomAllowed;
+    this.bloomPass.strength = this.gfx.effectsQuality === 'MEDIUM' ? 0.22 : 0.32;
     this.gradePass.uniforms.uAO.value = this.gfx.ambientOcclusion ? 1.0 : 0.0;
     this.gradePass.uniforms.uGradeStrength.value = this.gfx.effectsQuality === 'HIGH' ? 0.85 : 0.55;
     this.fxaaPass.enabled = this.gfx.antiAliasing === 'FXAA';

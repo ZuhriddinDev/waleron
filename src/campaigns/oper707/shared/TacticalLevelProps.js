@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getCanyonCenterX, getTerrainHeight, makeBoxCollider } from '../../../engine/physics.js';
 import { sound } from '../../../audio/sound.js';
+import { envPBR } from '../../../env/pbrTextures.js';
 
 let _coneTex = null;
 function getLightConeTexture() {
@@ -39,12 +40,53 @@ export function buildTacticalLevelProps(mission) {
   const isIndoor = partNum === 4 || partNum === 8 || partNum === 10;
   const followCanyon = partNum === 0 || partNum === 1 || partNum === 2 || partNum === 3 || partNum === 5 || partNum === 11;
 
-  const sandMat = new THREE.MeshStandardMaterial({ color: partNum === 3 ? 0xcfdbe6 : 0x9b8867, roughness: 0.94 });
-  const camoMat = new THREE.MeshStandardMaterial({ color: partNum === 3 ? 0x7e8f9c : 0x45523b, roughness: 0.88, side: THREE.DoubleSide });
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0x2b3138, roughness: 0.46, metalness: 0.72 });
-  const rustMat = new THREE.MeshStandardMaterial({ color: 0x4b3b32, roughness: 0.78, metalness: 0.42 });
-  const redBarrelMat = new THREE.MeshStandardMaterial({ color: 0x9e2420, roughness: 0.52, metalness: 0.45 });
-  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xd9a438, roughness: 0.58, metalness: 0.25 });
+  const bagTex = envPBR.burlapSandbag(1, 1);
+  const contTex = envPBR.corrugatedContainer(2, 1);
+
+  const sandMat = new THREE.MeshStandardMaterial({
+    color: partNum === 3 ? 0xd8e2ec : 0xa89674,
+    map: bagTex.map,
+    normalMap: bagTex.normalMap,
+    roughnessMap: bagTex.roughnessMap,
+    roughness: 0.94,
+  });
+  const camoMat = new THREE.MeshStandardMaterial({
+    color: partNum === 3 ? 0x8596a3 : 0x49573d,
+    map: bagTex.map,
+    normalMap: bagTex.normalMap,
+    roughness: 0.92,
+    side: THREE.DoubleSide,
+  });
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: 0x313842,
+    normalMap: contTex.normalMap,
+    normalScale: new THREE.Vector2(0.3, 0.3),
+    roughnessMap: contTex.roughnessMap,
+    roughness: 0.44,
+    metalness: 0.76,
+  });
+  const rustMat = new THREE.MeshStandardMaterial({
+    color: 0x523f35,
+    map: contTex.map,
+    normalMap: contTex.normalMap,
+    roughnessMap: contTex.roughnessMap,
+    roughness: 0.78,
+    metalness: 0.48,
+  });
+  const redBarrelMat = new THREE.MeshStandardMaterial({
+    color: 0xb02419,
+    normalMap: contTex.normalMap,
+    normalScale: new THREE.Vector2(0.22, 0.22),
+    roughness: 0.42,
+    metalness: 0.56,
+  });
+  const stripeMat = new THREE.MeshStandardMaterial({
+    color: 0xe2a829,
+    normalMap: contTex.normalMap,
+    normalScale: new THREE.Vector2(0.18, 0.18),
+    roughness: 0.50,
+    metalness: 0.32,
+  });
 
   const sandGeo = new THREE.BoxGeometry(0.68, 0.24, 0.36);
   const poleGeo = new THREE.CylinderGeometry(0.06, 0.08, 4.8, 8);
@@ -92,7 +134,7 @@ export function buildTacticalLevelProps(mission) {
       nest.add(mgBody, mgBarrel);
 
       group.add(nest);
-      colliders.push(makeBoxCollider(nx, ny + 0.42, z - 0.82, 2.8, 0.85, 0.65, 'sand'));
+      colliders.push(makeBoxCollider(nx, ny + 0.42, z - 0.82, 2.8, 0.85, 0.65, 'sandbag'));
 
       // [E] Interaktiv DShK nuqtasi: dushmanlarga pulemyot navbati + o'yinchiga zirh/o'q to'ldirish!
       const registerFn = mission.addLevelInteractable

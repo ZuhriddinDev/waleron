@@ -107,14 +107,14 @@ export const ENEMY_WEAPON_PROFILES = {
 };
 
 function pickEnemyWeapon(role, variant) {
-  if (role === 'sniper') return 'orsis';
-  if (role === 'heavy') return 'pkp';
-  if (role === 'rpg') return 'rpg';
-  if (role === 'commander') return variant % 2 === 0 ? 'sr3m' : 'ak74';
-  if (role === 'recon') return variant % 2 === 0 ? 'sr3m' : 'vityaz';
-  if (role === 'medic') return 'aksu';
-  if (role === 'cqb') return variant % 2 === 0 ? 'vityaz' : 'sr3m';
-  if (role === 'rusher') return variant % 3 === 0 ? 'vityaz' : 'aksu';
+  if (role === 'sniper' || role === 'enemy_sniper') return 'orsis';
+  if (role === 'heavy' || role === 'enemy_heavy' || role === 'juggernaut') return 'pkp';
+  if (role === 'rpg' || role === 'enemy_rpg') return 'rpg';
+  if (role === 'commander' || role === 'leader' || role === 'enemy_commander') return variant % 2 === 0 ? 'sr3m' : 'ak74';
+  if (role === 'recon' || role === 'enemy_recon') return variant % 2 === 0 ? 'sr3m' : 'vityaz';
+  if (role === 'medic' || role === 'enemy_medic') return 'aksu';
+  if (role === 'cqb' || role === 'enemy_cqb') return variant % 2 === 0 ? 'vityaz' : 'sr3m';
+  if (role === 'rusher' || role === 'enemy_rusher') return variant % 3 === 0 ? 'vityaz' : 'aksu';
   return ['aksu', 'ak74', 'akm'][variant % 3];
 }
 
@@ -122,12 +122,15 @@ function buildEnemyModel(variant = 0, role = 'rifle', weaponId = 'ak74') {
   const rigRole = {
     sniper: 'enemy_sniper',
     heavy: 'enemy_heavy',
+    juggernaut: 'enemy_heavy',
     rpg: 'enemy_rpg',
     commander: 'enemy_commander',
+    leader: 'enemy_commander',
     recon: 'enemy_recon',
     medic: 'enemy_medic',
     cqb: 'enemy_cqb',
     rusher: 'enemy_rusher',
+    assault: 'enemy_rifle',
     rifle: 'enemy_rifle',
   }[role] || 'enemy_rifle';
 

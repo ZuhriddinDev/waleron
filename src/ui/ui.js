@@ -753,49 +753,187 @@ export class UIManager {
     }, holdMs);
   }
 
-  /** Prolog yakuni va 12-bob yakuni uchun qorong'u, salobatli WALERON logotip sahnasi */
-  showWaleronLogoReveal({ subtitle = '', quote = '', durationMs = 4600, opening = false, onFinished } = {}) {
+  /**
+   * 1-Qism/Prolog boshlanishidan avvalgi QORA FONDAN ASTA-SEKIN CHIQADIGAN KINO DARAJASIDAGI WALERON TULQINI
+   * (`public/audio/waleron_theme.mp3` musiqasiga 100% moslangan).
+   */
+  showWaleronLogoReveal({
+    subtitle = '',
+    quote = '',
+    durationMs = 15200,
+    opening = false,
+    playThemeAudio = true,
+    onFinished,
+  } = {}) {
     this.clearTimers();
     this.activeView = 'LOGO_REVEAL';
-    sound.logoImpact?.();
+
+    let done = false;
+    const finish = (skipped = false) => {
+      if (done) return;
+      done = true;
+      if (skipped) sound.stopWaleronTheme?.(0.75);
+      this.clearTimers();
+      onFinished?.();
+    };
+
+    if (playThemeAudio) {
+      sound.playWaleronTheme?.({
+        loop: false,
+        fadeInSec: 1.4,
+        onEnded: () => finish(false),
+      });
+    } else {
+      sound.logoImpact?.();
+    }
 
     this.root.innerHTML = `
-      <div class="screen anim-enter ${opening ? 'waleron-opening' : ''}" style="background:radial-gradient(circle at 50% 46%, rgba(30,12,14,0.88) 0%, rgba(7,9,13,0.97) 58%, #020305 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;z-index:80;">
-        <div style="display:flex;flex-direction:column;align-items:center;gap:16px;max-width:780px;">
-          <svg width="86" height="86" viewBox="0 0 64 64" fill="none" aria-hidden="true" style="filter:drop-shadow(0 0 24px rgba(220,38,38,0.45));">
-            <polygon points="32,3 59,15 54,45 32,61 10,45 5,15" stroke="#dc2626" stroke-width="2.6" fill="rgba(10,12,18,0.88)"/>
+      <div class="screen waleron-cinema-intro ${opening ? 'waleron-opening' : ''}" style="background:#000000;position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;z-index:95;overflow:hidden;">
+        <canvas id="cinema-ember-canvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0.85;"></canvas>
+        <div id="cinema-aura" style="position:absolute;width:min(860px,92vw);height:320px;border-radius:50%;background:radial-gradient(circle, rgba(220,38,38,0.20) 0%, rgba(180,83,9,0.08) 42%, rgba(0,0,0,0) 72%);opacity:0;transition:opacity 3.6s ease;pointer-events:none;"></div>
+
+        <div style="position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:18px;max-width:860px;">
+          <svg id="cinema-emblem" width="84" height="84" viewBox="0 0 64 64" fill="none" aria-hidden="true"
+               style="opacity:0;transform:scale(0.90) translateY(8px);filter:blur(8px) drop-shadow(0 0 28px rgba(220,38,38,0.55));transition:opacity 3.2s cubic-bezier(0.22,1,0.36,1), transform 3.8s cubic-bezier(0.22,1,0.36,1), filter 3.2s ease;">
+            <polygon points="32,3 59,15 54,45 32,61 10,45 5,15" stroke="#dc2626" stroke-width="2.6" fill="rgba(8,10,15,0.92)"/>
             <polygon points="32,11 50,19 46,41 32,52 18,41 14,19" stroke="rgba(255,255,255,0.24)" stroke-width="1.2" fill="none"/>
             <path d="M19 23 L25 41 L32 29 L39 41 L45 23" stroke="#f8fafc" stroke-width="3.8" stroke-linecap="square" stroke-linejoin="miter"/>
             <rect x="27" y="45" width="10" height="3" fill="#dc2626"/>
           </svg>
-          <h1 style="font-size:clamp(48px,7vw,92px);font-weight:900;letter-spacing:0.34em;margin:0 0 0 0.34em;color:#f8fafc;text-shadow:0 6px 38px rgba(0,0,0,0.95), 0 0 36px rgba(220,38,38,0.32);">WALERON</h1>
-          <div style="width:240px;height:2px;background:linear-gradient(90deg,transparent,#dc2626,transparent);"></div>
-          ${subtitle ? `<div style="font-size:14px;letter-spacing:0.28em;color:#94a3b8;text-transform:uppercase;margin-top:4px;">${subtitle}</div>` : ''}
-          ${quote ? `<div style="font-size:22px;letter-spacing:0.14em;color:#e2e8f0;font-weight:600;margin-top:14px;">${quote}</div>` : ''}
+
+          <h1 id="cinema-wordmark"
+              style="font-size:clamp(50px,7.8vw,98px);font-weight:900;letter-spacing:0.56em;margin:0 0 0 0.56em;color:#f8fafc;opacity:0;transform:scale(0.94);filter:blur(12px);text-shadow:0 8px 44px rgba(0,0,0,0.98), 0 0 42px rgba(220,38,38,0.38);transition:opacity 4.4s cubic-bezier(0.16,1,0.3,1), letter-spacing 5.2s cubic-bezier(0.16,1,0.3,1), margin-left 5.2s cubic-bezier(0.16,1,0.3,1), transform 5.2s cubic-bezier(0.16,1,0.3,1), filter 4.0s ease;">
+            WALER<span style="color:#ef4444;">O</span>N
+          </h1>
+
+          <div id="cinema-flare-line"
+               style="width:0px;height:2px;opacity:0;background:linear-gradient(90deg,transparent,rgba(248,113,113,0.95),#dc2626,rgba(248,113,113,0.95),transparent);box-shadow:0 0 18px rgba(220,38,38,0.75);transition:width 3.2s cubic-bezier(0.22,1,0.36,1), opacity 2.4s ease;"></div>
+
+          ${subtitle ? `<div id="cinema-subtitle" style="font-size:13px;letter-spacing:0.32em;color:#cbd5e1;text-transform:uppercase;margin-top:4px;opacity:0;transform:translateY(8px);transition:opacity 2.6s ease, transform 2.6s ease;">${subtitle}</div>` : ''}
+          ${quote ? `<div id="cinema-quote" style="font-size:clamp(18px,2.2vw,23px);letter-spacing:0.12em;color:#f1f5f9;font-weight:500;margin-top:10px;opacity:0;transform:translateY(10px);transition:opacity 2.8s ease, transform 2.8s ease;">${quote}</div>` : ''}
         </div>
-        <button id="logo-skip-btn" class="wco-skip-btn" style="position:absolute;bottom:28px;right:32px;">[SPACE] DAVOM ETISH ›</button>
+
+        <button id="logo-skip-btn" class="wco-skip-btn" style="position:absolute;bottom:28px;right:32px;opacity:0;transition:opacity 1.2s ease;z-index:4;">[SPACE] O‘TKAZIB YUBORISH ›</button>
       </div>
     `;
 
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      this.clearTimers();
-      onFinished?.();
-    };
+    this._startCinemaEmberCanvas(this.root.querySelector('#cinema-ember-canvas'));
+
+    // Bosqichma-bosqich qora fondan asta-sekin kino darajasida paydo bo'lishi:
+    this._timers.push(setTimeout(() => {
+      const aura = this.root.querySelector('#cinema-aura');
+      const emb = this.root.querySelector('#cinema-emblem');
+      const word = this.root.querySelector('#cinema-wordmark');
+      if (aura) aura.style.opacity = '1';
+      if (emb) {
+        emb.style.opacity = '1';
+        emb.style.transform = 'scale(1) translateY(0)';
+        emb.style.filter = 'blur(0px) drop-shadow(0 0 28px rgba(220,38,38,0.55))';
+      }
+      if (word) {
+        word.style.opacity = '1';
+        word.style.letterSpacing = '0.34em';
+        word.style.marginLeft = '0.34em';
+        word.style.transform = 'scale(1)';
+        word.style.filter = 'blur(0px)';
+      }
+    }, 1350));
+
+    this._timers.push(setTimeout(() => {
+      const line = this.root.querySelector('#cinema-flare-line');
+      const skip = this.root.querySelector('#logo-skip-btn');
+      if (line) {
+        line.style.width = '300px';
+        line.style.opacity = '1';
+      }
+      if (skip) skip.style.opacity = '0.72';
+    }, 4200));
+
+    this._timers.push(setTimeout(() => {
+      const sub = this.root.querySelector('#cinema-subtitle');
+      const q = this.root.querySelector('#cinema-quote');
+      if (sub) {
+        sub.style.opacity = '0.9';
+        sub.style.transform = 'translateY(0)';
+      }
+      if (q) {
+        q.style.opacity = '0.95';
+        q.style.transform = 'translateY(0)';
+      }
+    }, 6200));
+
+    // Yakun oldidan qora fonga mayin so'nish
+    if (durationMs > 4500) {
+      this._timers.push(setTimeout(() => {
+        const wrap = this.root.querySelector('.waleron-cinema-intro');
+        if (wrap) {
+          wrap.style.transition = 'opacity 1.3s ease';
+          wrap.style.opacity = '0';
+        }
+      }, Math.max(3200, durationMs - 1400)));
+    }
+
     this.root.querySelector('#logo-skip-btn')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      finish();
+      finish(true);
     });
     this._spaceHandler = (e) => {
       if (!e.repeat && (e.code === 'Space' || e.code === 'Enter')) {
         e.preventDefault();
-        finish();
+        finish(true);
       }
     };
     window.addEventListener('keydown', this._spaceHandler);
-    this._timers.push(setTimeout(finish, durationMs));
+    this._timers.push(setTimeout(() => finish(false), durationMs));
+  }
+
+  _startCinemaEmberCanvas(canvas) {
+    if (!canvas || typeof requestAnimationFrame !== 'function') return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const resize = () => {
+      canvas.width = Math.max(320, window.innerWidth || 1280);
+      canvas.height = Math.max(240, window.innerHeight || 720);
+    };
+    resize();
+
+    const embers = Array.from({ length: 44 }, (_, i) => ({
+      x: ((i * 97) % 100) / 100 * canvas.width,
+      y: ((i * 53) % 100) / 100 * canvas.height,
+      r: 0.9 + (i % 4) * 0.65,
+      vy: -(0.22 + (i % 5) * 0.12),
+      vx: ((i % 7) - 3) * 0.08,
+      a: 0.16 + (i % 5) * 0.12,
+      warm: i % 3 === 0,
+    }));
+
+    let rafId = 0;
+    const draw = () => {
+      if (!canvas.isConnected) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const p of embers) {
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.y < -10) {
+          p.y = canvas.height + 10;
+          p.x = Math.random() * canvas.width;
+        }
+        if (p.x < -10) p.x = canvas.width + 10;
+        if (p.x > canvas.width + 10) p.x = -10;
+        ctx.beginPath();
+        ctx.fillStyle = p.warm ? `rgba(239,68,68,${p.a})` : `rgba(251,191,36,${p.a * 0.85})`;
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      rafId = requestAnimationFrame(draw);
+    };
+    rafId = requestAnimationFrame(draw);
+    const prevCleanup = this._dragCleanup;
+    this._dragCleanup = () => {
+      cancelAnimationFrame(rafId);
+      prevCleanup?.();
+    };
   }
 
   /** 3-Bob (Chimyon: Maxfiy xat) uchun Qora va Qizil rangdagi Maxfiy Xat hujjati oynasi */
@@ -1707,44 +1845,115 @@ export class UIManager {
     this.clearTimers();
     this.activeView = 'MEMORIAL';
 
-    this.root.innerHTML = `
-      <div class="screen memorial-screen anim-enter" style="background:#020305;">
-        <div id="mem-solo" class="memorial-stage-solo">
-          <canvas id="mem-solo-canvas" class="memorial-solo-canvas"></canvas>
-          <h2 class="memorial-solo-name">SIROJ PO‘LATOV</h2>
-          <div class="memorial-solo-sub">MARDLIK VA SADOQAT TIMSOLI · 2000</div>
-        </div>
+    sound.stopMemorialElegy?.();
+    sound.playWaleronTheme?.({
+      loop: false,
+      fadeInSec: 1.6,
+    });
 
-        <div id="mem-poster" class="memorial-stage-poster hidden" style="text-align:center;">
-          <img src="/images/oper707_squad.jpg" alt="OPER 707" style="width:min(760px,90vw);max-height:42vh;object-fit:cover;border:1px solid rgba(220,38,38,0.55);border-radius:4px;box-shadow:0 20px 65px rgba(0,0,0,0.92), 0 0 38px rgba(220,38,38,0.22);margin-bottom:16px;" />
-          <h1 class="memorial-headline" style="letter-spacing:0.32em;margin-left:0.32em;">WALERON</h1>
-          <div style="width:220px;height:2px;background:linear-gradient(90deg,transparent,#dc2626,transparent);margin:8px auto 14px;"></div>
-          <div class="memorial-motto-2" style="font-size:clamp(22px,3vw,32px);letter-spacing:0.12em;color:#f8fafc;">Qahramonlar unutilmaydi.</div>
-          <div class="memorial-motto-1" style="margin-top:8px;opacity:0.82;">OPER 707 · TARPEDA · KAPITAN ALI · SIROJ PO‘LATOV · MAYOR AKROM</div>
-          <div class="memorial-completed-tag" style="margin-top:12px;">KAMPANIYA YAKUNLANDI · ${formatTime(timeSec)} · ${kills} ZARARSIZLANTIRILDI</div>
-          <div class="memorial-actions" style="margin-top:18px;">
+    this.root.innerHTML = `
+      <div class="screen memorial-screen" style="background:#000000;position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;z-index:95;overflow:hidden;">
+        <canvas id="memorial-ember-canvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0.88;"></canvas>
+        <div id="mem-aura" style="position:absolute;width:min(900px,94vw);height:360px;border-radius:50%;background:radial-gradient(circle, rgba(220,38,38,0.22) 0%, rgba(180,83,9,0.08) 45%, rgba(0,0,0,0) 74%);opacity:0;transition:opacity 4.2s ease;pointer-events:none;"></div>
+
+        <div style="position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;max-width:880px;">
+          <svg id="mem-emblem" width="84" height="84" viewBox="0 0 64 64" fill="none" aria-hidden="true"
+               style="opacity:0;transform:scale(0.88) translateY(10px);filter:blur(10px) drop-shadow(0 0 28px rgba(220,38,38,0.52));transition:opacity 3.6s cubic-bezier(0.16,1,0.3,1), transform 4.2s cubic-bezier(0.16,1,0.3,1), filter 3.6s ease;margin-bottom:14px;">
+            <polygon points="32,3 59,15 54,45 32,61 10,45 5,15" stroke="#dc2626" stroke-width="2.6" fill="rgba(8,10,15,0.92)"/>
+            <polygon points="32,11 50,19 46,41 32,52 18,41 14,19" stroke="rgba(255,255,255,0.24)" stroke-width="1.2" fill="none"/>
+            <path d="M19 23 L25 41 L32 29 L39 41 L45 23" stroke="#f8fafc" stroke-width="3.8" stroke-linecap="square" stroke-linejoin="miter"/>
+            <rect x="27" y="45" width="10" height="3" fill="#dc2626"/>
+          </svg>
+
+          <h1 id="mem-wordmark"
+              style="font-size:clamp(52px,8vw,102px);font-weight:900;letter-spacing:0.58em;margin:0 0 0 0.58em;color:#f8fafc;opacity:0;transform:scale(0.93);filter:blur(14px);text-shadow:0 10px 48px rgba(0,0,0,0.98), 0 0 44px rgba(220,38,38,0.40);transition:opacity 4.8s cubic-bezier(0.16,1,0.3,1), letter-spacing 5.6s cubic-bezier(0.16,1,0.3,1), margin-left 5.6s cubic-bezier(0.16,1,0.3,1), transform 5.6s cubic-bezier(0.16,1,0.3,1), filter 4.4s ease;">
+            WALER<span style="color:#ef4444;">O</span>N
+          </h1>
+
+          <div id="mem-divider"
+               style="width:0px;height:2px;opacity:0;margin:18px auto 22px;background:linear-gradient(90deg,transparent,rgba(248,113,113,0.95),#dc2626,rgba(248,113,113,0.95),transparent);box-shadow:0 0 18px rgba(220,38,38,0.75);transition:width 3.4s cubic-bezier(0.22,1,0.36,1), opacity 2.6s ease;"></div>
+
+          <div id="mem-motto"
+               style="font-size:clamp(24px,3.4vw,38px);font-weight:700;letter-spacing:0.16em;color:#f8fafc;opacity:0;transform:translateY(14px);filter:blur(6px);text-shadow:0 4px 28px rgba(0,0,0,0.95), 0 0 24px rgba(220,38,38,0.28);transition:opacity 3.6s cubic-bezier(0.16,1,0.3,1), transform 3.6s cubic-bezier(0.16,1,0.3,1), filter 3.2s ease;">
+            Qahramonlar unutilmaydi.
+          </div>
+
+          <div id="mem-dedication"
+               style="margin-top:16px;font-size:13px;letter-spacing:0.24em;color:#cbd5e1;opacity:0;transform:translateY(10px);transition:opacity 3.0s ease, transform 3.0s ease;">
+            SIROJ PO‘LATOV · TARPEDA · KAPITAN ALI · MAYOR AKROM · SARIOSIYO 2000
+          </div>
+
+          <div id="mem-stats"
+               style="margin-top:12px;font-size:12px;letter-spacing:0.20em;color:#94a3b8;opacity:0;transition:opacity 2.6s ease;">
+            KAMPANIYA YAKUNLANDI · ${formatTime(timeSec)} · ${kills} ZARARSIZLANTIRILDI
+          </div>
+
+          <div id="mem-actions" class="memorial-actions" style="margin-top:28px;opacity:0;transform:translateY(8px);transition:opacity 2.2s ease, transform 2.2s ease;">
             <button class="tac-btn primary" data-action="menu">ASOSIY MENYU</button>
           </div>
         </div>
       </div>
     `;
 
-    drawSirojMemorialCanvas(this.root.querySelector('#mem-solo-canvas'));
+    this._startCinemaEmberCanvas(this.root.querySelector('#memorial-ember-canvas'));
 
+    // 1) Qora fondan asta-sekin WALERON so'zi va timsoli suzib chiqadi:
     this._timers.push(setTimeout(() => {
-      sound.logoImpact?.();
-      const solo = this.root.querySelector('#mem-solo');
-      const poster = this.root.querySelector('#mem-poster');
-      if (solo && poster) {
-        solo.classList.add('hidden');
-        poster.classList.remove('hidden');
+      const aura = this.root.querySelector('#mem-aura');
+      const emb = this.root.querySelector('#mem-emblem');
+      const word = this.root.querySelector('#mem-wordmark');
+      if (aura) aura.style.opacity = '1';
+      if (emb) {
+        emb.style.opacity = '1';
+        emb.style.transform = 'scale(1) translateY(0)';
+        emb.style.filter = 'blur(0px) drop-shadow(0 0 28px rgba(220,38,38,0.52))';
       }
-    }, 5800));
+      if (word) {
+        word.style.opacity = '1';
+        word.style.letterSpacing = '0.34em';
+        word.style.marginLeft = '0.34em';
+        word.style.transform = 'scale(1)';
+        word.style.filter = 'blur(0px)';
+      }
+    }, 1500));
 
-    // Hissiyotli musiqa sekin-asta so'nib sukutga cho'madi
+    // 2) Qizil kino nuri chizig'i kengayadi:
     this._timers.push(setTimeout(() => {
-      sound.stopMemorialElegy?.();
-    }, 18500));
+      const div = this.root.querySelector('#mem-divider');
+      if (div) {
+        div.style.width = '320px';
+        div.style.opacity = '1';
+      }
+    }, 4800));
+
+    // 3) WALERON tagida "Qahramonlar unutilmaydi." asta-sekin paydo bo'ladi:
+    this._timers.push(setTimeout(() => {
+      const motto = this.root.querySelector('#mem-motto');
+      if (motto) {
+        motto.style.opacity = '1';
+        motto.style.transform = 'translateY(0)';
+        motto.style.filter = 'blur(0px)';
+      }
+    }, 6400));
+
+    // 4) Xotira bag'ishlovi va yakuniy tugma sokin chiqadi:
+    this._timers.push(setTimeout(() => {
+      const ded = this.root.querySelector('#mem-dedication');
+      const st = this.root.querySelector('#mem-stats');
+      if (ded) {
+        ded.style.opacity = '0.88';
+        ded.style.transform = 'translateY(0)';
+      }
+      if (st) st.style.opacity = '0.72';
+    }, 9800));
+
+    this._timers.push(setTimeout(() => {
+      const act = this.root.querySelector('#mem-actions');
+      if (act) {
+        act.style.opacity = '1';
+        act.style.transform = 'translateY(0)';
+      }
+    }, 12600));
   }
 
   // =====================================================================

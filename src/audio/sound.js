@@ -42,6 +42,9 @@ export class SoundEngine {
     this.genNodes = null;
     this.vehNodes = null;
     this.elegyTimer = null;
+    this.waleronThemeAudio = null;
+    this.waleronThemeFadeRaf = 0;
+    this.waleronThemeEndCb = null;
 
     this._lastPlay = new Map();
     this._remoteShotTimes = [];
@@ -168,6 +171,11 @@ export class SoundEngine {
     this.buses.env.gain.value = this.volumes.envVolume ?? 0.75;
     this.buses.voice.gain.value = this.volumes.voiceVolume ?? 0.95;
     if (this.buses.radio) this.buses.radio.gain.value = this.volumes.radioVolume ?? 0.92;
+    if (this.waleronThemeAudio && !this.waleronThemeAudio.paused) {
+      const mVol = this.volumes.masterVolume ?? 0.85;
+      const musVol = Math.max(0.65, this.volumes.musicVolume ?? 0.75);
+      this.waleronThemeAudio.volume = Math.max(0, Math.min(1, mVol * musVol));
+    }
   }
 
   applyAudioSettings(audioCfg = {}) {
@@ -1348,6 +1356,119 @@ export class SoundEngine {
       clearInterval(this.elegyTimer);
       this.elegyTimer = null;
     }
+  }
+
+  /**
+   * `intro/` papkasidan o'rnatilgan original WALERON kinematografik musiqasini (`/audio/waleron_theme.mp3`)
+   * silliq fade-in bilan ijro etadi (1-qism/Prolog boshlanishi va 12-bob yakuni uchun).
+   */
+  playWaleronTheme({ loop = false, fadeInSec = 1.35, onEnded = null } = {}) {
+    this.stopMenuMusic();
+    this.stopMemorialElegy();
+    this.stopWaleronTheme(0);
+
+    if (typeof Audio === 'undefined') {
+      if (onEnded) setTimeout(onEnded, 4200);
+      return null;
+    }
+
+    try {
+      const audio = new Audio('/audio/waleron_theme.mp3');
+      audio.preload = 'auto';
+      audio.loop = !!loop;
+      audio.volume = 0;
+      this.waleronThemeAudio = audio;
+      this.waleronThemeEndCb = onEnded;
+
+      const mVol = this.volumes.masterVolume ?? 0.85;
+      const musVol = Math.max(0.68, this.volumes.musicVolume ?? 0.78);
+      const targetVol = Math.max(0, Math.min(1, mVol * musVol));
+
+      const handleEnd = () => {
+        if (this.waleronThemeAudio !== audio) return;
+        const cb = this.waleronThemeEndCb;
+        this.waleronThemeEndCb = null;
+        cb?.();
+      };
+      audio.addEventListener('ended', handleEnd, { once: true });
+
+      const startFade = () => {
+        if (this.waleronThemeAudio !== audio) return;
+        const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const durMs = Math.max(120, fadeInSec * 1000);
+        const step = () => {
+          if (this.waleronThemeAudio !== audio || audio.paused) return;
+          const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          const k = Math.min(1, (now - t0) / durMs);
+          audio.volume = targetVol * (k * k * (3 - 2 * k));
+          if (k < 1 && typeof requestAnimationFrame === 'function') {
+            this.waleronThemeFadeRaf = requestAnimationFrame(step);
+          }
+        };
+        if (typeof requestAnimationFrame === 'function') {
+          this.waleronThemeFadeRaf = requestAnimationFrame(step);
+        } else {
+          audio.volume = targetVol;
+        }
+      };
+
+      const p = audio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(startFade).catch(() => {
+          // Brauzer avto-ijroni bloklagan bo'lsa birinchi klik/klavishda darhol yoqiladi
+          const unlock = () => {
+            if (this.waleronThemeAudio === audio) {
+              audio.play().then(startFade).catch(() => {});
+            }
+          };
+          window.addEventListener('pointerdown', unlock, { once: true });
+          window.addEventListener('keydown', unlock, { once: true });
+        });
+      } else {
+        startFade();
+      }
+      return audio;
+    } catch {
+      if (onEnded) setTimeout(onEnded, 4500);
+      return null;
+    }
+  }
+
+  stopWaleronTheme(fadeOutSec = 0.7) {
+    if (this.waleronThemeFadeRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.waleronThemeFadeRaf);
+      this.waleronThemeFadeRaf = 0;
+    }
+    this.waleronThemeEndCb = null;
+    const audio = this.waleronThemeAudio;
+    if (!audio) return;
+    this.waleronThemeAudio = null;
+
+    if (fadeOutSec <= 0.02 || audio.paused || typeof requestAnimationFrame !== 'function') {
+      try {
+        audio.pause();
+        audio.currentTime = 0;
+      } catch {}
+      return;
+    }
+
+    const startVol = audio.volume;
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const durMs = fadeOutSec * 1000;
+    const fadeOut = () => {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const k = Math.min(1, (now - t0) / durMs);
+      try {
+        audio.volume = Math.max(0, startVol * (1 - k));
+        if (k < 1) {
+          requestAnimationFrame(fadeOut);
+        } else {
+          audio.pause();
+          audio.currentTime = 0;
+        }
+      } catch {}
+    };
+    requestAnimationFrame(fadeOut);
   }
 }
 

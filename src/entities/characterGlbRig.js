@@ -1,14 +1,30 @@
 import * as THREE from 'three';
-import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { assets } from '../engine/assets.js';
 import { pbr } from '../engine/pbr.js';
 
 /**
- * WALERON — 15 ta Haqiqiy 3D GLB Personajni Avtomatik Skeletlash (Auto-Rigging SkinnedMesh),
- * Oldindan Yuklash (Zero-Frame Fallback) va 2-Qo'llab Qurol Ushlash (Two-Handed Weapon IK) Dvigateli.
+ * WALERON — 15 ta Haqiqiy 3D GLB Personajni Avtomatik Skeletlash (WebGL2 Native Float32 SkinnedMesh),
+ * Oldindan Yuklash (0% Multfilm / Kapsula Fallback!) va 2-Qo'llab Qurol Ushlash (Two-Handed Weapon IK) Dvigateli.
+ *
+ * Barcha 15 ta personaj GLB modeli (`public/models/characters/*.glb`):
+ *  1. tarpeda.glb            — Tarpeda (OPER 707 Bosh qahramoni)
+ *  2. kapitan_ali.glb        — Kapitan Ali (OPER 707 Guruh komandiri, o'z quroli bilan)
+ *  3. siroj_pulatov.glb      — Siroj Po'latov (OPER 707 Mergan/Pulemyotchi, o'z quroli bilan)
+ *  4. mayor_akrom.glb        — Mayor Akrom (OPER 707 Shtab boshlig'i)
+ *  5. sariosiyo_officer.glb  — Sariosiyo Otryad Komandiri / General / Ofiser
+ *  6. sariosiyo_assault.glb  — Sariosiyo Chegarachi / Shturmovik Askar
+ *  7. sariosiyo_recon.glb    — Sariosiyo Tog' Razvedkachisi
+ *  8. militant_commander.glb — Jangarilar Dala Komandiri
+ *  9. militant_rpg.glb       — Tog' Jangarisi — Granatomyotchi (RPG-7)
+ * 10. militant_assault.glb   — Tog' Jangarisi — Shturmovik
+ * 11. azam_kartel.glb        — Azam Kartel (Asosiy Boss)
+ * 12. kartel_juggernaut.glb  — Juggernaut «PO‘LAT» (Azam Kartelning og'ir zirhli pulemyotchisi, o'z quroli bilan)
+ * 13. kartel_elite.glb       — Kartel Elita Qo'riqchisi
+ * 14. kartel_assault.glb     — Kartel Shturmovik
+ * 15. kartel_sniper.glb      — Kartel Snayper
  */
 
-const SKINNED_TEMPLATE_CACHE = new Map();
+const SKINNED_DATA_CACHE = new Map();
 let _tplProtectSeq = 0;
 
 let _activeFactionTheme = 'mountain'; // 'mountain' | 'kartel'
@@ -19,6 +35,24 @@ export function getEnemyFactionTheme() {
   return _activeFactionTheme;
 }
 
+export const ALL_CHARACTER_ASSET_KEYS = [
+  'char_tarpeda',
+  'char_kapitan_ali',
+  'char_siroj_pulatov',
+  'char_mayor_akrom',
+  'char_azam_kartel',
+  'char_kartel_juggernaut',
+  'char_militant_commander',
+  'char_kartel_elite',
+  'char_kartel_assault',
+  'char_kartel_sniper',
+  'char_sariosiyo_assault',
+  'char_sariosiyo_officer',
+  'char_sariosiyo_recon',
+  'char_militant_rpg',
+  'char_militant_assault',
+];
+
 export const CHARACTER_GLB_SPECS = {
   // OPER 707 Asosiy Qahramonlari
   tarpeda:            { key: 'char_tarpeda',            height: 1.83, hasBuiltInWeapon: false },
@@ -26,7 +60,7 @@ export const CHARACTER_GLB_SPECS = {
   siroj:              { key: 'char_siroj_pulatov',      height: 1.85, hasBuiltInWeapon: true,  muzzleOffset: [0.16, 0.41, -0.82] },
   mayor:              { key: 'char_mayor_akrom',        height: 1.83, hasBuiltInWeapon: false },
 
-  // Sariosiyo va O'zbekiston Harbiylari (sariosiyo_officer.glb, sariosiyo_assault.glb, sariosiyo_recon.glb!)
+  // Sariosiyo va O'zbekiston Harbiylari
   general:            { key: 'char_sariosiyo_officer',  height: 1.86, hasBuiltInWeapon: false },
   ally_leader:        { key: 'char_sariosiyo_officer',  height: 1.84, hasBuiltInWeapon: false },
   sergeant:           { key: 'char_sariosiyo_officer',  height: 1.83, hasBuiltInWeapon: false },
@@ -39,10 +73,11 @@ export const CHARACTER_GLB_SPECS = {
 
   // Azam Kartel va Maxsus Dushman Klasslari
   azam_kartel:        { key: 'char_azam_kartel',        height: 1.86, hasBuiltInWeapon: false },
-  enemy_heavy:        { key: 'char_kartel_juggernaut',  height: 1.93, hasBuiltInWeapon: true,  muzzleOffset: [0.22, 0.26, -0.84] },
+  enemy_heavy:        { key: 'char_kartel_juggernaut',  height: 1.95, hasBuiltInWeapon: true,  muzzleOffset: [0.22, 0.26, -0.84], isJuggernautPolat: true },
   enemy_sniper:       { key: 'char_kartel_sniper',      height: 1.81, hasBuiltInWeapon: false },
   enemy_rpg:          { key: 'char_militant_rpg',       height: 1.83, hasBuiltInWeapon: false },
   enemy_commander:    { key: 'char_militant_commander', height: 1.86, hasBuiltInWeapon: false },
+  enemy_leader:       { key: 'char_militant_commander', height: 1.86, hasBuiltInWeapon: false },
   enemy_cqb:          { key: 'char_kartel_elite',       height: 1.83, hasBuiltInWeapon: false },
   kartel_elite:       { key: 'char_kartel_elite',       height: 1.83, hasBuiltInWeapon: false },
   kartel_assault:     { key: 'char_kartel_assault',     height: 1.82, hasBuiltInWeapon: false },
@@ -53,39 +88,67 @@ export function resolveCharacterGlbSpec(role, weaponId = null, variant = 0) {
   if (role === 'ally_assault') {
     if (weaponId === 'svd' || weaponId === 'sr3m') return CHARACTER_GLB_SPECS.ally_recon;
     if (variant === 2) return CHARACTER_GLB_SPECS.ally_recon;
+    return CHARACTER_GLB_SPECS.ally_assault;
   }
+
+  const isKartel = _activeFactionTheme === 'kartel';
+
+  if (role === 'enemy_commander' || role === 'enemy_leader' || role === 'leader' || role === 'commander') {
+    if (isKartel && variant === 2) return CHARACTER_GLB_SPECS.kartel_elite;
+    return CHARACTER_GLB_SPECS.enemy_commander;
+  }
+
+  if (role === 'enemy_heavy' || role === 'heavy' || role === 'juggernaut') {
+    return CHARACTER_GLB_SPECS.enemy_heavy;
+  }
+
+  if (role === 'enemy_sniper' || role === 'sniper') {
+    return CHARACTER_GLB_SPECS.enemy_sniper;
+  }
+
+  if (role === 'enemy_rpg' || role === 'rpg') {
+    return CHARACTER_GLB_SPECS.enemy_rpg;
+  }
+
+  if (role === 'enemy_cqb' || role === 'cqb') {
+    return CHARACTER_GLB_SPECS.kartel_elite;
+  }
+
+  if (role === 'enemy_recon' || role === 'recon') {
+    return isKartel ? CHARACTER_GLB_SPECS.kartel_elite : CHARACTER_GLB_SPECS.militant_assault;
+  }
+
+  if (
+    role === 'enemy_rifle' ||
+    role === 'enemy_assault' ||
+    role === 'assault' ||
+    role === 'rifle' ||
+    role === 'enemy_rusher' ||
+    role === 'rusher' ||
+    role === 'enemy_medic'
+  ) {
+    if (isKartel) {
+      return variant % 3 === 2 ? CHARACTER_GLB_SPECS.kartel_elite : CHARACTER_GLB_SPECS.kartel_assault;
+    }
+    return CHARACTER_GLB_SPECS.militant_assault;
+  }
+
   if (CHARACTER_GLB_SPECS[role]) {
     return CHARACTER_GLB_SPECS[role];
   }
-  const isKartel = _activeFactionTheme === 'kartel';
-  if (role === 'enemy_recon') {
-    return isKartel ? CHARACTER_GLB_SPECS.kartel_elite : CHARACTER_GLB_SPECS.militant_assault;
-  }
-  if (role === 'enemy_rifle' || role === 'enemy_rusher' || role === 'enemy_medic') {
-    return isKartel ? CHARACTER_GLB_SPECS.kartel_assault : CHARACTER_GLB_SPECS.militant_assault;
-  }
+
   return CHARACTER_GLB_SPECS.ally_assault;
 }
 
-/**
- * Missiya boshlanishidan oldin kerakli barcha personaj va qurol GLB larini oldindan yuklab,
- * 0-kadrdanoq (biror lahza ham protsedural shakl ko'rsatmasdan!) 100% GLB chiqishini ta'minlaydi!
- */
-export async function preloadMissionCharacters(missionId) {
-  const idStr = String(missionId);
-  const isKartel = ['oper707_04', 'oper707_07', 'oper707_08', 'oper707_09', 'oper707_10', 'oper707_12', '104', '107', '108', '109', '110', '112'].includes(idStr);
+let _preloadAllPromise = null;
 
+/**
+ * Barcha 15 ta personaj + asosiy qurol va texnika GLB modellarini oldindan yuklab keshlaydi.
+ */
+export function preloadAllCharacterModels() {
+  if (_preloadAllPromise) return _preloadAllPromise;
   const keys = [
-    'char_tarpeda',
-    'char_kapitan_ali',
-    'char_siroj_pulatov',
-    'char_mayor_akrom',
-    'char_sariosiyo_officer',
-    'char_sariosiyo_assault',
-    'char_sariosiyo_recon',
-    'char_kartel_sniper',
-    'char_militant_rpg',
-    'char_militant_commander',
+    ...ALL_CHARACTER_ASSET_KEYS,
     'weapon_ak74',
     'weapon_svd',
     'weapon_pkm',
@@ -99,14 +162,27 @@ export async function preloadMissionCharacters(missionId) {
     'aircraft_mi35m',
     'vehicle_btr80ak',
   ];
+  _preloadAllPromise = Promise.all(keys.map((k) => assets.loadModel(k))).catch(() => {});
+  return _preloadAllPromise;
+}
 
-  if (isKartel) {
-    keys.push('char_kartel_assault', 'char_kartel_elite', 'char_kartel_juggernaut', 'char_azam_kartel');
-  } else {
-    keys.push('char_militant_assault', 'char_kartel_juggernaut');
+/**
+ * Missiya boshlanishidan oldin BARCHA 15 ta personaj GLB modelini oldindan yuklab va suyak shablonlarini tayyorlab,
+ * 0-kadrdanoq 100% haqiqiy GLB chiqishini kafolatlaydi!
+ */
+export async function preloadMissionCharacters(_missionId) {
+  await preloadAllCharacterModels();
+  // Asosiy shablonlarni oldindan tayyorlab qo'yamiz (0ms hitch)
+  for (const spec of Object.values(CHARACTER_GLB_SPECS)) {
+    getSkinnedDataSync(spec);
   }
+}
 
-  await Promise.all(keys.map((k) => assets.loadModel(k)));
+// Brauzer ochilishi bilan menyu sahnasi uchun ham barcha GLB personajlarni fonda darhol yuklaymiz!
+if (typeof window !== 'undefined') {
+  setTimeout(() => {
+    preloadAllCharacterModels();
+  }, 16);
 }
 
 function smoothstep(edge0, edge1, x) {
@@ -127,15 +203,29 @@ function protectInSharedCache(geo, mat) {
   });
 }
 
-function buildSkinnedTemplate(rawScene, spec) {
-  let srcMesh = null;
+/**
+ * GLB sahnasidan normalizatsiya qilingan, WebGL2 Float32 skinIndex/skinWeight atributlariga ega
+ * BufferGeometry va suyak koordinatalari shablonini yaratadi (SkeletonUtils.clone ishlatmasdan!).
+ */
+function buildSkinnedData(rawScene, spec) {
+  const meshes = [];
   rawScene.updateMatrixWorld(true);
   rawScene.traverse((o) => {
-    if (!srcMesh && o.isMesh && o.geometry) srcMesh = o;
+    if (o.isMesh && o.geometry && o.geometry.attributes?.position) {
+      meshes.push(o);
+    }
   });
-  if (!srcMesh) return null;
+  if (meshes.length === 0) return null;
+
+  // Eng katta (asosiy) meshni tanlaymiz
+  meshes.sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count);
+  const srcMesh = meshes[0];
 
   const geo = srcMesh.geometry.clone();
+  // Normal map bilan teskari handedness muammosi bo'lmasligi uchun eskicha tangent bo'lsa olib tashlaymiz
+  if (geo.attributes.tangent) {
+    geo.deleteAttribute('tangent');
+  }
   geo.applyMatrix4(srcMesh.matrixWorld);
   geo.computeBoundingBox();
   const bb = geo.boundingBox;
@@ -143,7 +233,7 @@ function buildSkinnedTemplate(rawScene, spec) {
   if (rawH < 1e-4) return null;
 
   const posAttr = geo.attributes.position;
-  const normAttr = geo.attributes.normal;
+  let normAttr = geo.attributes.normal;
   const vCount = posAttr.count;
 
   let ankleSumZ = 0;
@@ -160,7 +250,7 @@ function buildSkinnedTemplate(rawScene, spec) {
   const H = spec.height || 1.82;
   const scale = H / rawH;
 
-  // Tripo +Z yuzlanishini 180° aylantirib WALERON -Z (oldinga) yo'nalishiga o'tkazamiz!
+  // Tripo +Z yuzlanishini 180° Y o'qi atrofida aylantirib WALERON -Z (oldinga) o'qiga o'tkazamiz
   for (let i = 0; i < vCount; i++) {
     const x = -(posAttr.getX(i) - spineX) * scale;
     const y = (posAttr.getY(i) - bb.min.y) * scale;
@@ -171,7 +261,12 @@ function buildSkinnedTemplate(rawScene, spec) {
     }
   }
   posAttr.needsUpdate = true;
-  if (normAttr) normAttr.needsUpdate = true;
+  if (normAttr) {
+    normAttr.needsUpdate = true;
+  } else {
+    geo.computeVertexNormals();
+  }
+  geo.computeBoundingBox();
 
   let shPos = new THREE.Vector3(0.155 * H, 0.775 * H, 0);
   let elPos = new THREE.Vector3(0.225 * H, 0.625 * H, 0);
@@ -206,35 +301,23 @@ function buildSkinnedTemplate(rawScene, spec) {
   const legLocalY = -0.02 * H;
   const kneeLocalY = -0.23 * H;
 
-  const bHips = new THREE.Bone(); bHips.name = 'hips'; bHips.position.set(0, hipsY, 0);
-  const bTorso = new THREE.Bone(); bTorso.name = 'torso'; bTorso.position.set(0, torsoLocalY, 0);
-  const bHead = new THREE.Bone(); bHead.name = 'head'; bHead.position.set(0, headLocalY, 0);
+  const boneOffsets = {
+    hips: [0, hipsY, 0],
+    torso: [0, torsoLocalY, 0],
+    head: [0, headLocalY, 0],
+    lLeg: [-0.095, legLocalY, 0],
+    lKnee: [0, kneeLocalY, 0],
+    rLeg: [0.095, legLocalY, 0],
+    rKnee: [0, kneeLocalY, 0],
+    rArm: [shPos.x, shPos.y - torsoWorldY, shPos.z],
+    rElbow: [elPos.x - shPos.x, elPos.y - shPos.y, elPos.z - shPos.z],
+    lArm: [-shPos.x, shPos.y - torsoWorldY, shPos.z],
+    lElbow: [-(elPos.x - shPos.x), elPos.y - shPos.y, elPos.z - shPos.z],
+  };
 
-  const bLLeg = new THREE.Bone(); bLLeg.name = 'lLeg'; bLLeg.position.set(-0.095, legLocalY, 0);
-  const bLKnee = new THREE.Bone(); bLKnee.name = 'lKnee'; bLKnee.position.set(0, kneeLocalY, 0);
-  const bRLeg = new THREE.Bone(); bRLeg.name = 'rLeg'; bRLeg.position.set(0.095, legLocalY, 0);
-  const bRKnee = new THREE.Bone(); bRKnee.name = 'rKnee'; bRKnee.position.set(0, kneeLocalY, 0);
-
-  const bRArm = new THREE.Bone(); bRArm.name = 'rArm';
-  bRArm.position.set(shPos.x, shPos.y - torsoWorldY, shPos.z);
-  const bRElbow = new THREE.Bone(); bRElbow.name = 'rElbow';
-  bRElbow.position.set(elPos.x - shPos.x, elPos.y - shPos.y, elPos.z - shPos.z);
-
-  const bLArm = new THREE.Bone(); bLArm.name = 'lArm';
-  bLArm.position.set(-shPos.x, shPos.y - torsoWorldY, shPos.z);
-  const bLElbow = new THREE.Bone(); bLElbow.name = 'lElbow';
-  bLElbow.position.set(-(elPos.x - shPos.x), elPos.y - shPos.y, elPos.z - shPos.z);
-
-  bHips.add(bTorso, bLLeg, bRLeg);
-  bTorso.add(bHead, bRArm, bLArm);
-  bLLeg.add(bLKnee);
-  bRLeg.add(bRKnee);
-  bRArm.add(bRElbow);
-  bLArm.add(bLElbow);
-
-  const bones = [bHips, bTorso, bHead, bLLeg, bLKnee, bRLeg, bRKnee, bRArm, bRElbow, bLArm, bLElbow];
-
-  const skinIndices = new Uint16Array(vCount * 4);
+  // MUHIM: Three.js r187 GLSL vertex shaderida `attribute vec4 skinIndex` float vec4 bo'lgani uchun
+  // Float32BufferAttribute BARCHA WebGL2 drayverlarda (ANGLE/D3D11/Intel/NVIDIA/AMD) 100% xatosiz ishlaydi!
+  const skinIndices = new Float32Array(vCount * 4);
   const skinWeights = new Float32Array(vCount * 4);
 
   const armAxisR = new THREE.Vector3().subVectors(wrPos, shPos);
@@ -315,31 +398,28 @@ function buildSkinnedTemplate(rawScene, spec) {
     skinIndices[o + 3] = 0; skinWeights[o + 3] = 0;
   }
 
-  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+  geo.setAttribute('skinIndex', new THREE.Float32BufferAttribute(skinIndices, 4));
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
   geo.computeBoundingSphere();
-
-  const mat = Array.isArray(srcMesh.material) ? srcMesh.material.map((m) => m.clone()) : srcMesh.material.clone();
-  const mats = Array.isArray(mat) ? mat : [mat];
-  for (const m of mats) {
-    m.roughness = Math.max(0.52, m.roughness ?? 0.72);
-    m.metalness = Math.min(0.35, m.metalness ?? 0.1);
+  if (geo.boundingSphere) {
+    geo.boundingSphere.radius = Math.max(geo.boundingSphere.radius, 2.4);
   }
 
-  // MUHIM HIMOYA: disposeSceneGraph menyudan missiyaga o'tganda umumiy GLB suyakli meshni o'chirib yubormasligi uchun!
-  protectInSharedCache(geo, mat);
+  const baseMat = Array.isArray(srcMesh.material)
+    ? srcMesh.material.map((m) => m.clone())
+    : srcMesh.material.clone();
+  const mats = Array.isArray(baseMat) ? baseMat : [baseMat];
+  for (const m of mats) {
+    if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
+    m.roughness = Math.max(0.50, m.roughness ?? 0.72);
+    m.metalness = Math.min(0.38, m.metalness ?? 0.12);
+    m.transparent = false;
+    m.depthWrite = true;
+    m.side = THREE.FrontSide;
+    m.needsUpdate = true;
+  }
 
-  const wrapper = new THREE.Group();
-  const skinned = new THREE.SkinnedMesh(geo, mat);
-  skinned.castShadow = true;
-  skinned.receiveShadow = true;
-  skinned.frustumCulled = false;
-
-  wrapper.add(bHips);
-  wrapper.add(skinned);
-  wrapper.updateMatrixWorld(true);
-  const skeleton = new THREE.Skeleton(bones);
-  skinned.bind(skeleton);
+  protectInSharedCache(geo, baseMat);
 
   const bindUpperR = new THREE.Vector3().subVectors(elPos, shPos).normalize();
   const bindLowerR = new THREE.Vector3().subVectors(wrPos, elPos).normalize();
@@ -348,69 +428,134 @@ function buildSkinnedTemplate(rawScene, spec) {
   const upperLen = elPos.distanceTo(shPos);
   const lowerLen = wrPos.distanceTo(elPos);
 
-  wrapper.userData.rigMeta = {
-    hipsBaseY: hipsY,
-    torsoBindY: torsoWorldY,
-    hasBuiltInWeapon: !!spec.hasBuiltInWeapon,
-    muzzleOffset: spec.muzzleOffset || null,
-    bindUpperR,
-    bindLowerR,
-    bindUpperL,
-    bindLowerL,
-    upperLen,
-    lowerLen,
+  return {
+    geo,
+    baseMat,
+    variantMats: new Map(),
+    boneOffsets,
+    rigMeta: {
+      height: H,
+      hipsBaseY: hipsY,
+      torsoBindY: torsoWorldY,
+      hasBuiltInWeapon: !!spec.hasBuiltInWeapon,
+      isJuggernautPolat: !!spec.isJuggernautPolat,
+      muzzleOffset: spec.muzzleOffset || null,
+      bindUpperR,
+      bindLowerR,
+      bindUpperL,
+      bindLowerL,
+      upperLen,
+      lowerLen,
+    },
   };
-
-  return wrapper;
 }
 
-function getTemplateSync(spec) {
+function getSkinnedDataSync(spec) {
   const cacheKey = `${spec.key}_${spec.height}`;
-  if (SKINNED_TEMPLATE_CACHE.has(cacheKey)) {
-    return SKINNED_TEMPLATE_CACHE.get(cacheKey);
+  if (SKINNED_DATA_CACHE.has(cacheKey)) {
+    return SKINNED_DATA_CACHE.get(cacheKey);
   }
   if (assets.cache.has(spec.key)) {
-    const tpl = buildSkinnedTemplate(assets.cache.get(spec.key), spec);
-    if (tpl) SKINNED_TEMPLATE_CACHE.set(cacheKey, tpl);
-    return tpl;
+    const data = buildSkinnedData(assets.cache.get(spec.key), spec);
+    if (data) SKINNED_DATA_CACHE.set(cacheKey, data);
+    return data;
   }
   return null;
 }
 
-function mountTemplateOnSoldier(ud, tpl, variant = 0) {
-  if (!tpl || ud._glbCharacterAttached) return;
-  const instance = cloneSkinned(tpl);
-  let skinned = null;
-  instance.traverse((o) => {
-    if (!skinned && o.isSkinnedMesh) {
-      skinned = o;
-      o.castShadow = true;
-      o.receiveShadow = true;
-      o.frustumCulled = false;
-    }
-  });
-  if (!skinned || !skinned.skeleton) return;
+function getVariantMaterial(tplData, role, variant) {
+  if (
+    variant <= 0 ||
+    ['tarpeda', 'ali', 'siroj', 'mayor', 'azam_kartel', 'enemy_heavy'].includes(role) ||
+    Array.isArray(tplData.baseMat)
+  ) {
+    return tplData.baseMat;
+  }
+  if (tplData.variantMats.has(variant)) {
+    return tplData.variantMats.get(variant);
+  }
+  const varMat = tplData.baseMat.clone();
+  if (variant === 1) varMat.color.lerp(new THREE.Color(0xd8cbb2), 0.13);
+  else if (variant === 2) varMat.color.lerp(new THREE.Color(0x6e7d68), 0.15);
+  varMat.needsUpdate = true;
+  protectInSharedCache(null, varMat);
+  tplData.variantMats.set(variant, varMat);
+  return varMat;
+}
 
-  // Askarlar bir xil klon bo'lib ko'rinmasligi uchun tabiiy bo'y/kenglik va dala toni farqi!
-  if (variant > 0 && !['tarpeda', 'ali', 'siroj', 'mayor', 'azam_kartel'].includes(ud.role)) {
-    const scaleX = variant === 1 ? 1.035 : variant === 2 ? 0.975 : 1.015;
-    const scaleY = variant === 1 ? 1.02 : variant === 2 ? 0.985 : 1.01;
+function mountTemplateOnSoldier(ud, tplData, variant = 0) {
+  if (!tplData || ud._glbCharacterAttached) return;
+
+  const bo = tplData.boneOffsets;
+  const bHips = new THREE.Bone(); bHips.name = 'hips'; bHips.position.fromArray(bo.hips);
+  const bTorso = new THREE.Bone(); bTorso.name = 'torso'; bTorso.position.fromArray(bo.torso);
+  const bHead = new THREE.Bone(); bHead.name = 'head'; bHead.position.fromArray(bo.head);
+  const bLLeg = new THREE.Bone(); bLLeg.name = 'lLeg'; bLLeg.position.fromArray(bo.lLeg);
+  const bLKnee = new THREE.Bone(); bLKnee.name = 'lKnee'; bLKnee.position.fromArray(bo.lKnee);
+  const bRLeg = new THREE.Bone(); bRLeg.name = 'rLeg'; bRLeg.position.fromArray(bo.rLeg);
+  const bRKnee = new THREE.Bone(); bRKnee.name = 'rKnee'; bRKnee.position.fromArray(bo.rKnee);
+  const bRArm = new THREE.Bone(); bRArm.name = 'rArm'; bRArm.position.fromArray(bo.rArm);
+  const bRElbow = new THREE.Bone(); bRElbow.name = 'rElbow'; bRElbow.position.fromArray(bo.rElbow);
+  const bLArm = new THREE.Bone(); bLArm.name = 'lArm'; bLArm.position.fromArray(bo.lArm);
+  const bLElbow = new THREE.Bone(); bLElbow.name = 'lElbow'; bLElbow.position.fromArray(bo.lElbow);
+
+  bHips.add(bTorso, bLLeg, bRLeg);
+  bTorso.add(bHead, bRArm, bLArm);
+  bLLeg.add(bLKnee);
+  bRLeg.add(bRKnee);
+  bRArm.add(bRElbow);
+  bLArm.add(bLElbow);
+
+  const bones = [bHips, bTorso, bHead, bLLeg, bLKnee, bRLeg, bRKnee, bRArm, bRElbow, bLArm, bLElbow];
+  const mat = getVariantMaterial(tplData, ud.role, variant);
+
+  const instance = new THREE.Group();
+  instance.name = `glb_char_${ud.role}`;
+  const skinned = new THREE.SkinnedMesh(tplData.geo, mat);
+  skinned.castShadow = true;
+  skinned.receiveShadow = true;
+  skinned.frustumCulled = false;
+
+  // Rasmiy Three.js SkinnedMesh ierarxiyasi: ildiz suyak aynan SkinnedMesh ichida turadi va Identity holatda bog'lanadi!
+  skinned.add(bHips);
+  instance.add(skinned);
+  instance.updateMatrixWorld(true);
+
+  const skeleton = new THREE.Skeleton(bones);
+  skinned.bind(skeleton);
+
+  // Juggernaut «PO‘LAT» uchun tuman ichida ko'zga tashlanuvchi qizil zirh vizor cho'g'i
+  if (tplData.rigMeta.isJuggernautPolat) {
+    const visorMat = new THREE.MeshBasicMaterial({ color: 0xff2424 });
+    protectInSharedCache(null, visorMat);
+    const visorGeo = new THREE.BoxGeometry(0.11, 0.022, 0.025);
+    protectInSharedCache(visorGeo, null);
+    const visorGlow = new THREE.Mesh(visorGeo, visorMat);
+    visorGlow.position.set(0, 0.11, -0.125);
+    bHead.add(visorGlow);
+  }
+
+  if (variant > 0 && !['tarpeda', 'ali', 'siroj', 'mayor', 'azam_kartel', 'enemy_heavy'].includes(ud.role)) {
+    const scaleX = variant === 1 ? 1.03 : variant === 2 ? 0.975 : 1.01;
+    const scaleY = variant === 1 ? 1.018 : variant === 2 ? 0.985 : 1.008;
     instance.scale.set(scaleX, scaleY, scaleX);
-    if (skinned.material && !Array.isArray(skinned.material) && skinned.material.color) {
-      const varMat = skinned.material.clone();
-      if (variant === 1) varMat.color.lerp(new THREE.Color(0xd6c7ac), 0.14); // Quyoshda oqargan changli dala formasi
-      else if (variant === 2) varMat.color.lerp(new THREE.Color(0x6e7d68), 0.16); // To'q tog' kamuflyaji
-      protectInSharedCache(null, varMat);
-      skinned.material = varMat;
-    }
   }
 
-  const bonesByName = {};
-  for (const b of skinned.skeleton.bones) {
-    bonesByName[b.name] = b;
-  }
+  const bonesByName = {
+    hips: bHips,
+    torso: bTorso,
+    head: bHead,
+    lLeg: bLLeg,
+    lKnee: bLKnee,
+    rLeg: bRLeg,
+    rKnee: bRKnee,
+    rArm: bRArm,
+    rElbow: bRElbow,
+    lArm: bLArm,
+    lElbow: bLElbow,
+  };
 
-  // BARCHA protsedural tana/tos/kamar/oyoq/bosh kapsulalarini 100% yashiramiz!
+  // Har qanday eski protsedural mesh qolgan bo'lsa 100% yashiramiz
   const isInsideKept = (node) => {
     let cur = node;
     while (cur) {
@@ -425,7 +570,7 @@ function mountTemplateOnSoldier(ud, tpl, variant = 0) {
     }
   });
 
-  const meta = tpl.userData.rigMeta;
+  const meta = tplData.rigMeta;
   if (meta.hasBuiltInWeapon && ud.weapon) {
     const muzzle = ud.weapon.userData?.muzzle;
     ud.weapon.traverse((n) => {
@@ -442,6 +587,7 @@ function mountTemplateOnSoldier(ud, tpl, variant = 0) {
   ud._glbCharacterAttached = true;
   ud.glbRig = {
     instance,
+    skinned,
     bones: bonesByName,
     meta,
   };
@@ -455,21 +601,16 @@ export function attachSkinnedCharacterGLB(root, role, weaponId, variant = 0) {
   const spec = resolveCharacterGlbSpec(role, weaponId, variant);
   if (!spec) return;
 
-  // Agar model keshda tayyor bo'lsa — 0 millisekund kutmasdan DARHOL SINXRON ulaymiz!
-  const readyTpl = getTemplateSync(spec);
-  if (readyTpl) {
-    mountTemplateOnSoldier(ud, readyTpl, variant);
+  const readyData = getSkinnedDataSync(spec);
+  if (readyData) {
+    mountTemplateOnSoldier(ud, readyData, variant);
     return;
   }
 
-  // Aks holda model yuklanib bo'lgunga qadar xunuk protsedural kubiklar ko'rinmasligi uchun body ni yashirib turamiz
-  const prevVis = ud.body.visible;
-  ud.body.visible = false;
   assets.loadModel(spec.key).then((rawScene) => {
-    ud.body.visible = prevVis;
     if (!rawScene || ud._glbCharacterAttached) return;
-    const tpl = getTemplateSync(spec);
-    if (tpl) mountTemplateOnSoldier(ud, tpl, variant);
+    const tplData = getSkinnedDataSync(spec);
+    if (tplData) mountTemplateOnSoldier(ud, tplData, variant);
   });
 }
 
@@ -524,9 +665,10 @@ export function syncGlbSkeleton(ud, opts = {}) {
   if (meta.hasBuiltInWeapon) {
     if (ud.weapon) {
       const muzzle = ud.weapon.userData?.muzzle;
-      for (const ch of ud.weapon.children) {
-        if (ch !== muzzle && ch !== ud.flash && ch.visible) ch.visible = false;
-      }
+      ud.weapon.traverse((ch) => {
+        if (ch === ud.weapon || ch === muzzle || ch === ud.flash) return;
+        if (ch.isMesh && ch.visible) ch.visible = false;
+      });
     }
     bones.rArm.quaternion.identity();
     bones.rElbow.quaternion.identity();

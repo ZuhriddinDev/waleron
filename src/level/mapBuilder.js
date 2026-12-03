@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mountainBelt, pineCrown } from './landscape.js';
+import { pineCrown } from './landscape.js';
 import {
   getTerrainHeight,
   getCanyonCenterX,
@@ -7,59 +7,133 @@ import {
   makeBoxCollider,
 } from '../engine/physics.js';
 import { pbr } from '../engine/pbr.js';
+import { envPBR } from '../env/pbrTextures.js';
+import { buildHeightmapTerrain, buildMountainVistaRing } from '../env/terrainBuilder.js';
+import {
+  buildDetailedWatchtower,
+  addExplosiveFuelBarrel,
+} from '../env/structuresBuilder.js';
 
 /**
- * WALERON UZB — Yuqori detallashgan 3D Relyef, Tog' Qoyalari, Tuproq Yo'l va Harbiy Inshootlar quruvchisi.
- * Vertex-color splatting yordamida g'ildirak izli tog' yo'li, toshloq yonbag'ir va quruq o't qatlami
- * tabiiy uyg'unlashadi; qoyalar esa murakkab singan geologik shakllarga ega.
+ * WALERON — AAA PBR Relyef, Tog' Qoyalari, Harbiy Inshootlar va InstancedMesh Landshaft Quruvchisi.
+ * Barcha sirtlar `src/env/pbrTextures.js` dagi Albedo + Sobel Normal Map + Roughness Map bilan ishlaydi
+ * (oddiy bir rangli plastmassa sirtlar butunlay yo'qotilgan!).
  */
 export function createMapHelpers(root, colliders, opts = {}) {
-  const rockColor = opts.rockColor ?? 0x5c6470;
-  const cliffColor = opts.cliffColor ?? 0x434b56;
-  const leafColor = opts.leafColor ?? 0x23422b;
+  const rockColor = opts.rockColor ?? 0x76736c;
+  const cliffColor = opts.cliffColor ?? 0x5c5953;
+  const leafColor = opts.leafColor ?? 0x2e462d;
 
-  const rTex = pbr.rockTextures(2, 2);
-  const wTex = pbr.woodTextures(1, 1);
-  const cTex = pbr.concreteTextures(2, 2);
-  const fTex = pbr.fabricTextures(2, 2);
-  const mTex = pbr.gunmetalTextures();
+  const rTex = envPBR.mountainRock(2, 2);
+  const wTex = envPBR.woodenAmmoCrate(1, 1);
+  const cTex = envPBR.militaryConcrete(2, 2);
+  const bTex = envPBR.burlapSandbag(1, 1);
+  const kTex = envPBR.corrugatedContainer(2, 1);
 
   const mats = {
     cliff: new THREE.MeshStandardMaterial({
-      color: cliffColor, map: rTex.map, bumpMap: rTex.bumpMap, bumpScale: 0.22, roughness: 0.90, metalness: 0.04,
+      color: cliffColor,
+      map: rTex.map,
+      normalMap: rTex.normalMap,
+      normalScale: new THREE.Vector2(1.25, 1.25),
+      roughnessMap: rTex.roughnessMap,
+      roughness: 0.92,
+      metalness: 0.03,
     }),
     rock: new THREE.MeshStandardMaterial({
-      color: rockColor, map: rTex.map, bumpMap: rTex.bumpMap, bumpScale: 0.16, roughness: 0.86, metalness: 0.05,
+      color: rockColor,
+      map: rTex.map,
+      normalMap: rTex.normalMap,
+      normalScale: new THREE.Vector2(1.05, 1.05),
+      roughnessMap: rTex.roughnessMap,
+      roughness: 0.88,
+      metalness: 0.04,
     }),
     wood: new THREE.MeshStandardMaterial({
-      color: 0x825834, map: wTex.map, roughness: 0.76, metalness: 0.04,
+      color: 0xffffff,
+      map: wTex.map,
+      normalMap: wTex.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: wTex.roughnessMap,
+      roughness: 0.82,
+      metalness: 0.08,
     }),
     sandbag: new THREE.MeshStandardMaterial({
-      color: 0x8d8163, bumpMap: fTex.bumpMap, bumpScale: 0.03, roughness: 0.91, metalness: 0.02,
+      color: 0xa69572,
+      map: bTex.map,
+      normalMap: bTex.normalMap,
+      normalScale: new THREE.Vector2(1.0, 1.0),
+      roughnessMap: bTex.roughnessMap,
+      roughness: 0.93,
+      metalness: 0.02,
     }),
     concrete: new THREE.MeshStandardMaterial({
-      color: 0x6b727e, map: cTex.map, roughness: 0.82, metalness: 0.06,
+      color: 0x8d9399,
+      map: cTex.map,
+      normalMap: cTex.normalMap,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughnessMap: cTex.roughnessMap,
+      roughness: 0.86,
+      metalness: 0.05,
     }),
     mudbrick: new THREE.MeshStandardMaterial({
-      color: 0x7d6a52, bumpMap: rTex.bumpMap, bumpScale: 0.08, roughness: 0.94, metalness: 0.02,
+      color: 0x8f7b60,
+      map: cTex.map,
+      normalMap: rTex.normalMap,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: rTex.roughnessMap,
+      roughness: 0.94,
+      metalness: 0.02,
     }),
     steel: new THREE.MeshStandardMaterial({
-      color: 0x303844, bumpMap: mTex.bumpMap, bumpScale: 0.015, metalness: 0.84, roughness: 0.32,
+      color: 0x363e48,
+      map: kTex.map,
+      normalMap: kTex.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: kTex.roughnessMap,
+      metalness: 0.78,
+      roughness: 0.38,
     }),
     darkIron: new THREE.MeshStandardMaterial({
-      color: 0x1c2026, metalness: 0.88, roughness: 0.36,
+      color: 0x20252c,
+      normalMap: kTex.normalMap,
+      normalScale: new THREE.Vector2(0.3, 0.3),
+      metalness: 0.85,
+      roughness: 0.38,
     }),
-    leaf: new THREE.MeshStandardMaterial({ color: leafColor, roughness: 0.86, flatShading: true }),
+    leaf: new THREE.MeshStandardMaterial({
+      color: leafColor,
+      normalMap: bTex.normalMap,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      roughness: 0.88,
+      flatShading: true,
+    }),
     barrel: new THREE.MeshStandardMaterial({
-      color: 0x9c241b, bumpMap: mTex.bumpMap, bumpScale: 0.01, roughness: 0.40, metalness: 0.58,
+      color: 0xb02419,
+      normalMap: kTex.normalMap,
+      normalScale: new THREE.Vector2(0.25, 0.25),
+      roughness: 0.40,
+      metalness: 0.58,
     }),
     barrelBand: new THREE.MeshStandardMaterial({
-      color: 0xd97706, roughness: 0.48, metalness: 0.45,
+      color: 0xe09f1f,
+      normalMap: kTex.normalMap,
+      normalScale: new THREE.Vector2(0.2, 0.2),
+      roughness: 0.48,
+      metalness: 0.38,
     }),
     peak: new THREE.MeshStandardMaterial({
-      vertexColors: true, roughness: 0.92, metalness: 0.03,
+      vertexColors: true,
+      map: rTex.map,
+      normalMap: rTex.normalMap,
+      roughness: 0.93,
+      metalness: 0.02,
     }),
   };
+
+  Object.entries(mats).forEach(([k, m]) => {
+    pbr.matCache?.set(`maphelper_pbr_${k}_${rockColor}_${cliffColor}`, m);
+  });
 
   const rockGeos = [
     pbr.getRockGeometry(0, 2),
@@ -72,126 +146,66 @@ export function createMapHelpers(root, colliders, opts = {}) {
     pbr.getRockGeometry(5, 2),
     pbr.getRockGeometry(6, 2),
   ];
-  const sandbagGeo = new THREE.CapsuleGeometry(0.155, 0.48, 4, 8);
-  sandbagGeo.rotateZ(Math.PI / 2);
-  sandbagGeo.scale(1, 0.82, 1.32);
+  const sandbagGeo = pbr.geoCache?.get('map_sandbag_geo') || (() => {
+    const sg = new THREE.CapsuleGeometry(0.155, 0.48, 4, 8);
+    sg.rotateZ(Math.PI / 2);
+    sg.scale(1, 0.82, 1.32);
+    pbr.geoCache?.set('map_sandbag_geo', sg);
+    return sg;
+  })();
 
   const crownGeometry = pineCrown(Boolean(opts.snow));
-  const foliage = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1 });
+  const foliage = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.94 });
+  pbr.matCache?.set(`maphelper_foliage_${Boolean(opts.snow)}`, foliage);
+
   const campfires = [];
   const barrels = [];
 
-  /**
-   * G'ildirak izli tuproq/shag'al yo'l + o'tli qirg'oq + tik qoya yonbag'ri (Vertex-Color Splatted Terrain)
-   * hamda uzoq tog' ufqlarini (Atmospheric Depth) birgalikda yaratadi.
-   */
   function buildTerrainMesh({
-    width = 110,
+    width = 115,
     length = 290,
     zCenter = -115,
-    segX = 84,
+    segX = 86,
     segZ = 220,
-    groundColor = 0x5c6256,
-    cliffRise = 2.45,
+    groundColor = 0x69604d,
+    cliffRise = 2.55,
   }) {
-    const actualSegX = Math.max(segX, 76);
-    const actualSegZ = Math.max(segZ, 210);
-    const geo = new THREE.PlaneGeometry(width, length, actualSegX, actualSegZ);
-    geo.rotateX(-Math.PI / 2);
-    geo.translate(0, 0, zCenter);
+    const mesh = buildHeightmapTerrain(root, {
+      width,
+      length,
+      zCenter,
+      segX,
+      segZ,
+      groundColor,
+      cliffRise,
+      snow: Boolean(opts.snow),
+      partNum: opts.partNum ?? 0,
+    });
 
-    const pos = geo.attributes.position;
-    const colors = new Float32Array(pos.count * 3);
-
-    const baseCol = new THREE.Color(groundColor);
-    const roadCol = baseCol.clone().lerp(new THREE.Color(0x8c7f6a), 0.52); // Bosilgan tuproq-shag'al yo'l
-    const rutCol = baseCol.clone().lerp(new THREE.Color(0x4b443a), 0.58);  // G'ildirak izi
-    const grassCol = baseCol.clone().lerp(new THREE.Color(0x4a593d), 0.45); // Tog' o'ti
-    const cliffCol = baseCol.clone().lerp(new THREE.Color(0x3a4048), 0.68); // Tik qoya toshi
-    const tmpCol = new THREE.Color();
-
-    for (let i = 0; i < pos.count; i++) {
-      const vx = pos.getX(i);
-      const vz = pos.getZ(i);
-      const cx = getCanyonCenterX(vz);
-      const hw = getCanyonHalfWidth(vz);
-      const distCenter = Math.abs(vx - cx);
-      const distOut = distCenter - hw;
-
-      let vy = getTerrainHeight(vx, vz);
-
-      // Yo'l markazida nozik g'ildirak izlari (tire ruts: cx ± 1.15m)
-      const rutDist = Math.min(Math.abs(vx - (cx - 1.15)), Math.abs(vx - (cx + 1.15)));
-      if (distOut < -1.5 && rutDist < 0.55) {
-        vy -= (1 - rutDist / 0.55) * 0.045;
-      }
-
-      // Dara chetidan tashqarida ko'p qatlamli qirrali tog' yonbag'irlari
-      let cliffBlend = 0;
-      if (distOut > 0 && cliffRise > 0) {
-        const ridge = Math.abs(Math.sin(vz * 0.14 + vx * 0.19)) * 3.4
-          + Math.cos(vz * 0.37 - vx * 0.29) * 1.4;
-        const stepTerrace = Math.floor(distOut * 0.45) * 0.55;
-        vy += Math.min(36, distOut * cliffRise + ridge + stepTerrace);
-        cliffBlend = Math.min(1, distOut / 4.5);
-      }
-
-      pos.setY(i, vy);
-
-      // Vertex rang aralashtirish: Yo'l -> Qirg'oq o'ti -> Qoya toshi
-      if (cliffBlend > 0.05) {
-        tmpCol.copy(grassCol).lerp(cliffCol, cliffBlend);
-      } else if (distCenter < 3.4) {
-        const roadT = 1 - Math.max(0, (distCenter - 1.8) / 1.6);
-        tmpCol.copy(grassCol).lerp(roadCol, roadT);
-        if (rutDist < 0.55) {
-          tmpCol.lerp(rutCol, (1 - rutDist / 0.55) * 0.55);
-        }
-      } else {
-        const noiseMix = 0.5 + 0.5 * Math.sin(vx * 0.35 + vz * 0.28);
-        tmpCol.copy(baseCol).lerp(grassCol, noiseMix * 0.75);
-      }
-
-      colors[i * 3] = tmpCol.r;
-      colors[i * 3 + 1] = tmpCol.g;
-      colors[i * 3 + 2] = tmpCol.b;
-    }
-
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geo.computeVertexNormals();
-
-    const gTex = pbr.groundTextures(Math.round(width / 4.5), Math.round(length / 4.5));
-    const mesh = new THREE.Mesh(
-      geo,
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        vertexColors: true,
-        map: gTex.map,
-        bumpMap: gTex.bumpMap,
-        bumpScale: 0.12,
-        roughness: 0.92,
-        metalness: 0.03,
-      })
-    );
-    mesh.receiveShadow = true;
-    root.add(mesh);
-
-    // Yo'l cheti mayda toshlari va tog' o'tlari (60 FPS InstancedMesh — 2 draw call!)
     _addInstancedGroundDetail(zCenter + length * 0.46, zCenter - length * 0.46);
-    // Uzoq tog' tizmalari (Atmospheric Depth)
-    const belt = new THREE.Mesh(mountainBelt(width, length, Boolean(opts.snow)), mats.peak);
-    belt.position.z = zCenter;
-    belt.name = 'Mountain watershed';
-    root.add(belt);
+
+    if (!root.getObjectByName('waleron_hisor_vista_ring')) {
+      buildMountainVistaRing(root, {
+        zCenter,
+        innerRadius: Math.max(195, length * 0.56),
+        outerRadius: Math.max(310, length * 0.82),
+        partNum: opts.partNum ?? 0,
+        snow: Boolean(opts.snow),
+      });
+    }
 
     return mesh;
   }
 
   function _addInstancedGroundDetail(zStart, zEnd) {
     const countRocks = 180;
-    const countTufts = 200;
+    const countTufts = 190;
     const rMesh = new THREE.InstancedMesh(rockGeos[0], mats.rock, countRocks);
-    const tuftGeo = new THREE.ConeGeometry(0.28, 0.58, 5);
+    const tuftGeo = pbr.geoCache?.get('map_tuft_geo') || (() => {
+      const tg = new THREE.ConeGeometry(0.28, 0.56, 5);
+      pbr.geoCache?.set('map_tuft_geo', tg);
+      return tg;
+    })();
     const tMesh = new THREE.InstancedMesh(tuftGeo, mats.leaf, countTufts);
     const d = new THREE.Object3D();
 
@@ -199,8 +213,8 @@ export function createMapHelpers(root, colliders, opts = {}) {
       const z = zStart - (i / countRocks) * (zStart - zEnd);
       const cx = getCanyonCenterX(z);
       const hw = getCanyonHalfWidth(z);
-      const side = (i % 2 === 0 ? 1 : -1);
-      const x = cx + side * (3.6 + ((i * 37) % 100) / 100 * Math.max(2, hw - 3.8));
+      const side = i % 2 === 0 ? 1 : -1;
+      const x = cx + side * (3.6 + (((i * 37) % 100) / 100) * Math.max(2, hw - 3.8));
       const s = 0.16 + ((i * 17) % 9) * 0.045;
       d.position.set(x, getTerrainHeight(x, z) + s * 0.3, z);
       d.scale.set(s * 1.35, s * 0.72, s * 1.1);
@@ -213,8 +227,8 @@ export function createMapHelpers(root, colliders, opts = {}) {
       const z = zStart - (i / countTufts) * (zStart - zEnd);
       const cx = getCanyonCenterX(z);
       const hw = getCanyonHalfWidth(z);
-      const side = (i % 2 === 0 ? -1 : 1);
-      const x = cx + side * (3.2 + ((i * 53) % 100) / 100 * Math.max(2, hw - 3.4));
+      const side = i % 2 === 0 ? -1 : 1;
+      const x = cx + side * (3.2 + (((i * 53) % 100) / 100) * Math.max(2, hw - 3.4));
       const s = 0.55 + ((i * 23) % 8) * 0.10;
       d.position.set(x, getTerrainHeight(x, z) + 0.20 * s, z);
       d.scale.set(s, s * (0.8 + (i % 4) * 0.15), s);
@@ -225,39 +239,73 @@ export function createMapHelpers(root, colliders, opts = {}) {
 
     rMesh.instanceMatrix.needsUpdate = true;
     tMesh.instanceMatrix.needsUpdate = true;
+    rMesh.receiveShadow = true;
+    tMesh.receiveShadow = true;
     root.add(rMesh, tMesh);
   }
 
+  /** InstancedMesh asosida 60 FPS dara qoyalari va etak tosh uyumlari */
   function buildCanyonCliffs(zStart, zEnd, step = 7) {
+    const cliffTransforms = [[], [], []];
+    const talusTransforms = [];
     let idx = 0;
+
     for (let z = zStart; z >= zEnd; z -= step) {
       const cx = getCanyonCenterX(z);
       const hw = getCanyonHalfWidth(z);
       for (const side of [-1, 1]) {
         idx++;
-        const rx = cx + side * (hw + 4.6 + Math.abs(Math.sin(z * 0.7)) * 2.4);
+        const rx = cx + side * (hw + 4.8 + Math.abs(Math.sin(z * 0.7)) * 2.5);
         const baseH = getTerrainHeight(cx, z);
-        const h = 16 + Math.abs(Math.cos(z * 0.62 + side)) * 13;
+        const h = 16 + Math.abs(Math.cos(z * 0.62 + side)) * 14;
 
-        const m = new THREE.Mesh(cliffGeos[idx % cliffGeos.length], mats.cliff);
-        m.position.set(rx, baseH + h * 0.40, z);
-        m.scale.set(5.4 + (idx % 3) * 1.1, h * 0.68, 5.8 + (idx % 2) * 1.2);
-        m.rotation.set(0.08 * side, idx * 0.85, -0.06 * side);
-        m.castShadow = true;
-        m.receiveShadow = true;
-        root.add(m);
+        cliffTransforms[idx % 3].push({
+          px: rx, py: baseH + h * 0.40, pz: z,
+          sx: 5.5 + (idx % 3) * 1.15, sy: h * 0.70, sz: 5.9 + (idx % 2) * 1.25,
+          rx: 0.08 * side, ry: idx * 0.85, rz: -0.06 * side,
+        });
 
-        // Qoya etagida tabiiy qulab tushgan tosh uyumi (talus)
         if (idx % 2 === 0) {
-          const talus = new THREE.Mesh(rockGeos[idx % rockGeos.length], mats.rock);
-          const tx = cx + side * (hw + 0.9);
-          talus.position.set(tx, getTerrainHeight(tx, z) + 0.55, z + 1.4);
-          talus.scale.set(1.9, 1.15, 1.7);
-          talus.rotation.set(0.2, idx * 1.2, 0.15);
-          talus.castShadow = talus.receiveShadow = true;
-          root.add(talus);
+          const tx = cx + side * (hw + 1.05);
+          talusTransforms.push({
+            px: tx, py: getTerrainHeight(tx, z) + 0.55, pz: z + 1.4,
+            sx: 1.95, sy: 1.18, sz: 1.75,
+            rx: 0.2, ry: idx * 1.2, rz: 0.15,
+          });
         }
       }
+    }
+
+    const dummy = new THREE.Object3D();
+    cliffTransforms.forEach((list, gIdx) => {
+      if (list.length === 0) return;
+      const inst = new THREE.InstancedMesh(cliffGeos[gIdx], mats.cliff, list.length);
+      inst.castShadow = true;
+      inst.receiveShadow = true;
+      list.forEach((tr, i) => {
+        dummy.position.set(tr.px, tr.py, tr.pz);
+        dummy.scale.set(tr.sx, tr.sy, tr.sz);
+        dummy.rotation.set(tr.rx, tr.ry, tr.rz);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      root.add(inst);
+    });
+
+    if (talusTransforms.length > 0) {
+      const tInst = new THREE.InstancedMesh(rockGeos[1], mats.rock, talusTransforms.length);
+      tInst.castShadow = true;
+      tInst.receiveShadow = true;
+      talusTransforms.forEach((tr, i) => {
+        dummy.position.set(tr.px, tr.py, tr.pz);
+        dummy.scale.set(tr.sx, tr.sy, tr.sz);
+        dummy.rotation.set(tr.rx, tr.ry, tr.rz);
+        dummy.updateMatrix();
+        tInst.setMatrixAt(i, dummy.matrix);
+      });
+      tInst.instanceMatrix.needsUpdate = true;
+      root.add(tInst);
     }
   }
 
@@ -275,7 +323,6 @@ export function createMapHelpers(root, colliders, opts = {}) {
     return m;
   }
 
-  /** Temir burchak qoplamali va taxta reykali harbiy yog'och yashik */
   function addCrate(x, z, w = 1.35, h = 1.15, d = 1.35, ry = 0, customY = null) {
     const y = customY !== null ? customY : getTerrainHeight(x, z);
     const g = new THREE.Group();
@@ -287,7 +334,6 @@ export function createMapHelpers(root, colliders, opts = {}) {
     core.castShadow = core.receiveShadow = true;
     g.add(core);
 
-    // Yon taxta ramkalari va metall burchak belbog'lari
     const rimTop = new THREE.Mesh(new THREE.BoxGeometry(w + 0.05, 0.09, d + 0.05), mats.wood);
     rimTop.position.y = h - 0.05;
     const rimBot = rimTop.clone();
@@ -303,7 +349,6 @@ export function createMapHelpers(root, colliders, opts = {}) {
     return g;
   }
 
-  /** Yostiqsimon yumaloq qoplar va yog'och tirgaklar bilan mustahkamlangan qum qopi istehkomi */
   function addSandbagWall(x, z, len = 3.4, ry = 0, customY = null) {
     const y = customY !== null ? customY : getTerrainHeight(x, z);
     const g = new THREE.Group();
@@ -311,21 +356,26 @@ export function createMapHelpers(root, colliders, opts = {}) {
     g.rotation.y = ry;
 
     const cols = Math.max(2, Math.round(len / 0.78));
+    const totalBags = 4 * cols;
+    const inst = new THREE.InstancedMesh(sandbagGeo, mats.sandbag, totalBags);
+    inst.castShadow = inst.receiveShadow = true;
+    const dummy = new THREE.Object3D();
+    let idx = 0;
+
     for (let row = 0; row < 4; row++) {
       for (let c = 0; c < cols; c++) {
-        const b = new THREE.Mesh(sandbagGeo, mats.sandbag);
-        b.position.set(
+        dummy.position.set(
           (c - (cols - 1) / 2) * 0.76 + (row % 2) * 0.16 - 0.08,
           0.13 + row * 0.24,
           ((c + row) % 2) * 0.02
         );
-        b.rotation.y = ((c * 7 + row * 3) % 5 - 2) * 0.04;
-        b.castShadow = true;
-        b.receiveShadow = true;
-        g.add(b);
+        dummy.rotation.set(0, ((c * 7 + row * 3) % 5 - 2) * 0.04, 0);
+        dummy.updateMatrix();
+        inst.setMatrixAt(idx++, dummy.matrix);
       }
     }
-    // Orqa tomonda yog'och tirgak ustunlar
+    g.add(inst);
+
     for (const sx of [-len * 0.35, len * 0.35]) {
       const stake = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.08, 6), mats.wood);
       stake.position.set(sx, 0.52, 0.24);
@@ -336,11 +386,10 @@ export function createMapHelpers(root, colliders, opts = {}) {
     root.add(g);
     const w = Math.abs(Math.cos(ry)) * len + Math.abs(Math.sin(ry)) * 0.62;
     const d = Math.abs(Math.sin(ry)) * len + Math.abs(Math.cos(ry)) * 0.62;
-    colliders.push(makeBoxCollider(x, y + 0.54, z, w, 1.08, d, 'rock'));
+    colliders.push(makeBoxCollider(x, y + 0.54, z, w, 1.08, d, 'sandbag'));
     return g;
   }
 
-  /** Tabiiy qatlamli tog' archasi (qiyshiq shoxlar va po'stloqli tana bilan) */
   function addTree(x, z, scale = 1, solid = true) {
     const y = getTerrainHeight(x, z);
     const g = new THREE.Group();
@@ -364,7 +413,6 @@ export function createMapHelpers(root, colliders, opts = {}) {
     const y = getTerrainHeight(x, z);
     const g = new THREE.Group();
     g.position.set(x, y, z);
-    // Atrofida tosh halqasi
     for (let s = 0; s < 7; s++) {
       const a = (s / 7) * Math.PI * 2;
       const st = new THREE.Mesh(rockGeos[s % rockGeos.length], mats.rock);
@@ -392,31 +440,8 @@ export function createMapHelpers(root, colliders, opts = {}) {
     campfires.push({ pos: new THREE.Vector3(x, y + 0.35, z), flame, light, base: intensity, phase: Math.random() * 6 });
   }
 
-  /** Qovurg'ali 200 litrli harbiy yonilg'i bochkasi */
   function addBarrel(x, z, customY = null) {
-    const y = customY !== null ? customY : getTerrainHeight(x, z);
-    const g = new THREE.Group();
-    g.position.set(x, y, z);
-
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.37, 1.06, 14), mats.barrel);
-    body.position.y = 0.53;
-    body.castShadow = body.receiveShadow = true;
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.376, 0.376, 0.22, 14), mats.barrelBand);
-    band.position.y = 0.53;
-    const ribGeo = new THREE.TorusGeometry(0.375, 0.018, 6, 16);
-    ribGeo.rotateX(Math.PI / 2);
-    const rib1 = new THREE.Mesh(ribGeo, mats.darkIron); rib1.position.y = 0.33;
-    const rib2 = new THREE.Mesh(ribGeo, mats.darkIron); rib2.position.y = 0.73;
-    const rib3 = new THREE.Mesh(ribGeo, mats.darkIron); rib3.position.y = 1.05;
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 8), mats.darkIron);
-    cap.position.set(0.16, 1.07, 0.08);
-
-    g.add(body, band, rib1, rib2, rib3, cap);
-    root.add(g);
-
-    const col = makeBoxCollider(x, y + 0.53, z, 0.8, 1.06, 0.8, 'barrel');
-    colliders.push(col);
-    barrels.push({ mesh: g, col, pos: new THREE.Vector3(x, y + 0.6, z), hp: 40, alive: true });
+    return addExplosiveFuelBarrel(root, colliders, barrels, x, z, customY);
   }
 
   function addStoneWall(x, z, w, h, d, matType = 'mudbrick') {
@@ -430,53 +455,13 @@ export function createMapHelpers(root, colliders, opts = {}) {
     cap.position.y = h + 0.04;
     g.add(m, cap);
     root.add(g);
-    colliders.push(makeBoxCollider(x, y + h / 2, z, w, h, d, 'rock'));
+    colliders.push(makeBoxCollider(x, y + h / 2, z, w, h, d, 'concrete'));
     return g;
   }
 
-  /** X-tirgakli, narvonli va tomli harbiy kuzatuv minorasi */
   function addWatchtower(x, z, height = 5.2) {
-    const y = getTerrainHeight(x, z);
-    const g = new THREE.Group();
-    g.position.set(x, y, z);
-    for (const [ox, oz] of [[-1.35, -1.35], [1.35, -1.35], [-1.35, 1.35], [1.35, 1.35]]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, height + 2.3, 0.24), mats.wood);
-      post.position.set(ox, (height + 2.3) / 2, oz);
-      post.castShadow = true;
-      g.add(post);
-    }
-    // Diagonal X-balkalar
-    for (const zSide of [-1.35, 1.35]) {
-      const brace1 = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 0.12), mats.wood);
-      brace1.position.set(0, height * 0.5, zSide);
-      brace1.rotation.z = 0.68;
-      const brace2 = brace1.clone();
-      brace2.rotation.z = -0.68;
-      g.add(brace1, brace2);
-    }
-    // Narvon pog'onalari
-    for (let ly = 0.6; ly < height; ly += 0.55) {
-      const rung = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.06, 0.08), mats.wood);
-      rung.position.set(-0.6, ly, 1.38);
-      g.add(rung);
-    }
-
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.26, 3.35), mats.wood);
-    deck.position.y = height;
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(2.65, 1.35, 4), mats.steel);
-    roof.position.y = height + 2.75;
-    roof.rotation.y = Math.PI / 4;
-
-    const railF = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.88, 0.16), mats.wood);
-    railF.position.set(0, height + 0.52, 1.54);
-    const railB = railF.clone(); railB.position.z = -1.54;
-    const railL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.88, 3.0), mats.wood);
-    railL.position.set(-1.54, height + 0.52, 0);
-    const railR = railL.clone(); railR.position.x = 1.54;
-    g.add(deck, roof, railF, railB, railL, railR);
-    root.add(g);
-    colliders.push(makeBoxCollider(x, y + height / 2, z, 2.8, height, 2.8, 'wood'));
-    return y + height + 0.14;
+    const res = buildDetailedWatchtower(root, colliders, x, z, { height });
+    return res.deckY;
   }
 
   function addBunker(bx, bz) {
@@ -490,24 +475,27 @@ export function createMapHelpers(root, colliders, opts = {}) {
     lintel.position.set(bx, by + 2.55, bz + 3.5);
     const bBack = new THREE.Mesh(new THREE.BoxGeometry(11.8, 3.0, 0.9), mats.concrete);
     bBack.position.set(bx, by + 1.5, bz - 3.5);
+    bBack.castShadow = bBack.receiveShadow = true;
     const bSideL = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.9, 7.6), mats.concrete);
     bSideL.position.set(bx - 5.6, by + 1.45, bz);
+    bSideL.castShadow = bSideL.receiveShadow = true;
     const bSideR = bSideL.clone();
     bSideR.position.set(bx + 5.6, by + 1.45, bz);
     const bRoof = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.55, 8.5), mats.concrete);
     bRoof.position.set(bx, by + 3.08, bz);
-    bRoof.castShadow = true;
+    bRoof.castShadow = bRoof.receiveShadow = true;
 
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 3.4, 6), mats.steel);
     mast.position.set(bx + 4.5, by + 4.9, bz - 2.4);
     root.add(bWallL, bWallR, lintel, bBack, bSideL, bSideR, bRoof, mast);
 
     colliders.push(
-      makeBoxCollider(bx - 3.6, by + 1.4, bz + 3.5, 4.6, 2.8, 0.85, 'rock'),
-      makeBoxCollider(bx + 3.6, by + 1.4, bz + 3.5, 4.6, 2.8, 0.85, 'rock'),
-      makeBoxCollider(bx, by + 1.5, bz - 3.5, 11.8, 3.0, 0.9, 'rock'),
-      makeBoxCollider(bx - 5.6, by + 1.45, bz, 0.9, 2.9, 7.6, 'rock'),
-      makeBoxCollider(bx + 5.6, by + 1.45, bz, 0.9, 2.9, 7.6, 'rock')
+      makeBoxCollider(bx - 3.6, by + 1.4, bz + 3.5, 4.6, 2.8, 0.85, 'concrete'),
+      makeBoxCollider(bx + 3.6, by + 1.4, bz + 3.5, 4.6, 2.8, 0.85, 'concrete'),
+      makeBoxCollider(bx, by + 1.5, bz - 3.5, 11.8, 3.0, 0.9, 'concrete'),
+      makeBoxCollider(bx - 5.6, by + 1.45, bz, 0.9, 2.9, 7.6, 'concrete'),
+      makeBoxCollider(bx + 5.6, by + 1.45, bz, 0.9, 2.9, 7.6, 'concrete'),
+      makeBoxCollider(bx, by + 3.08, bz, 12.6, 0.55, 8.5, 'concrete')
     );
     return by;
   }
@@ -517,7 +505,7 @@ export function createMapHelpers(root, colliders, opts = {}) {
       const flick = 0.85 + Math.sin(time * 13 + cf.phase) * 0.15 + Math.cos(time * 23) * 0.08;
       cf.light.intensity = cf.base * flick;
       cf.flame.scale.set(1, flick, 1);
-      if (Math.random() < dt * 9) {
+      if (Math.random() < dt * 9 && particles) {
         particles.spawnOne({
           pos: cf.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.35, 0.2, (Math.random() - 0.5) * 0.35)),
           vel: new THREE.Vector3((Math.random() - 0.5) * 0.5, 1.4 + Math.random() * 1.4, (Math.random() - 0.5) * 0.5),
