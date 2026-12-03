@@ -1,6 +1,6 @@
+import './missionGallery.css';
 import {
   OPER707_MISSIONS,
-  loadOper707Progress,
   getOper707StatsSummary,
   isOper707MissionId,
   getOper707PartNum,
@@ -12,7 +12,7 @@ import {
 } from '../campaign/missions.js';
 import { settings, formatKeyCode, detectMatchingPreset } from '../settings/settings.js';
 import { sound } from '../audio/sound.js';
-import { getMissionPreviewDataUrl, campaign3D } from './missionPreview.js';
+import { campaign3D } from './missionPreview.js';
 import {
   gunsmith,
   GUNSMITH_WEAPONS,
@@ -193,18 +193,9 @@ const KEYBIND_LABELS = [
  *  3) Har bir qism oldidan professional 15–35s Kinematografik Brifing (o'tkazib yuborish tugmasi bilan)
  *  4) Halok bo'lganda 3 soniyalik avtomatik oxirgi nazorat nuqtasidan qayta tiklanish.
  */
-const CAMPAIGN_ART = {
-  0: 'sariosiyo-briefing',
-  1: 'briefing-frontier',
-  2: 'briefing-frontier',
-  3: 'briefing-chimyon',
-  7: 'briefing-airport',
-  8: 'briefing-airport',
-};
-
 function campaignArtwork(mission) {
-  const art = CAMPAIGN_ART[mission.partNum];
-  return art ? `/images/${art}.webp` : getMissionPreviewDataUrl(mission);
+  if (mission.partNum === 0) return '/images/sariosiyo-briefing.webp';
+  return '/images/campaign/scene-' + String(mission.partNum).padStart(2, '0') + '.webp';
 }
 
 export class UIManager {
@@ -412,17 +403,16 @@ export class UIManager {
         } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
           e.preventDefault();
           this._stepCarousel(-1);
+          this.root.querySelector('.mg-card[aria-current="true"]')?.focus({ preventScroll: true });
         } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
           e.preventDefault();
           this._stepCarousel(1);
+          this.root.querySelector('.mg-card[aria-current="true"]')?.focus({ preventScroll: true });
         } else if (e.code === 'Enter' || e.code === 'Space') {
+          if (e.target.closest?.('button') && !e.target.closest('.mg-card')) return;
           e.preventDefault();
-          const m = OPER707_MISSIONS[this.carouselIndex];
-          if (m && isMissionUnlocked(m.id)) {
-            sound.uiClick();
-            this.callbacks.onRequestPointerLock?.();
-            this.callbacks.onLaunchMission?.(m.id);
-          }
+          if (e.repeat) return;
+          this.root.querySelector('.mg-play')?.click();
         }
         return;
       }
@@ -509,68 +499,37 @@ export class UIManager {
     this.clearTimers();
     this.activeView = 'CAMPAIGN';
 
-    const sum = getOper707StatsSummary();
-    if (this.carouselIndex < 0 || this.carouselIndex >= OPER707_MISSIONS.length) {
-      const foundIdx = OPER707_MISSIONS.findIndex((m) => m.id === sum.continueId);
-      this.carouselIndex = foundIdx >= 0 ? foundIdx : 0;
-    }
-
-    const activeMeta = OPER707_MISSIONS[this.carouselIndex] || OPER707_MISSIONS[0];
-    const heroPreview = campaignArtwork(activeMeta);
-    const prog = loadOper707Progress();
-    const completedIds = Array.isArray(prog.completed)
-      ? prog.completed
-      : Object.keys(prog.completed || {}).filter((k) => prog.completed[k]);
-    const completedSet = new Set(completedIds);
-
+    const { continueId } = getOper707StatsSummary();
+    this.carouselIndex = Math.max(0, OPER707_MISSIONS.findIndex(m => m.id === continueId));
     this.root.innerHTML = `
-      <div class="screen archive-screen anim-enter" id="archive-screen">
-        <div class="archive-hero" id="archive-hero" style="background-image:url('${heroPreview}')"></div>
-        <div class="archive-vignette"></div>
-
-        <header class="archive-top-bar">
-          <div class="archive-brand">
-            <span class="archive-kicker">OPER 707 // MAXFIY OPERATSIYALAR ARXIVI</span>
-            <h2 class="archive-heading">KAMPANIYA TANLASH</h2>
+      <main class="screen mission-gallery">
+        <div class="mg-art" aria-hidden="true"></div>
+        <button class="mg-back" type="button" data-action="back-main" aria-label="Asosiy menyuga qaytish">‹ Orqaga</button>
+        <section class="mg-selection">
+          <h1 aria-live="polite"></h1>
+          <button class="mg-play" type="button"></button>
+        </section>
+        <nav class="mg-nav" aria-label="Missiyalar">
+          <button class="mg-arrow" data-carousel-step="-1" aria-label="Oldingi missiya">‹</button>
+          <div class="mg-strip">
+            ${OPER707_MISSIONS.map((m, i) => `
+              <button class="mg-card" type="button" data-archive-idx="${i}">
+                <img src="${campaignArtwork(m)}" alt="" draggable="false">
+                <span>${m.title}</span>
+              </button>`).join('')}
           </div>
-          <div class="archive-top-meta">
-            <span class="archive-pill">YAKUNLANGAN: <b>${sum.completedCount} / ${sum.totalCount}</b></span>
-            <span class="archive-pill">PROLOG + 12 BOB</span>
-            <button class="tac-btn ghost small" data-action="back-main">‹ ORQAGA [ESC]</button>
-          </div>
-        </header>
-
-        <nav class="archive-timeline-wrap" aria-label="Kampaniya boblari">
-          <div class="archive-timeline-head">
-            <span class="archive-timeline-label">BOBLAR</span>
-          </div>
-          <div class="archive-strip-row">
-            <div class="archive-filmstrip" id="archive-filmstrip">
-              ${OPER707_MISSIONS.map((m, idx) => {
-                const unlocked = isMissionUnlocked(m.id);
-                const done = completedSet.has(m.id);
-                const code = (m.isPrologue || m.partNum === 0) ? 'PROLOG' : String(m.partNum).padStart(2, '0');
-                const shortTitle = m.title.replace(/^PROLOGUE\s*[—-]\s*/i, '').replace(/^\d+\s*[—-]\s*/, '');
-                return `
-                  <button class="archive-strip-card ${idx === this.carouselIndex ? 'active' : ''} ${!unlocked ? 'locked' : ''} ${done ? 'done' : ''}"
-                          data-archive-idx="${idx}" data-mission-id="${m.id}" type="button">
-                    <div class="asc-top">
-                      <span class="asc-code">${code}</span>
-                      <span class="asc-badge">${!unlocked ? 'YOPIQ' : done ? '✓' : 'OCHIQ'}</span>
-                    </div>
-                    <div class="asc-title">${shortTitle}</div>
-                  </button>
-                `;
-              }).join('')}
-            </div>
-          </div>
+          <button class="mg-arrow" data-carousel-step="1" aria-label="Keyingi missiya">›</button>
         </nav>
-        <main class="archive-main">
-          <section class="archive-dossier" id="archive-dossier"></section>
-        </main>
-      </div>
-    `;
-
+      </main>`;
+    const strip = this.root.querySelector('.mg-strip');
+    strip.addEventListener('focusin', e => {
+      const card = e.target.closest('.mg-card');
+      if (card) this._setCarouselIndex(Number(card.dataset.archiveIdx));
+    });
+    strip.addEventListener('pointerover', e => {
+      const card = e.target.closest('.mg-card');
+      if (card && e.pointerType === 'mouse') this._setCarouselIndex(Number(card.dataset.archiveIdx), false);
+    });
     this._renderArchiveSelection();
     this._bindMenuKeyboard(0, 'CAROUSEL');
   }
@@ -583,94 +542,32 @@ export class UIManager {
     this._renderArchiveSelection();
   }
 
-  _setCarouselIndex(idx) {
+  _setCarouselIndex(idx, reveal = true) {
     const clamped = Math.max(0, Math.min(OPER707_MISSIONS.length - 1, idx));
     if (clamped === this.carouselIndex) return;
     this.carouselIndex = clamped;
     sound.uiHover();
-    this._renderArchiveSelection();
+    this._renderArchiveSelection(reveal);
   }
 
-  _renderArchiveSelection() {
-    const activeMeta = OPER707_MISSIONS[this.carouselIndex] || OPER707_MISSIONS[0];
-    if (!activeMeta) return;
-
-    const heroEl = this.root.querySelector('#archive-hero');
-    if (heroEl) {
-      const artwork = campaignArtwork(activeMeta);
-      heroEl.style.backgroundImage = `url('${artwork}')`;
-      this.root.querySelector('#archive-screen').classList.toggle('archive-prologue', Boolean(CAMPAIGN_ART[activeMeta.partNum]));
-    }
-
-    const prog = loadOper707Progress();
-    const completedIds = Array.isArray(prog.completed)
-      ? prog.completed
-      : Object.keys(prog.completed || {}).filter((k) => prog.completed[k]);
-    const completedSet = new Set(completedIds);
-    const unlocked = isMissionUnlocked(activeMeta.id);
-    const done = completedSet.has(activeMeta.id);
-    const cpInfo = this.getSavedCheckpointInfo?.(activeMeta.id);
-    const diffLabels = { EASY: 'OSON', NORMAL: 'O‘RTA (TAVSIYA)', HARD: 'QIYIN (VETERAN)' };
-    const diffLabel = diffLabels[settings.current.gameplay.difficulty] || 'O‘RTA';
-    const chapterTag = (activeMeta.isPrologue || activeMeta.partNum === 0)
-      ? 'PROLOG · KIRISH QISMI'
-      : `${String(activeMeta.partNum).padStart(2, '0')}-BOB · OPERATSIYA`;
-
-    const statusClass = !unlocked ? 'locked' : done ? 'done' : 'open';
-    const statusText = !unlocked ? 'YOPIQ — OLDINGI BOBNI YAKUNLANG' : done ? 'YAKUNLANGAN' : 'FAOL / OCHIQ';
-
-    const dossierEl = this.root.querySelector('#archive-dossier');
-    if (dossierEl) {
-      dossierEl.innerHTML = `
-        <div class="ad-top-badges">
-          <span class="ad-chapter-tag">${chapterTag}</span>
-          <span class="ad-status-tag ${statusClass}">${statusText}</span>
-          ${cpInfo ? `<span class="ad-cp-tag">● SAQLANGAN NAZORAT NUQTASI</span>` : ''}
-        </div>
-
-        <h1 class="ad-title">${activeMeta.title}</h1>
-        <p class="ad-briefing">${activeMeta.partNum === 0 ? 'Uzun postidan xabar uzildi. Javobni topish uchun daraga tushing.' : (activeMeta.briefing || '')}</p>
-
-        <div class="ad-meta-grid">
-          <div class="ad-meta-cell">
-            <span>HUDUD</span>
-            <b>${activeMeta.region || 'SURXONDARYO'}</b>
-          </div>
-          <div class="ad-meta-cell">
-            <span>OTRYAD</span>
-            <b>${activeMeta.squad || 'OPER 707'}</b>
-          </div>
-          <div class="ad-meta-cell">
-            <span>QIYINLIK</span>
-            <b>${diffLabel}</b>
-          </div>
-        </div>
-
-        <div class="ad-actions">
-          ${unlocked ? `
-            ${cpInfo ? `
-              <button class="tac-btn primary" data-resume-cp="${activeMeta.id}">NAZORAT NUQTASIDAN DAVOM</button>
-              <button class="tac-btn" data-launch="${activeMeta.id}">BOBNI BOSHIDAN BOSHLASH</button>
-            ` : `
-              <button class="tac-btn primary" data-launch="${activeMeta.id}">${activeMeta.partNum === 0 ? 'PROLOGNI BOSHLASH' : 'OPERATSIYANI BOSHLASH'} [ENTER]</button>
-            `}
-          ` : `
-            <button class="tac-btn ghost" disabled>BOB YOPIQ</button>
-          `}
-          <button class="tac-btn ghost" data-action="continue-direct">OXIRGI NUQTADAN DAVOM</button>
-          <button class="tac-btn danger small" data-action="new-campaign">YANGI KAMPANIYA</button>
-        </div>
-      `;
-    }
-
-    this.root.querySelectorAll('.archive-strip-card').forEach((card, idx) => {
-      const isAct = idx === this.carouselIndex;
-      card.classList.toggle('active', isAct);
-      card.setAttribute('aria-current', isAct ? 'true' : 'false');
-      if (isAct && typeof card.scrollIntoView === 'function') {
-        card.scrollIntoView({ inline: 'nearest', block: 'nearest' });
-      }
+  _renderArchiveSelection(reveal = true) {
+    const mission = OPER707_MISSIONS[this.carouselIndex];
+    this.root.querySelector('.mg-art').style.backgroundImage = `url("${campaignArtwork(mission)}")`;
+    this.root.querySelector('.mg-selection h1').textContent = mission.title;
+    const play = this.root.querySelector('.mg-play');
+    const resume = this.getSavedCheckpointInfo?.(mission.id);
+    delete play.dataset.launch;
+    delete play.dataset.resumeCp;
+    play.dataset[resume ? 'resumeCp' : 'launch'] = mission.id;
+    play.disabled = !isMissionUnlocked(mission.id);
+    play.textContent = resume ? 'Davom ettirish' : 'Boshlash';
+    this.root.querySelectorAll('.mg-card').forEach((card, index) => {
+      const selected = index === this.carouselIndex;
+      card.setAttribute('aria-current', String(selected));
+      if (selected && reveal) card.scrollIntoView({ inline: 'nearest', block: 'nearest' });
     });
+    this.root.querySelector('[data-carousel-step="-1"]').disabled = this.carouselIndex === 0;
+    this.root.querySelector('[data-carousel-step="1"]').disabled = this.carouselIndex === OPER707_MISSIONS.length - 1;
   }
 
   // =====================================================================
@@ -2176,14 +2073,7 @@ export class UIManager {
     const archiveCard = e.target.closest('[data-archive-idx]');
     if (archiveCard) {
       const idx = Number(archiveCard.dataset.archiveIdx);
-      const mid = parseMissionId(archiveCard.dataset.missionId);
-      if (idx !== this.carouselIndex) {
-        this._setCarouselIndex(idx);
-      } else if (isMissionUnlocked(mid)) {
-        sound.uiClick();
-        this.callbacks.onRequestPointerLock?.();
-        this.callbacks.onLaunchMission?.(mid);
-      }
+      this._setCarouselIndex(idx);
       return;
     }
 
