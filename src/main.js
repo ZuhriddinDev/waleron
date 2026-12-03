@@ -20,6 +20,8 @@ import {
   markMissionPlayed,
   getMissionMeta,
   normalizeOper707Id,
+  getOper707PartNum,
+  formatOper707Id,
 } from './campaign/missions.js';
 import { settings } from './settings/settings.js';
 import { sound } from './audio/sound.js';
@@ -146,34 +148,8 @@ let currentMissionId = 'oper707_01';
 let launchToken = 0;
 let state = 'MENU'; // 'MENU' | 'BRIEFING' | 'INTRO' | 'PLAYING' | 'PAUSED' | 'DEAD' | 'VICTORY'
 let worldTime = 0;
-let airstrikeCooldown = 0;
 let barrelHeatTimer = 0;
 let barrelSmokeTick = 0;
-
-function triggerMi24Airstrike() {
-  if (!activeMission || state !== 'PLAYING') return;
-  if (airstrikeCooldown > 0) {
-    hud.showToast(`MI-24 HAVO YORDAMI TAYYORLANMOQDA (${Math.ceil(airstrikeCooldown)}s)`);
-    return;
-  }
-  const dir = player.getAimDirection(new THREE.Vector3());
-  const hit = raycastWorld(player.camera.position, dir, 220, activeMission.colliders, false);
-  const targetPt = hit ? hit.point.clone() : player.camera.position.clone().addScaledVector(dir, 65);
-  airstrikeCooldown = 35;
-  hud.showRadio('Tarpeda', '"Burgut-1: Mi-24, belgilangan koordinataga raketa zarbasi bering!"', 3.4);
-  hud.showToast('◈ MI-24 HAVO ZARBASI CHAQIRILDI — 2 SONIYA!');
-
-  for (let i = 0; i < 3; i++) {
-    setTimeout(() => {
-      if (!activeMission || state !== 'PLAYING') return;
-      const strikePos = targetPt.clone().add(new THREE.Vector3((i - 1) * 4.5, 0.2, (Math.random() - 0.5) * 4.0));
-      particles.spawnExplosion(strikePos, 2.2, 'rpg');
-      sound.explosion(strikePos);
-      detonateArea(strikePos, 13.0, 220);
-      player.addShake(0.24);
-    }, 1500 + i * 380);
-  }
-}
 
 // Real FPS o'lchagich (faqat Tizim -> FPS Ko'rsatkichi yoqilganda ekranda ko'rinadi)
 const fpsBadge = document.createElement('div');
@@ -252,7 +228,7 @@ function removeMenuBackdrop() {
 
 function handleMissionVictory(result) {
   const isFinalChapter = !!(result?.isOper707Finale || normalizeOper707Id(result?.missionId) === 'oper707_12');
-  if (state === 'VICTORY' && isFinalChapter && ui.activeView === 'FAREWELL') {
+  if (state === 'VICTORY' || state === 'LOADING') {
     return;
   }
 
@@ -260,7 +236,8 @@ function handleMissionVictory(result) {
   tacticalMap.setVisible(false);
   objectiveGuide.hide();
   input.enabled = false;
-  input.unlock();
+  const chapter = getOper707PartNum(result.missionId);
+  if (isFinalChapter || chapter === null) input.unlock();
   sound.stopVehicleEngine();
   renderer.setMotionBlurVector(0, 0);
 
@@ -269,19 +246,14 @@ function handleMissionVictory(result) {
     kills: player.stats.kills,
   });
 
-  if (result.isOper707Prologue) {
+  if (!isFinalChapter && chapter !== null) {
     hud.show(false);
-    ui.showWaleronLogoReveal({
-      subtitle: 'SARIOSIYO VA UZUN · YOZ 2000',
-      playThemeAudio: true,
-      onFinished: () => {
-        ui.playBlackFadeTransition(
-          650,
-          () => launchMission('oper707_01', { withColdOpen: false }),
-          '◈ 1-BOB: NOMA’LUM ASKAR...'
-        );
-      },
-    });
+    launchMission(formatOper707Id(chapter + 1), { withColdOpen: false, chapterTransition: true })
+      .catch((error) => {
+        console.error('Chapter load failed', error);
+        ui.callbacks.onMainMenu();
+        hud.showToast('Bobni yuklab bo‘lmadi. Kampaniyadan qayta tanlang.');
+      });
     return;
   }
 
@@ -295,6 +267,8 @@ function handleMissionVictory(result) {
       reducedMotion,
       onBlackoutComplete: () => {
         hud.show(false);
+        sound.restoreMasterVolume();
+        sound.playMemorialElegy();
       },
     });
     return;
@@ -314,7 +288,7 @@ function handleMissionVictory(result) {
   });
 }
 
-async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withColdOpen = true } = {}) {
+async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withColdOpen = true, chapterTransition = false } = {}) {
   const missionId = normalizeOper707Id(rawMissionId);
   const loader = MISSION_LOADERS[missionId];
   if (!loader) return;
@@ -324,6 +298,13 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
     !fromSavedCheckpoint;
 
   const myToken = ++launchToken;
+  let progress;
+  const paint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  if (chapterTransition) {
+    state = 'LOADING';
+    progress = ui.showChapterLoading(getMissionMeta(missionId)?.title || missionId);
+    await paint();
+  }
   closeGunsmithStudio();
   sound.init();
   sound.restoreMasterVolume();
@@ -341,11 +322,12 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
   }
 
   const [MissionCls] = await Promise.all([
-    loader(),
+    loader().then(module => { progress?.(35); return module; }),
     preloadMissionCharacters(missionId),
   ]);
   if (myToken !== launchToken) return;
 
+  if (progress) { progress(75); await paint(); }
   removeMenuBackdrop();
   clearActiveMission();
 
@@ -470,6 +452,11 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
     }
   };
 
+  if (progress) {
+    progress(100);
+    await new Promise(resolve => setTimeout(resolve, 280));
+    ui.hideAll();
+  }
   startMissionFlow();
 }
 
@@ -1027,7 +1014,6 @@ function gameLoop(now) {
   const inCutscene = !!activeMission?.cutsceneCamera;
 
   if (state === 'PLAYING' && activeMission) {
-    if (airstrikeCooldown > 0) airstrikeCooldown = Math.max(0, airstrikeCooldown - dt);
     if (barrelHeatTimer > 0) {
       barrelHeatTimer = Math.max(0, barrelHeatTimer - dt * 0.65);
       barrelSmokeTick -= dt;
@@ -1043,10 +1029,6 @@ function gameLoop(now) {
         fireDelta: Math.min(elapsedMs / 1000, 0.16),
         movementDelta: Math.min(elapsedMs / 1000, 0.10),
         onPlayerShot: handlePlayerShot,
-        onCommandAttack: () => squad.commandAttack(),
-        onCommandCover: () => squad.commandCover(),
-        onCommandSniperFocus: () => squad.commandSniperFocus(player, activeMission.enemies, (e, headshot) => activeMission.onEnemyKilled?.(e, headshot, true)),
-        onCallAirstrike: () => triggerMi24Airstrike(),
         onFireModeChanged: (mode) => hud.showToast(`O‘T OCHISH REJIMI: ${mode === 'SINGLE' ? 'YAKKA (ANIQ)' : 'AVTOMATIK'}`),
         onArmorFeedback: (status, left) => {
           if (status === 'used') {
@@ -1056,7 +1038,6 @@ function gameLoop(now) {
         },
         onStimFeedback: (status, leftCount) => {
           if (status === 'used') {
-            sound.playCombatCallout('tac_tarpeda_stim', null, 4000);
             hud.showToast(`✚ SOG‘LIQ TIKLANDI (100%) · UKOL QOLDI: ${leftCount}/3`);
           } else if (status === 'full') {
             hud.showToast('SOG‘LIQ TO‘LIQ (100%) — UKOL ISROF QILINMADI');

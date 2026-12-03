@@ -331,7 +331,6 @@ export class Enemy {
     this.combatSubState = 'RETREAT';
     this.crouched = false;
     this.fireCooldown = Math.max(this.fireCooldown, 1.1);
-    sound.playCombatCallout?.('enemy_grenade', this.pos, 6500);
   }
 
   eyePos(out) {

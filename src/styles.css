@@ -4446,3 +4446,10 @@ body.reduced-motion .author-farewell-screen * {
     animation: none !important;
   }
 }
+
+.chapter-loading { display:grid; place-items:center; background:#07090b; color:#eee; }
+.chapter-loading > div { width:min(18rem,82vw); }
+.chapter-loading span,.chapter-loading output { font:0.8rem var(--font-mono); }
+.chapter-loading h2 { margin:.5rem 0 1rem; }
+.chapter-loading progress { width:78%; height:.35rem; accent-color:#cc3434; vertical-align:middle; }
+.chapter-loading output { display:inline-block; width:20%; text-align:right; }

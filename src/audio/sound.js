@@ -1284,20 +1284,10 @@ export class SoundEngine {
 
   preloadCoreTacticalVoices() {
     this.preloadVoiceIds([
-      'tac_tarpeda_attack',
-      'tac_tarpeda_cover',
-      'tac_tarpeda_burgut_atk',
-      'tac_tarpeda_reload',
-      'tac_tarpeda_stim',
-      'tac_tarpeda_ammo',
-      'tac_tarpeda_airstrike',
-      'tac_ali_ack_attack',
       'tac_ali_clear',
-      'tac_siroj_ack_cover',
-      'tac_siroj_focus',
       'enemy_spot_1',
       'enemy_spot_2',
-      'enemy_grenade',
+      'frag_grana',
       'enemy_surrender',
       'prol_roar',
       'prol_01_chronicle',

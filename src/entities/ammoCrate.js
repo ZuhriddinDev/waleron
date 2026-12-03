@@ -112,7 +112,6 @@ export class AmmoCrateManager {
         }
         nearCrate.cooldown = 18;
         sound.ammoResupply();
-        sound.playTacticalVoice?.('tac_tarpeda_ammo');
         hud.showToast("O‘Q-DORI TO‘LDIRILDI · GRANATA: 3 · UKOL: 3/3");
       }
       return true;

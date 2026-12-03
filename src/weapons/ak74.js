@@ -891,16 +891,22 @@ export class FirstPersonWeapons {
         glb.name = `glb_${id}`;
         targetGroup.userData.hasGLB = true;
         // RPG-7 GLB ichidagi Ojiva (granata kallagi) tugaganda yashirinishi uchun bog'lab qo'yamiz
+        targetGroup.add(glb);
         if (id === 'rpg') {
           const warheadParts = [];
           glb.traverse((n) => {
             if (n.isMesh && /ojiva/i.test(n.name || '')) warheadParts.push(n);
           });
           targetGroup.userData.glbWarheadParts = warheadParts;
+          targetGroup.userData.roundTracks = warheadParts.map(node => {
+            const parent = node.parent;
+            const from = parent.worldToLocal(targetGroup.localToWorld(new THREE.Vector3(-0.09, -0.12, -0.24)));
+            const origin = parent.worldToLocal(targetGroup.localToWorld(new THREE.Vector3()));
+            return { node, rest: node.position.clone(), offset: from.sub(origin) };
+          });
           const curMag = this.weapons?.find((w) => w.id === 'rpg')?.mag ?? 1;
           for (const wp of warheadParts) wp.visible = curMag > 0;
         }
-        targetGroup.add(glb);
         const magazineName = id === 'vityaz' ? 'Mag' : id === 'sr3m' ? 'magaz' : null;
         const magazine = magazineName && glb.getObjectByName(magazineName);
         if (magazine) {
@@ -1265,7 +1271,7 @@ export class FirstPersonWeapons {
       m.visible = m === cur.mesh;
     }
     if (cur.id === 'rpg') {
-      cur.mesh.userData.mag.visible = cur.mag > 0;
+      cur.mesh.userData.mag.visible = !cur.mesh.userData.hasGLB && cur.mag > 0;
       if (cur.mesh.userData.glbWarheadParts) {
         for (const wp of cur.mesh.userData.glbWarheadParts) wp.visible = cur.mag > 0;
       }
@@ -1339,7 +1345,6 @@ export class FirstPersonWeapons {
     this.reloadLeft = this.activeReloadDuration;
     this.reloadStage = 0;
     sound.reloadStep('out');
-    sound.playCombatCallout?.('tac_tarpeda_reload', null, 12000);
     return true;
   }
 
@@ -1455,7 +1460,7 @@ export class FirstPersonWeapons {
       this.reloadLeft -= dt;
       const rDur = this.activeReloadDuration || w.reloadTime;
       reloadProgress = 1 - Math.max(0, this.reloadLeft) / rDur;
-      if (this.reloadStage === 0 && reloadProgress > 0.54) {
+      if (this.reloadStage === 0 && reloadProgress > (w.id === 'rpg' ? 0.72 : 0.54)) {
         this.reloadStage = 1;
         sound.reloadStep('in');
         // Yangi magazin joyiga o'tirgan lahzada o'q hisoblagichi animatsiya bilan sinxron yangilanadi!
@@ -1463,15 +1468,9 @@ export class FirstPersonWeapons {
         const take = Math.min(needed, w.reserve);
         w.mag += take;
         w.reserve -= take;
-        if (w.id === 'rpg') {
-          w.mesh.userData.mag.visible = w.mag > 0;
-          if (w.mesh.userData.glbWarheadParts) {
-            for (const wp of w.mesh.userData.glbWarheadParts) wp.visible = w.mag > 0;
-          }
-        }
       } else if (this.reloadStage === 1 && reloadProgress > 0.80) {
         this.reloadStage = 2;
-        sound.reloadStep('bolt');
+        if (w.id !== 'rpg') sound.reloadStep('bolt');
       }
       if (this.reloadLeft <= 0) {
         this.reloadLeft = 0;
@@ -1590,7 +1589,22 @@ export class FirstPersonWeapons {
     const magY0 = ud.magY0 ?? (ud.magY0 = ud.mag.position.y);
     const boltZ0 = ud.boltZ0 ?? (ud.boltZ0 = ud.bolt.position.z);
 
-    if (reloadProgress >= 0) {
+    if (w.id === 'rpg') {
+      const moving = reloadProgress >= 0;
+      const lift = moving ? Math.sin(Math.PI * reloadProgress) : 0;
+      const offset = moving ? 1 - THREE.MathUtils.smoothstep(reloadProgress, 0.22, 0.72) : 0;
+      const visible = moving ? reloadProgress >= 0.17 : w.mag > 0;
+      for (const track of ud.roundTracks || []) {
+        track.node.position.copy(track.rest).addScaledVector(track.offset, offset);
+        track.node.visible = visible;
+      }
+      ud.mag.visible = !ud.hasGLB && visible;
+      ud.mag.position.y = magY0 - offset * 0.12;
+      ud.mag.position.z = -0.45 - offset * 0.24;
+      this.holder.position.y -= lift * 0.035;
+      rz += lift * 0.14;
+      this._placeHands(lift, 0);
+    } else if (reloadProgress >= 0) {
       const tilt = Math.sin(Math.min(1, reloadProgress / 0.85) * Math.PI);
       this.holder.position.y -= tilt * 0.065;
       rx += tilt * 0.26;

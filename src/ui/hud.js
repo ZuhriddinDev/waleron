@@ -62,7 +62,7 @@ export class HUD {
           <div id="hud-objective" class="obj-text">VAZIFA: Kuzatuv postini tozalang</div>
           <div id="hud-wave-badge" class="nvg-badge on hidden"></div>
           <div id="hud-nvg-badge" class="nvg-badge">[N] TUNGI KO'RISH: O'CHIQ</div>
-          <div class="squad-cmd-hint">[F1/H] HUJUM · [F2/F] YOPING · [F3] SIROJ · [X] MI-24 · [M] XARITA</div>
+          <div class="squad-cmd-hint">[M] XARITA</div>
         </div>
 
         <!-- Yashirin razvedka (Stealth) va Zarba Yo'nalishi (Damage Arc) yoylari -->

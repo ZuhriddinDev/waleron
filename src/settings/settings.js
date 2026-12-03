@@ -83,8 +83,6 @@ export const DEFAULT_KEYBINDS = {
   weapon2: 'Digit2',
   weapon3: 'Digit3',
   weapon4: 'Digit4',
-  cmdAttack: 'KeyH',
-  cmdCover: 'KeyF',
   nvg: 'KeyN',
   inspect: 'KeyI',
   stim: 'KeyL',
@@ -184,7 +182,8 @@ class SettingsManager {
       const controls = { ...(parsed.controls || {}) };
       if (!controls.flash) {
         if (controls.grenade === 'KeyQ') delete controls.grenade;
-        if (controls.cmdAttack === 'KeyG') delete controls.cmdAttack;
+        delete controls.cmdAttack;
+        delete controls.cmdCover;
       }
 
       return {

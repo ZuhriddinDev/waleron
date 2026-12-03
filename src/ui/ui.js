@@ -182,8 +182,6 @@ const KEYBIND_LABELS = [
   ['weapon2', '2-Qurol sloti'],
   ['weapon3', '3-Qurol sloti'],
   ['weapon4', '4-Qurol sloti'],
-  ['cmdAttack', 'Otryad: Hujumga!'],
-  ['cmdCover', 'Otryad: Meni yoping!'],
   ['nvg', "Tungi ko'rish (NVG)"],
 ];
 
@@ -1972,6 +1970,21 @@ export class UIManager {
    * OXIRGI BOB YAKUNI — MUALLIFNING SHAXSIY XAYRLASHUV SAHNASI
    * Qora ekran (~1s) → 0.5s jimlik → WALERON asl logotipi → xatboshilar ketma-ket → ZS GAMES → "Asosiy menyuga qaytish"
    */
+  showChapterLoading(title) {
+    this.hideAll();
+    this.activeView = 'CHAPTER_LOADING';
+    this.root.innerHTML = `<section class="screen chapter-loading">
+      <div><span>KEYINGI BOB</span><h2></h2><progress max="100" value="0" aria-label="Yuklanmoqda"></progress>
+      <output>0%</output></div></section>`;
+    this.root.querySelector('h2').textContent = title;
+    const bar = this.root.querySelector('progress');
+    const label = this.root.querySelector('output');
+    return (percent) => {
+      bar.value = percent;
+      label.textContent = percent + '%';
+    };
+  }
+
   showAuthorFarewellScene({ reducedMotion = false, onBlackoutComplete = null } = {}) {
     if (this.activeView === 'FAREWELL') return;
     this.clearTimers();
@@ -2014,7 +2027,7 @@ export class UIManager {
 
               <p class="af-line ${instant ? 'is-visible' : ''}" data-af-step="4">
                 raxmat hammaga<br />
-                raxmat 😢
+                raxmat
               </p>
 
               <p class="af-line af-signature ${instant ? 'is-visible' : ''}" data-af-step="5">ZS GAMES</p>
