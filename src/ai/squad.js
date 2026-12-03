@@ -227,7 +227,7 @@ export class SquadSystem {
     this.hud.showRadio('Tarpeda', '"Siroj! Oldindagi nishonni ol!"', 2.2);
     setTimeout(() => {
       if (!best.alive) return;
-      this.hud.showRadio("Siroj Po'latov", '"Nishon olindi — o‘q uzildi!"', 2.6);
+      this.hud.showRadio("Siroj Po'latov", '"Nishon olindi — o‘q uzildi!"', 2.6, 'tac_siroj_focus');
       this._allyShoot(sniper, best, onAllyKilledEnemy);
     }, 450);
   }
@@ -253,7 +253,7 @@ export class SquadSystem {
     if (this.members.length === 0) return;
     this.chatterCooldown = 8;
     if (this.rosterType === 'oper707') {
-      this.hud.showRadio('Kapitan Ali', '"Sektor tozalandi! OPER 707, keyingi marraga!"', 4.2);
+      this.hud.showRadio('Kapitan Ali', '"Sektor tozalandi! OPER 707, keyingi marraga!"', 4.2, 'tac_ali_clear');
     } else {
       this.hud.showRadio('Kapitan Temur', '"Toza! Hamma joyidami? Oldinga yuraylik!"', 4.2);
     }

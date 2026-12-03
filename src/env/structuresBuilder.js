@@ -9,6 +9,7 @@ import { pbr } from '../engine/pbr.js';
 import { envPBR } from './pbrTextures.js';
 import { resolveChapterBiome, buildMountainVistaRing, buildProceduralSkyDome } from './terrainBuilder.js';
 import { buildMi24Mesh, spinHeliRotors } from '../entities/helicopter.js';
+import { createAmmoCrateVisual } from '../entities/ammoCrate.js';
 import { pineCrown } from '../level/landscape.js';
 
 /**
@@ -439,15 +440,13 @@ export function buildSandbagBunker(root, colliders, x, z, ry = 0) {
   net.castShadow = true;
   g.add(net);
 
-  // Ichidagi harbiy shtampli yog'och o'q-dori qutilari
-  const crate1 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.58, 0.62), mats.ammoCrate);
-  crate1.position.set(-1.15, 0.29, 0.35);
+  // Ichidagi haqiqiy 3D GLB o'q-dori qutilari (`ammo_crate.glb`)
+  const crate1 = createAmmoCrateVisual(1.02);
+  crate1.position.set(-1.15, 0, 0.35);
   crate1.rotation.y = 0.18;
-  crate1.castShadow = crate1.receiveShadow = true;
-  const crate2 = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.48, 0.54), mats.ammoCrate);
-  crate2.position.set(1.18, 0.24, 0.42);
+  const crate2 = createAmmoCrateVisual(0.88);
+  crate2.position.set(1.18, 0, 0.42);
   crate2.rotation.y = -0.22;
-  crate2.castShadow = crate2.receiveShadow = true;
   g.add(crate1, crate2);
 
   // Aniq kollayderlar (orqasi ochiq — ichiga kirib otish mumkin!)

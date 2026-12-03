@@ -59,6 +59,9 @@ class AssetRegistry {
     this.registerModel('char_sariosiyo_recon', '/models/characters/sariosiyo_recon.glb');
     this.registerModel('char_militant_rpg', '/models/characters/militant_rpg.glb');
     this.registerModel('char_militant_assault', '/models/characters/militant_assault.glb');
+
+    // 4. Harbiy Muhit Obyektlari (personaj/oqdori qutisi.glb -> public/models/ammo_crate.glb)
+    this.registerModel('prop_ammo_crate', '/models/ammo_crate.glb');
   }
 
   /** 3D GLB model manzilini ro'yxatdan o'tkazish */

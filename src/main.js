@@ -1033,12 +1033,14 @@ function gameLoop(now) {
         onCallAirstrike: () => triggerMi24Airstrike(),
         onFireModeChanged: (mode) => hud.showToast(`O‘T OCHISH REJIMI: ${mode === 'SINGLE' ? 'YAKKA (ANIQ)' : 'AVTOMATIK'}`),
         onArmorFeedback: (status, left) => {
-          if (status === 'used') hud.showToast(`◈ ZIRH PLASTINASI O‘RNATILDI (50) · QOLDI: ${left}/3`);
-          else if (status === 'full') hud.showToast('ZIRH TO‘LIQ (50/50)');
+          if (status === 'used') {
+            hud.showToast(`◈ ZIRH PLASTINASI O‘RNATILDI (50) · QOLDI: ${left}/3`);
+          } else if (status === 'full') hud.showToast('ZIRH TO‘LIQ (50/50)');
           else hud.showToast('ZIRH PLASTINASI QOLMAGAN (0/3)');
         },
         onStimFeedback: (status, leftCount) => {
           if (status === 'used') {
+            sound.playCombatCallout('tac_tarpeda_stim', null, 4000);
             hud.showToast(`✚ SOG‘LIQ TIKLANDI (100%) · UKOL QOLDI: ${leftCount}/3`);
           } else if (status === 'full') {
             hud.showToast('SOG‘LIQ TO‘LIQ (100%) — UKOL ISROF QILINMADI');

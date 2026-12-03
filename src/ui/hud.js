@@ -263,7 +263,9 @@ export class HUD {
 
   showRadio(speaker, text, duration = 5.2, voiceId = null, worldPos = null) {
     this.activeSpeaker = speaker || '';
-    sound.radioSquelch(speaker, voiceId, worldPos);
+    const resolvedVoice = voiceId || sound.resolveVoiceId(text);
+    sound.radioSquelch(speaker, resolvedVoice, worldPos);
+    if (resolvedVoice) sound.playVoiceFile(resolvedVoice);
     if (settings.current.gameplay.subtitles === false) return;
     this.el.radioSpeaker.textContent = `[${speaker}]:`;
     this.el.radioText.textContent = text;

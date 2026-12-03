@@ -1,21 +1,66 @@
 import * as THREE from 'three';
 import { getTerrainHeight } from '../engine/physics.js';
+import { assets } from '../engine/assets.js';
+import { pbr } from '../engine/pbr.js';
+import { envPBR } from '../env/pbrTextures.js';
 import { sound } from '../audio/sound.js';
 import { settings, formatKeyCode } from '../settings/settings.js';
 
 /**
- * Qayta ishlatiluvchi 3D Harbiy O'q-dori va Granata Qutisi (`[E]` tugmasi bilan to'ldirish).
+ * Haqiqiy 3D GLB Harbiy O'q-dori va Granata Qutisi (`public/models/ammo_crate.glb` — `[E]` tugmasi bilan to'ldirish).
  */
+export function createAmmoCrateVisual(targetLength = 1.16) {
+  const holder = new THREE.Group();
+
+  const wTex = envPBR.woodenAmmoCrate(1, 1);
+  const fbMat = envPBR.getSharedMaterial('ammo_crate_fb_mat', () => new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: wTex.map,
+    normalMap: wTex.normalMap,
+    roughnessMap: wTex.roughnessMap,
+    roughness: 0.78,
+    metalness: 0.14,
+  }));
+  const fbGeo = pbr.geoCache?.get('ammo_crate_fb_geo') || (() => {
+    const bg = new THREE.BoxGeometry(targetLength, targetLength * 0.52, targetLength * 0.72);
+    bg.translate(0, targetLength * 0.26, 0);
+    pbr.geoCache?.set('ammo_crate_fb_geo', bg);
+    return bg;
+  })();
+
+  const fallback = new THREE.Mesh(fbGeo, fbMat);
+  fallback.castShadow = true;
+  fallback.receiveShadow = true;
+  holder.add(fallback);
+
+  assets.attachWhenReady(
+    'prop_ammo_crate',
+    { mode: 'vehicle', targetLength },
+    (glbMesh) => {
+      fallback.visible = false;
+      glbMesh.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+        }
+      });
+      holder.add(glbMesh);
+    }
+  );
+
+  return holder;
+}
+
 export class AmmoCrateManager {
   constructor(scene) {
     this.scene = scene;
     this.crates = [];
-    this.boxGeo = new THREE.BoxGeometry(1.15, 0.55, 0.72);
-    this.lidGeo = new THREE.BoxGeometry(1.20, 0.10, 0.76);
-    this.boxMat = new THREE.MeshStandardMaterial({ color: 0x2d4a2b, roughness: 0.72, metalness: 0.18 });
-    this.strapMat = new THREE.MeshStandardMaterial({ color: 0x1b261a, roughness: 0.5, metalness: 0.5 });
-    this.iconGeo = new THREE.OctahedronGeometry(0.18, 0);
-    this.iconMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    this.iconGeo = pbr.geoCache?.get('ammo_crate_icon_geo') || (() => {
+      const ig = new THREE.OctahedronGeometry(0.16, 0);
+      pbr.geoCache?.set('ammo_crate_icon_geo', ig);
+      return ig;
+    })();
+    this.iconMat = envPBR.getSharedMaterial('ammo_crate_icon_mat', () => new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
   }
 
   addCrate(x, z, customY = null) {
@@ -23,21 +68,14 @@ export class AmmoCrateManager {
     const group = new THREE.Group();
     group.position.set(x, y, z);
 
-    const body = new THREE.Mesh(this.boxGeo, this.boxMat);
-    body.position.y = 0.275;
-    body.castShadow = true;
-    body.receiveShadow = true;
-
-    const lid = new THREE.Mesh(this.lidGeo, this.strapMat);
-    lid.position.y = 0.56;
-
+    const crateModel = createAmmoCrateVisual(1.18);
     const icon = new THREE.Mesh(this.iconGeo, this.iconMat);
     icon.position.y = 1.08;
 
     const light = new THREE.PointLight(0xfacc15, 2.2, 5.5);
     light.position.y = 1.1;
 
-    group.add(body, lid, icon, light);
+    group.add(crateModel, icon, light);
     this.scene.add(group);
 
     const entry = { group, icon, light, pos: new THREE.Vector3(x, y, z), cooldown: 0 };
@@ -72,8 +110,9 @@ export class AmmoCrateManager {
         if (typeof player.stims === 'number') {
           player.stims = Math.max(player.stims, player.maxStims || 3);
         }
-        nearCrate.cooldown = 18; // 18s dan keyin yana ishlatish mumkin
+        nearCrate.cooldown = 18;
         sound.ammoResupply();
+        sound.playTacticalVoice?.('tac_tarpeda_ammo');
         hud.showToast("O‘Q-DORI TO‘LDIRILDI · GRANATA: 3 · UKOL: 3/3");
       }
       return true;

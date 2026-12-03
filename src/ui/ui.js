@@ -1929,6 +1929,7 @@ export class UIManager {
     // 3) WALERON tagida "Qahramonlar unutilmaydi." asta-sekin paydo bo'ladi:
     this._timers.push(setTimeout(() => {
       const motto = this.root.querySelector('#mem-motto');
+      sound.playVoiceFile?.('memorial_motto');
       if (motto) {
         motto.style.opacity = '1';
         motto.style.transform = 'translateY(0)';

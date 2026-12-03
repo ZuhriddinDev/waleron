@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { assets } from '../engine/assets.js';
+import { VOICE_FILES, NORMALIZED_VOICE_MAP, normalizeVoiceLookupText } from './voiceManifest.js';
 
 /**
  * WALERON — Ko'p qatlamli Fazoviy Audio va Harbiy Akustika Dvigateli:
@@ -1204,8 +1205,78 @@ export class SoundEngine {
     this._tone(out, armed ? 1420 : 880, armed ? 1420 : 1240, 0.08, 0.4, 'sine');
   }
 
+  /** Replika matnidan ElevenLabs MP3 identifikatorini topadi (voiceManifest.js) */
+  resolveVoiceId(text) {
+    if (!text) return null;
+    return NORMALIZED_VOICE_MAP.get(normalizeVoiceLookupText(text)) || null;
+  }
+
+  /** Statik ElevenLabs o'zbekcha ovoz faylini ijro etadi (oldingi replika to'xtatiladi) */
+  playVoiceFile(id) {
+    const url = VOICE_FILES[id];
+    if (!url || typeof Audio === 'undefined') return null;
+    try {
+      if (this._voiceAudio) {
+        this._voiceAudio.pause();
+      }
+      if (this._combatVoiceAudio) {
+        this._combatVoiceAudio.pause();
+      }
+      const a = new Audio(url);
+      const mv = this.volumes.masterVolume ?? 0.85;
+      const vv = this.volumes.voiceVolume ?? 0.95;
+      a.volume = Math.max(0, Math.min(1, mv * vv));
+      this._voiceAudio = a;
+      a.play().catch(() => {});
+      return a;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Jangovar qichqiriqlar va taktik ovozlar (o'qlash, ukol, granata ogohlantirishi, dushman aniqlanishi):
+   *  - Asosiy syujet/ratsiya dialogini (`_voiceAudio`) HECH QACHON uzib qo'ymaydi!
+   *  - Cooldown va 3D masofaga qarab ovoz balandligini avtomatik pasaytiradi.
+   */
+  playCombatCallout(id, worldPos = null, cooldownMs = 6000) {
+    const url = VOICE_FILES[id];
+    if (!url || typeof Audio === 'undefined') return null;
+    if (this._voiceAudio && !this._voiceAudio.paused && !this._voiceAudio.ended) return null;
+
+    let att = 1.0;
+    if (worldPos) {
+      const dist = this.listenerPos.distanceTo(worldPos);
+      if (dist > 58) return null;
+      att = 1 / (1 + dist * dist * 0.0018);
+    }
+
+    if (!this._canTrigger(`combat_vo_${id}`, cooldownMs)) return null;
+    if (!this._canTrigger('combat_vo_any', 1650)) return null;
+
+    try {
+      if (this._combatVoiceAudio) {
+        this._combatVoiceAudio.pause();
+      }
+      const a = new Audio(url);
+      const mv = this.volumes.masterVolume ?? 0.85;
+      const vv = this.volumes.voiceVolume ?? 0.95;
+      a.volume = Math.max(0.05, Math.min(1, mv * vv * att * 0.92));
+      this._combatVoiceAudio = a;
+      a.play().catch(() => {});
+      return a;
+    } catch {
+      return null;
+    }
+  }
+
+  playTacticalVoice(id) {
+    return this.playCombatCallout(id, null, 2500);
+  }
+
   /** Prolog 1-sahna: 60 nafar askarning tog' bazasida gumburlagan "O'ZBEKISTON BUYUK!" hayqirig'i */
   platoonRoar() {
+    this.playVoiceFile('prol_roar');
     if (!this.ctx) return;
     const out = this._spatialOut(null, 0.92, 'voice');
     // Ko'krak rezonansli ko'p ovozli xor qatlamlari ("O'-ZBE-KIS-TON — BU-YUK!")

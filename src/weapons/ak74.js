@@ -1339,6 +1339,7 @@ export class FirstPersonWeapons {
     this.reloadLeft = this.activeReloadDuration;
     this.reloadStage = 0;
     sound.reloadStep('out');
+    sound.playCombatCallout?.('tac_tarpeda_reload', null, 12000);
     return true;
   }
 

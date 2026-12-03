@@ -54,10 +54,10 @@ export const ALL_CHARACTER_ASSET_KEYS = [
 ];
 
 export const CHARACTER_GLB_SPECS = {
-  // OPER 707 Asosiy Qahramonlari
+  // OPER 707 Asosiy Qahramonlari (barchasi A-poza — qo'lida real GLB qurollarni 2-qo'llab IK bilan ushlaydi!)
   tarpeda:            { key: 'char_tarpeda',            height: 1.83, hasBuiltInWeapon: false },
-  ali:                { key: 'char_kapitan_ali',        height: 1.84, hasBuiltInWeapon: true,  muzzleOffset: [0.11, 0.44, -0.58] },
-  siroj:              { key: 'char_siroj_pulatov',      height: 1.85, hasBuiltInWeapon: true,  muzzleOffset: [0.16, 0.41, -0.82] },
+  ali:                { key: 'char_kapitan_ali',        height: 1.84, hasBuiltInWeapon: false },
+  siroj:              { key: 'char_siroj_pulatov',      height: 1.85, hasBuiltInWeapon: false },
   mayor:              { key: 'char_mayor_akrom',        height: 1.83, hasBuiltInWeapon: false },
 
   // Sariosiyo va O'zbekiston Harbiylari
@@ -71,9 +71,9 @@ export const CHARACTER_GLB_SPECS = {
   civilian:           { key: 'char_sariosiyo_recon',    height: 1.78, hasBuiltInWeapon: false },
   prosecutor:         { key: 'char_mayor_akrom',        height: 1.81, hasBuiltInWeapon: false },
 
-  // Azam Kartel va Maxsus Dushman Klasslari
+  // Azam Kartel va Maxsus Dushman Klasslari (Juggernaut «PO‘LAT» ham yangilangan A-pozada PKP pulemyotini ushlaydi!)
   azam_kartel:        { key: 'char_azam_kartel',        height: 1.86, hasBuiltInWeapon: false },
-  enemy_heavy:        { key: 'char_kartel_juggernaut',  height: 1.95, hasBuiltInWeapon: true,  muzzleOffset: [0.22, 0.26, -0.84], isJuggernautPolat: true },
+  enemy_heavy:        { key: 'char_kartel_juggernaut',  height: 1.95, hasBuiltInWeapon: false, isJuggernautPolat: true },
   enemy_sniper:       { key: 'char_kartel_sniper',      height: 1.81, hasBuiltInWeapon: false },
   enemy_rpg:          { key: 'char_militant_rpg',       height: 1.83, hasBuiltInWeapon: false },
   enemy_commander:    { key: 'char_militant_commander', height: 1.86, hasBuiltInWeapon: false },
@@ -161,6 +161,7 @@ export function preloadAllCharacterModels() {
     'weapon_vityaz',
     'aircraft_mi35m',
     'vehicle_btr80ak',
+    'prop_ammo_crate',
   ];
   _preloadAllPromise = Promise.all(keys.map((k) => assets.loadModel(k))).catch(() => {});
   return _preloadAllPromise;

@@ -331,6 +331,7 @@ export class Enemy {
     this.combatSubState = 'RETREAT';
     this.crouched = false;
     this.fireCooldown = Math.max(this.fireCooldown, 1.1);
+    sound.playCombatCallout?.('enemy_grenade', this.pos, 6500);
   }
 
   eyePos(out) {
@@ -511,6 +512,7 @@ export class Enemy {
       ud.flash.visible = false;
       ud.glint.visible = false;
       if (ud.weapon) ud.weapon.visible = false;
+      sound.playCombatCallout?.('enemy_surrender', this.pos, 2500);
       callbacks?.onEnemySurrendered?.(this);
       return;
     }
@@ -650,6 +652,7 @@ export class Enemy {
       if (!this.radioAlertedSquad && canSeeFromPeek) {
         this.radioAlertedSquad = true;
         sound.enemyRadioCallout(this.pos);
+        sound.playCombatCallout?.(Math.random() < 0.5 ? 'enemy_spot_1' : 'enemy_spot_2', this.pos, 8000);
         callbacks?.onEnemyRadioAlert?.(this.pos, this.role === 'commander');
       }
 
