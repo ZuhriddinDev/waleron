@@ -395,6 +395,7 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
         }
         ui.hideAll();
         activeMission.startFromSector(1);
+        if (missionId === 'oper707_01') ui.showChapterCaption(getMissionMeta(missionId));
         if (activeMission.partNum > 0) weapons.readyForDeployment();
         state = 'PLAYING';
         input.enabled = true;

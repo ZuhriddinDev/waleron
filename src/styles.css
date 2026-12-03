@@ -4453,3 +4453,24 @@ body.reduced-motion .author-farewell-screen * {
 .chapter-loading h2 { margin:.5rem 0 1rem; }
 .chapter-loading progress { width:78%; height:.35rem; accent-color:#cc3434; vertical-align:middle; }
 .chapter-loading output { display:inline-block; width:20%; text-align:right; }
+
+.chapter-locator {
+  position: absolute;
+  left: max(4vw, env(safe-area-inset-left));
+  bottom: max(10vh, env(safe-area-inset-bottom));
+  max-width: min(84vw, 38rem);
+  pointer-events: none;
+  color: #c4e6a6;
+  font: 500 clamp(15px, 1.35vw, 23px)/1.5 var(--font-mono, monospace);
+  text-shadow: 0 1px 3px #10190c, 0 0 6px #10190c;
+  transition: opacity .7s ease;
+}
+.chapter-locator > div { min-height: 1.5em; }
+.chapter-locator.ending { opacity: 0; }
+.chapter-skip {
+  position: absolute; bottom: 3vh; right: 3vw;
+  pointer-events: auto; padding: .55em .8em; cursor: pointer;
+  background: #111a; border: 0; color: #eee; font: inherit;
+}
+body.reduced-motion .chapter-locator { transition: none; }
+@media (prefers-reduced-motion: reduce) { .chapter-locator { transition: none; } }

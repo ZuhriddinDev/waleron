@@ -220,16 +220,6 @@ export class Oper707MissionBase {
     for (const e of this.enemies) e.holdFire = true;
 
     const meta = OPER707_MISSIONS.find((m) => m.id === this.id) || {};
-    const missionName = this.partNum === 0
-      ? `PROLOG: ${(meta.title || 'SARIOSIYO YO‘LI').toUpperCase()}`
-      : (meta.title ? `${this.partNum}-BOB: ${meta.title.toUpperCase()}` : this.title);
-    const locationName = meta.region || this.briefingLines?.[0] || 'MAXSUS AMALIYOT HUDUDI';
-    const operationName = this.partNum === 0 ? 'YOZ 2000 // SARIOSIYO' : `OPER 707 // ${String(this.partNum).padStart(2, '0')}-BOB`;
-    const primaryObj = this.hud?.el?.obj?.textContent || this.briefingLines?.[2] || this.briefingLines?.[1] || 'JANGOVAR VAZIFANI BAJARING';
-    const squadNames = this.includeAliInSquad
-      ? 'TARPEDA · KAPITAN ALI · SIROJ PO‘LATOV'
-      : 'TARPEDA · SIROJ PO‘LATOV · MAYOR AKROM (ALOQA)';
-
     const finishIntro = (skipped = false) => {
       if (!this.inBriefing) return;
       this.inBriefing = false;
@@ -253,12 +243,7 @@ export class Oper707MissionBase {
     this._finishBriefingFn = finishIntro;
 
     this.ui.showBriefingOverlay({
-      title: missionName,
-      location: locationName,
-      operation: operationName,
-      objective: primaryObj,
-      squad: squadNames,
-      lines: this.briefingLines,
+      chapter: meta,
       onLaunchPressed: () => finishIntro(true),
     });
 

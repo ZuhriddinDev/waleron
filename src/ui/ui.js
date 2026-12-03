@@ -676,7 +676,35 @@ export class UIManager {
   // =====================================================================
   // 3. KINO DARAJASIDAGI MISSIYA BRIFING OVERLAYI (15–35s JONLI 3D SAHNA USTIDA)
   // =====================================================================
+  showChapterCaption(chapter) {
+    const caption = document.createElement('div');
+    caption.className = 'chapter-locator';
+    caption.setAttribute('role', 'img');
+    caption.setAttribute('aria-label', chapter.time + ', ' + chapter.region);
+    this.root.append(caption);
+    const instant = document.body.classList.contains('reduced-motion') ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let delay = 350;
+    for (const value of [chapter.time, chapter.region]) {
+      const line = document.createElement('div');
+      line.setAttribute('aria-hidden', 'true');
+      caption.append(line);
+      if (instant) {
+        line.textContent = value;
+        continue;
+      }
+      for (const letter of value) {
+        this._timers.push(setTimeout(() => line.append(letter), delay));
+        delay += 38;
+      }
+      delay += 180;
+    }
+    this._timers.push(setTimeout(() => caption.classList.add('ending'), delay + 2200));
+    this._timers.push(setTimeout(() => caption.remove(), delay + 2950));
+  }
+
   showBriefingOverlay({
+    chapter = null,
     title = '',
     location = '',
     operation = 'OPER 707',
@@ -686,32 +714,38 @@ export class UIManager {
     onLaunchPressed,
   }) {
     this.clearTimers();
-    const resolvedTitle = title || (Array.isArray(lines) ? (lines[1] || lines[0] || 'WALERON') : 'WALERON');
-    const resolvedLoc = location || (Array.isArray(lines) ? (lines[0] && lines[1] ? lines[0] : (lines[2] || 'MAXSUS HUDUD')) : 'MAXSUS HUDUD');
-    const resolvedObj = objective || (Array.isArray(lines) ? (lines[3] || lines[2] || 'HUDUDNI TOZALANG VA TOPSHIRIQNI BAJARING') : 'HUDUDNI TOZALANG');
-    this.root.innerHTML = `
-      <div class="screen cine-briefing-overlay">
-        <div class="cine-letterbox-top">
-          <span class="cine-brand-tag">WALERON <i>//</i> ${operation}</span>
-          <span class="cine-rec-tag">● SAT-FEED LIVE</span>
-        </div>
+    if (chapter) {
+      this.root.innerHTML = `<button class="chapter-skip" id="brief-deploy-btn" type="button">O‘tkazish [Space]</button>`;
+      this.showChapterCaption(chapter);
+    } else {
+      const resolvedTitle = title || (Array.isArray(lines) ? (lines[1] || lines[0] || 'WALERON') : 'WALERON');
+      const resolvedLoc = location || (Array.isArray(lines) ? (lines[0] && lines[1] ? lines[0] : (lines[2] || 'MAXSUS HUDUD')) : 'MAXSUS HUDUD');
+      const resolvedObj = objective || (Array.isArray(lines) ? (lines[3] || lines[2] || 'HUDUDNI TOZALANG VA TOPSHIRIQNI BAJARING') : 'HUDUDNI TOZALANG');
+      this.root.innerHTML = `
+        <div class="screen cine-briefing-overlay">
+          <div class="cine-letterbox-top">
+            <span class="cine-brand-tag">WALERON <i>//</i> ${operation}</span>
+            <span class="cine-rec-tag">● SAT-FEED LIVE</span>
+          </div>
 
-        <div class="cine-dossier-card">
-          <div class="cdc-header">WALERON · ${operation}</div>
-          <h2 class="cdc-mission">${resolvedTitle}</h2>
-          <div class="cdc-grid">
-            <div class="cdc-row"><span>HUDUD:</span> <b>${resolvedLoc}</b></div>
-            <div class="cdc-row"><span>OPERATSIYA:</span> <b>${operation}</b></div>
-            <div class="cdc-row cdc-obj"><span>ASOSIY VAZIFA:</span> <b>${resolvedObj}</b></div>
-            <div class="cdc-row"><span>OTRYAD:</span> <b>${squad}</b></div>
+          <div class="cine-dossier-card">
+            <div class="cdc-header">WALERON · ${operation}</div>
+            <h2 class="cdc-mission">${resolvedTitle}</h2>
+            <div class="cdc-grid">
+              <div class="cdc-row"><span>HUDUD:</span> <b>${resolvedLoc}</b></div>
+              <div class="cdc-row"><span>OPERATSIYA:</span> <b>${operation}</b></div>
+              <div class="cdc-row cdc-obj"><span>ASOSIY VAZIFA:</span> <b>${resolvedObj}</b></div>
+              <div class="cdc-row"><span>OTRYAD:</span> <b>${squad}</b></div>
+            </div>
+          </div>
+
+          <div class="cine-bottom-bar">
+            <button id="brief-deploy-btn" class="wco-skip-btn">[SPACE / ENTER] O‘TKAZIB YUBORISH VA JANGGA KIRISH ›</button>
           </div>
         </div>
+      `;
 
-        <div class="cine-bottom-bar">
-          <button id="brief-deploy-btn" class="wco-skip-btn">[SPACE / ENTER] O‘TKAZIB YUBORISH VA JANGGA KIRISH ›</button>
-        </div>
-      </div>
-    `;
+    }
 
     const trigger = () => {
       this.callbacks.onRequestPointerLock?.();
