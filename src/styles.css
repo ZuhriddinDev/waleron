@@ -840,24 +840,31 @@ html, body {
 }
 
 @keyframes waleronBannerBreathe {
-  0%   { transform: translate3d(var(--bmx, 0px), var(--bmy, 0px), 0) scale(1.025); }
-  50%  { transform: translate3d(var(--bmx, 0px), var(--bmy, 0px), 0) scale(1.055); }
-  100% { transform: translate3d(var(--bmx, 0px), var(--bmy, 0px), 0) scale(1.025); }
+  0%   { transform: translate3d(var(--bmx, 0px), var(--bmy, 0px), 0) scale(1.012); }
+  50%  { transform: translate3d(var(--bmx, 0px), var(--bmy, 0px), 0) scale(1.028); }
+  100% { transform: translate3d(var(--bmx, 0px), var(--bmy, 0px), 0) scale(1.012); }
 }
 
 .waleron-menu-banner {
   position: absolute;
-  inset: -18px;
+  inset: 0;
   z-index: 0;
   pointer-events: none;
-  background-image: url('/images/menu_banner.jpg?v=20261203');
+  background-color: #05070c;
+  background-image: url('/images/menu_banner.jpg?v=20261203b');
   background-size: cover;
-  background-position: 74% center;
+  background-position: center center;
   background-repeat: no-repeat;
-  filter: contrast(1.04) saturate(1.05);
+  filter: contrast(1.03) saturate(1.04);
   will-change: transform;
   transition: transform 0.22s ease-out;
-  animation: waleronBannerBreathe 22s ease-in-out infinite;
+  animation: waleronBannerBreathe 24s ease-in-out infinite;
+}
+
+@media (max-aspect-ratio: 16/10) {
+  .waleron-menu-banner {
+    background-position: 58% center;
+  }
 }
 
 .waleron-menu-gradient {
@@ -866,15 +873,15 @@ html, body {
   z-index: 1;
   pointer-events: none;
   background:
-    linear-gradient(90deg, rgba(4, 6, 10, 0.90) 0%, rgba(5, 8, 13, 0.62) 26%, rgba(5, 8, 13, 0.06) 46%, rgba(4, 6, 10, 0.22) 100%),
-    linear-gradient(180deg, rgba(3, 5, 8, 0.45) 0%, transparent 18%, transparent 82%, rgba(3, 5, 8, 0.70) 100%);
+    linear-gradient(90deg, rgba(4, 6, 10, 0.86) 0%, rgba(5, 8, 13, 0.56) 20%, rgba(5, 8, 13, 0.08) 36%, transparent 52%, rgba(4, 6, 10, 0.14) 100%),
+    linear-gradient(180deg, rgba(3, 5, 8, 0.34) 0%, transparent 16%, transparent 86%, rgba(3, 5, 8, 0.42) 100%);
 }
 
 .waleron-bottom-crimson-bar {
   position: fixed;
   left: 0;
   bottom: 0;
-  width: min(360px, 34vw);
+  width: min(320px, 28vw);
   height: 4px;
   z-index: 5;
   background: linear-gradient(90deg, #dc2626 0%, #ef4444 75%, transparent 100%);
@@ -884,13 +891,13 @@ html, body {
 
 .waleron-version-tag {
   position: fixed;
-  right: 40px;
-  bottom: 30px;
+  right: 32px;
+  top: 66px;
   z-index: 5;
   font-family: var(--font-mono, monospace);
-  font-size: 12px;
-  letter-spacing: 0.16em;
-  color: rgba(226, 232, 240, 0.68);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: rgba(226, 232, 240, 0.58);
   pointer-events: none;
 }
 
@@ -910,14 +917,14 @@ html, body {
 .waleron-menu-rail {
   position: relative;
   z-index: 2;
-  width: min(460px, 92vw);
+  width: min(392px, 88vw);
   height: 100%;
   box-sizing: border-box;
-  padding: clamp(24px, 5.5vh, 64px) clamp(20px, 4vw, 48px) clamp(20px, 4.5vh, 48px) clamp(24px, 5vw, 72px);
+  padding: clamp(22px, 4.5vh, 52px) clamp(16px, 2.2vw, 30px) clamp(20px, 4vh, 42px) clamp(20px, 3.4vw, 48px);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: clamp(16px, 2.5vh, 28px);
+  gap: clamp(14px, 2.2vh, 24px);
   overflow-y: auto;
 }
 
@@ -3598,11 +3605,11 @@ body.reduced-motion *::after {
   position: absolute;
   z-index: -2;
   inset: 0;
-  background: #202729 url('/images/menu_banner.jpg?v=20261203') center 38% / cover;
+  background: #202729 url('/images/menu_banner.jpg?v=20261203b') center center / cover;
 }
-.operation-art[data-chapter="1"] { background-position: 64% center; filter: saturate(.85); }
+.operation-art[data-chapter="1"] { background-position: center center; filter: saturate(.88); }
 .operation-art[data-chapter="2"] { background-image: url('/images/oper707_squad.jpg'); }
-.operation-art[data-chapter="3"] { background-position: 77% center; filter: saturate(.68) contrast(1.12); }
+.operation-art[data-chapter="3"] { background-position: center center; filter: saturate(.74) contrast(1.08); }
 .operation-detail::after {
   content: '';
   position: absolute;

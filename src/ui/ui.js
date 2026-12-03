@@ -381,8 +381,8 @@ export class UIManager {
       const onMove = (ev) => {
         const nx = (ev.clientX / Math.max(1, window.innerWidth)) - 0.5;
         const ny = (ev.clientY / Math.max(1, window.innerHeight)) - 0.5;
-        bannerEl.style.setProperty('--bmx', `${(-nx * 14).toFixed(1)}px`);
-        bannerEl.style.setProperty('--bmy', `${(-ny * 9).toFixed(1)}px`);
+        bannerEl.style.setProperty('--bmx', `${(-nx * 6).toFixed(1)}px`);
+        bannerEl.style.setProperty('--bmy', `${(-ny * 4).toFixed(1)}px`);
       };
       window.addEventListener('pointermove', onMove, { passive: true });
       this._dragCleanup = () => window.removeEventListener('pointermove', onMove);
