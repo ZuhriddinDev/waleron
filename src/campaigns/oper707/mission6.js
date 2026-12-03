@@ -173,8 +173,8 @@ export class Oper707Mission6 extends Oper707MissionBase {
   _spawnPolygonVehicles() {
     this.vehicles.dispose();
     // Haydab mashq qilish uchun BTR-80AK, MRAP va XM8 Tank!
-    this.trainBTR = this.vehicles.addBTR({ x: 16, z: 16, ry: 0, faction: 'ally', playerMountable: true });
-    this.trainTank = this.vehicles.addTank({ x: 28, z: 16, ry: 0, faction: 'ally', playerMountable: true });
+    this.trainBTR = this.vehicles.addBTR({ x: 16, z: 16, ry: 0, faction: 'ally', driveable: true });
+    this.trainTank = this.vehicles.addTank({ x: 28, z: 16, ry: 0, faction: 'ally', driveable: true });
     this.deployMRAP = this.vehicles.addMRAP({ x: 8, z: 42, ry: Math.PI, faction: 'ally', holdPosition: true });
   }
 
