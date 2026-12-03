@@ -1968,6 +1968,143 @@ export class UIManager {
     }, 12600));
   }
 
+  /**
+   * OXIRGI BOB YAKUNI — MUALLIFNING SHAXSIY XAYRLASHUV SAHNASI
+   * Qora ekran (~1s) → 0.5s jimlik → WALERON asl logotipi → xatboshilar ketma-ket → ZS GAMES → "Asosiy menyuga qaytish"
+   */
+  showAuthorFarewellScene({ reducedMotion = false, onBlackoutComplete = null } = {}) {
+    if (this.activeView === 'FAREWELL') return;
+    this.clearTimers();
+    this.activeView = 'FAREWELL';
+
+    const instant =
+      !!reducedMotion ||
+      (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) ||
+      document.body?.classList?.contains('reduced-motion');
+
+    this.root.innerHTML = `
+      <section class="screen author-farewell-screen ${instant ? 'is-instant is-blackout' : ''}"
+               id="author-farewell-screen"
+               role="dialog"
+               aria-modal="true"
+               aria-label="WALERON yakuniy xati">
+        <div class="author-farewell-scroll">
+          <div class="author-farewell-stage ${instant ? 'show-logo has-letter' : ''}" id="af-stage">
+            <div class="author-farewell-logo" id="af-logo">
+              <svg class="author-farewell-emblem" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                <path d="M32 4 L57 13 V33 C57 47 45 56 32 61 C19 56 7 47 7 33 V13 Z" stroke="#ef4444" stroke-width="3.2" fill="rgba(10,13,19,0.92)"/>
+                <path d="M32 10 L51 17 V32 C51 43 41 50 32 55 C23 50 13 43 13 32 V17 Z" stroke="rgba(255,255,255,0.25)" stroke-width="1.3" fill="none"/>
+                <path d="M19 22 L25.5 41 L32 27.5 L38.5 41 L45 22" stroke="#f8fafc" stroke-width="3.8" stroke-linecap="square" stroke-linejoin="miter"/>
+              </svg>
+              <span class="author-farewell-wordmark">WALER<em class="w-red-o">O</em>N</span>
+            </div>
+
+            <article class="author-farewell-letter" id="af-letter">
+              <p class="af-line af-greeting ${instant ? 'is-visible' : ''}" data-af-step="1">Assalomu Alaykum</p>
+
+              <p class="af-line ${instant ? 'is-visible' : ''}" data-af-step="2">
+                mening WALERON o'yinimni o'ynaganiz uchun raxmat.<br />
+                men bu o'yin uchun unversitetni tashladim.
+              </p>
+
+              <p class="af-line ${instant ? 'is-visible' : ''}" data-af-step="3">
+                men hayotda yutqazgan bo'lsam ham<br />
+                o'yinda yutdim deb o'ylayman.
+              </p>
+
+              <p class="af-line ${instant ? 'is-visible' : ''}" data-af-step="4">
+                raxmat hammaga<br />
+                raxmat 😢
+              </p>
+
+              <p class="af-line af-signature ${instant ? 'is-visible' : ''}" data-af-step="5">ZS GAMES</p>
+            </article>
+
+            <div class="author-farewell-actions ${instant ? 'is-visible' : ''}" id="af-actions">
+              <button class="author-farewell-return-btn" id="af-return-btn" type="button" data-action="menu" ${instant ? '' : 'disabled'}>
+                Asosiy menyuga qaytish
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    `;
+
+    const screenEl = this.root.querySelector('#author-farewell-screen');
+    const stageEl = this.root.querySelector('#af-stage');
+    const actionsEl = this.root.querySelector('#af-actions');
+    const returnBtn = this.root.querySelector('#af-return-btn');
+
+    let canReturn = instant;
+    const enableReturn = () => {
+      canReturn = true;
+      if (actionsEl) actionsEl.classList.add('is-visible');
+      if (returnBtn) {
+        returnBtn.disabled = false;
+        try { returnBtn.focus({ preventScroll: true }); } catch {}
+      }
+    };
+
+    this._spaceHandler = (e) => {
+      if (!canReturn || e.repeat) return;
+      if (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape') {
+        if (document.activeElement === returnBtn && (e.code === 'Enter' || e.code === 'Space')) {
+          return; // Tugmaning o'z native click hodisasi ishlaydi
+        }
+        e.preventDefault();
+        returnBtn?.click();
+      }
+    };
+    window.addEventListener('keydown', this._spaceHandler);
+
+    if (instant) {
+      onBlackoutComplete?.();
+      enableReturn();
+      return;
+    }
+
+    // 1) Taxminan 1 soniyada butunlay qoraga o'tish (HUD va 3D sahna birga so'nadi)
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        screenEl?.classList.add('is-blackout');
+      });
+    });
+
+    this._timers.push(setTimeout(() => {
+      onBlackoutComplete?.();
+    }, 1000));
+
+    // 2) Qora ekranda 0.5 soniya jimlikdan so'ng (1500ms) WALERON logosi sekin chiqadi
+    this._timers.push(setTimeout(() => {
+      stageEl?.classList.add('show-logo');
+    }, 1500));
+
+    // 3) Logo bir lahza yolg'iz turgach, ostida muallif xati uchun joy ochiladi
+    this._timers.push(setTimeout(() => {
+      stageEl?.classList.add('has-letter');
+    }, 3300));
+
+    // 4) Har bir xatboshi sekin paydo bo'ladi, avvalgi satrlar ekranda qoladi
+    const revealSteps = [
+      { step: 1, delay: 4200 },
+      { step: 2, delay: 6100 },
+      { step: 3, delay: 9000 },
+      { step: 4, delay: 11800 },
+      { step: 5, delay: 14100 }, // ZS GAMES alohida imzo
+    ];
+    for (const item of revealSteps) {
+      this._timers.push(setTimeout(() => {
+        const el = this.root.querySelector(`[data-af-step="${item.step}"]`);
+        el?.classList.add('is-visible');
+      }, item.delay));
+    }
+
+    // 5) Imzodan keyin pastda kichik "Asosiy menyuga qaytish" tugmasi chiqadi (avtomatik yopilmaydi)
+    this._timers.push(setTimeout(() => {
+      enableReturn();
+    }, 15700));
+  }
+
   // =====================================================================
   // INTERAKSIYALAR
   // =====================================================================

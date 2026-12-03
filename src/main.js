@@ -251,11 +251,16 @@ function removeMenuBackdrop() {
 }
 
 function handleMissionVictory(result) {
+  const isFinalChapter = !!(result?.isOper707Finale || normalizeOper707Id(result?.missionId) === 'oper707_12');
+  if (state === 'VICTORY' && isFinalChapter && ui.activeView === 'FAREWELL') {
+    return;
+  }
+
   state = 'VICTORY';
   tacticalMap.setVisible(false);
+  objectiveGuide.hide();
   input.enabled = false;
   input.unlock();
-  hud.show(false);
   sound.stopVehicleEngine();
   renderer.setMotionBlurVector(0, 0);
 
@@ -265,6 +270,7 @@ function handleMissionVictory(result) {
   });
 
   if (result.isOper707Prologue) {
+    hud.show(false);
     ui.showWaleronLogoReveal({
       subtitle: 'SARIOSIYO VA UZUN · YOZ 2000',
       playThemeAudio: true,
@@ -279,16 +285,22 @@ function handleMissionVictory(result) {
     return;
   }
 
-  if (result.isOper707Finale) {
-    sound.stopNightWind();
-    sound.stopMemorialElegy();
-    ui.showOper707MemorialScreen({
-      timeSec: result.timeSec,
-      kills: player.stats.kills,
+  if (isFinalChapter) {
+    const reducedMotion =
+      (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) ||
+      document.body?.classList?.contains('reduced-motion');
+    const fadeSec = reducedMotion ? 0 : 1.0;
+    sound.fadeOutAllForSilence(fadeSec);
+    ui.showAuthorFarewellScene({
+      reducedMotion,
+      onBlackoutComplete: () => {
+        hud.show(false);
+      },
     });
     return;
   }
 
+  hud.show(false);
   ui.showVictoryScreen({
     missionId: result.missionId,
     title: result.title,
@@ -314,6 +326,7 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
   const myToken = ++launchToken;
   closeGunsmithStudio();
   sound.init();
+  sound.restoreMasterVolume();
   sound.stopMenuMusic();
   sound.stopMemorialElegy();
   sound.stopWaleronTheme(0.35);
@@ -587,11 +600,13 @@ ui.callbacks = {
   onRetry: () => launchMission(currentMissionId, { fromSavedCheckpoint: false, withColdOpen: false }),
   onMainMenu: () => {
     closeGunsmithStudio();
+    clearActiveMission();
     input.enabled = false;
     input.unlock();
     sound.stopNightWind();
     sound.stopMemorialElegy();
     sound.stopWaleronTheme(0.5);
+    sound.restoreMasterVolume();
     hud.show(false);
     ensureMenuBackdrop();
     state = 'MENU';

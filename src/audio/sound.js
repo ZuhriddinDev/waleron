@@ -1541,6 +1541,60 @@ export class SoundEngine {
     };
     requestAnimationFrame(fadeOut);
   }
+  /**
+   * Final xayrlashuv sahnasi uchun barcha jang, shamol, radio va musiqa tovushlarini
+   * silliq so'ndirib to'liq jimlik holatiga o'tkazadi.
+   */
+  fadeOutAllForSilence(fadeSec = 1.0) {
+    this.stopMenuMusic();
+    this.stopMemorialElegy();
+    this.stopNightWind();
+    this.stopBaseSiren();
+    this.stopGeneratorHum();
+    this.stopVehicleEngine();
+    this.stopWaleronTheme(Math.min(0.6, fadeSec));
+
+    if (this._voiceAudio) {
+      try {
+        this._voiceAudio.pause();
+        this._voiceAudio.currentTime = 0;
+      } catch {}
+    }
+    if (this._combatVoiceAudio) {
+      try {
+        this._combatVoiceAudio.pause();
+        this._combatVoiceAudio.currentTime = 0;
+      } catch {}
+    }
+
+    if (this.ctx && this.master) {
+      const now = this.ctx.currentTime;
+      const g = this.master.gain;
+      try {
+        g.cancelScheduledValues(now);
+        g.setValueAtTime(Math.max(0.0001, g.value), now);
+        if (fadeSec > 0.02) {
+          g.exponentialRampToValueAtTime(0.0001, now + fadeSec);
+        } else {
+          g.setValueAtTime(0.0001, now);
+        }
+      } catch {}
+    }
+  }
+
+  /** Asosiy menyuga yoki yangi missiyaga qaytganda master ovozni tiklaydi */
+  restoreMasterVolume() {
+    if (!this.ctx || !this.master) return;
+    const now = this.ctx.currentTime;
+    const target = this.volumes.masterVolume ?? 0.85;
+    try {
+      this.master.gain.cancelScheduledValues(now);
+      this.master.gain.setValueAtTime(target, now);
+    } catch {
+      this.master.gain.value = target;
+    }
+    this._syncBusGains();
+  }
 }
 
 export const sound = new SoundEngine();

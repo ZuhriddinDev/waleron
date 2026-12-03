@@ -432,14 +432,8 @@ export class Oper707Mission12 extends Oper707MissionBase {
     if ((t > 1.2 && this.input.wasPressed('Space')) || t >= 44.5) {
       if (!this._finaleCompleted) {
         this._finaleCompleted = true;
-        sound.stopMemorialElegy();
-        this.ui.playBlackFadeTransition(
-          1600,
-          () => {
-            this.completeMission(0.05, 'MARDLIK XOTIRASI', 'QAHRAMONLAR UNUTILMAYDI.');
-          },
-          ''
-        );
+        this.radio.clear();
+        this.completeMission(0.05, 'MARDLIK XOTIRASI', 'QAHRAMONLAR UNUTILMAYDI.');
       }
     }
   }
