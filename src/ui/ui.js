@@ -371,7 +371,18 @@ export class UIManager {
           </footer>
         </div>
 
-        <div class="waleron-version-tag">v2.0.0</div>
+        <div class="waleron-bottom-bar" aria-hidden="true">
+          <div class="waleron-bottom-left">
+            <span class="waleron-age-badge">16+</span>
+          </div>
+          <div class="waleron-bottom-center">
+            <img class="waleron-zs-logo" src="/banner/zs_games.jpg" alt="ZS GAMES" draggable="false" />
+          </div>
+          <div class="waleron-bottom-right">
+            <span class="waleron-version-tag">v2.0.0</span>
+            <img class="waleron-oper-badge" src="/banner/oper707.jpg" alt="OPER 707" draggable="false" />
+          </div>
+        </div>
       </div>
     `;
 
