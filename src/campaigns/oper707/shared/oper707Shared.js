@@ -519,7 +519,7 @@ export class Oper707MissionBase {
     if (!this.vehicles.controlled || !this.vehicles.controlled.carryingSquad) {
       this.squad.update(dt, this.player, this.enemies, this.colliders, (e) => {
         this.onEnemyKilled(e, { headshot: false, byPlayer: false });
-      });
+      }, this.vehicles.controlled || this.inBriefing || this.cutsceneCamera ? null : this.hud.objectivePos);
     }
 
     this._onUpdateMission(dt, worldTime, enemyCallbacks);

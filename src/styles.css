@@ -4474,3 +4474,13 @@ body.reduced-motion .author-farewell-screen * {
 }
 body.reduced-motion .chapter-locator { transition: none; }
 @media (prefers-reduced-motion: reduce) { .chapter-locator { transition: none; } }
+
+/* First-person aiming cues stay legible over both snow and dark interiors. */
+.scope-center { position:absolute; left:50%; top:50%; width:12%; height:12%; transform:translate(-50%,-50%); overflow:visible; }
+.scope-center path { fill:none; stroke:#22221f; stroke-width:1; filter:drop-shadow(0 0 0.6px #ddd); }
+.scope-center circle { fill:#c74d36; }
+.scope-chevron, [data-optic="acog"] .scope-fine { display:none; }
+[data-optic="acog"] .scope-chevron { display:block; stroke:#df5035; stroke-width:1.8; }
+#hud-holo-sight { width:19px; height:19px; }
+#hud-holo-sight .holo-dot { width:3px; height:3px; box-shadow:0 0 2px #501a16; }
+#hud-holo-sight[data-iron="true"] .holo-dot { width:2px; height:2px; background:#e3e2d4; box-shadow:0 0 1px 1px #252621; }

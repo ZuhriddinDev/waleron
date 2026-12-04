@@ -248,19 +248,20 @@ export function createM4Mesh(thirdPerson = false) {
     cyl(0.013, 0.013, 0.052, darkSteel, 0, 0.012, -0.60, 10);
 
     // EOTech uslubidagi Golografik Kollimator Pritsel (Y = 0.076)
+    const sightStart = grp.children.length;
     box(0.038, 0.018, 0.088, darkSteel, 0, 0.054, -0.05);
-    box(0.040, 0.036, 0.058, tanPoly, 0, 0.076, -0.05);
+    for (const side of [-1, 1]) box(0.003, 0.036, 0.058, tanPoly, side * 0.019, 0.076, -0.05);
+    box(0.041, 0.003, 0.058, tanPoly, 0, 0.094, -0.05);
     const glass = new THREE.Mesh(
       new THREE.PlaneGeometry(0.028, 0.024),
       new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.16, side: THREE.DoubleSide })
     );
     glass.position.set(0, 0.076, -0.05);
     grp.add(glass);
-    if (!thirdPerson) {
-      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0018, 6, 6), holoRed);
-      dot.position.set(0, 0.076, -0.052);
-      grp.add(dot);
-    }
+    const factorySight = new THREE.Group();
+    factorySight.name = 'factory_reflex';
+    factorySight.add(...grp.children.slice(sightStart));
+    grp.add(factorySight);
 
     // STANAG 30 o'qli kulrang po'lat magazin
     const mag = new THREE.Group();
@@ -1313,7 +1314,7 @@ export class FirstPersonWeapons {
         ? right.set(0, -0.072, -0.08)
         : right.set(0, -0.072, 0.052);
 
-    const baseZ = (id === 'svd' || id === 'sniper' || id === 'pkm' || id === 'shotgun') ? -0.30 : -0.25;
+    const baseZ = (id === 'svd' || id === 'sniper' || id === 'pkm' || id === 'pkp' || id === 'orsis' || id === 'shotgun') ? -0.30 : (id === 'aksu' || id === 'vityaz' || id === 'sr3m') ? -0.19 : -0.25;
     const lPos = isPistol
       ? left.set(-0.012, -0.058 - magDrop * 0.18, 0.022)
       : id === 'rpg'
@@ -1325,16 +1326,27 @@ export class FirstPersonWeapons {
           );
 
     // The GLB replaces the weapon only. Keep its separate hands in the same viewmodel.
+    rPos.x += isPistol ? 0.016 : 0.021;
     if (this.current.mesh.userData.hasGLB) {
-      rPos.x += isPistol ? 0.012 : 0.025;
       rPos.y -= 0.015;
       lPos.x -= isPistol ? 0.01 : 0.025;
       lPos.y -= 0.018;
       if (id === 'orsis' || id === 'pkp') lPos.z -= 0.045;
     }
 
-    this.rHand.rotation.set(0.24, 0, 0);
-    this.lHand.rotation.set(0.15 - magDrop * 0.4, 0.35, -0.45);
+    const grip = this.current.mesh.userData.supportGrip;
+    const contact = (1 - magDrop) * (1 - boltReach);
+    if (grip && !isPistol) {
+      lPos.x += (grip.x - 0.018 - lPos.x) * contact;
+      lPos.y += (grip.y - 0.055 - lPos.y) * contact;
+      lPos.z += (grip.z + 0.018 - lPos.z) * contact;
+    } else if (isPistol) {
+      lPos.x = rPos.x - 0.033;
+      lPos.z = rPos.z + 0.012 - boltReach * 0.10;
+    }
+    this.rHand.rotation.set(isPistol ? 0.55 : 0.69, -0.16, 0.75);
+    this.lHand.rotation.set(0.28 - magDrop * 0.48, 0.40 + boltReach * 0.25,
+      isPistol ? -0.92 : grip ? -0.85 : -1.25);
     this._limbBetween(this.rArm, rPos, rightElbow);
     this._limbBetween(this.lArm, lPos, leftElbow);
   }
@@ -1524,8 +1536,8 @@ export class FirstPersonWeapons {
     this.kickPitch *= Math.exp(-14 * dt);
     this.kickRoll *= Math.exp(-18 * dt);
 
-    const targetSwayX = Math.max(-0.045, Math.min(0.045, -lookDX * 0.00072)) * (1 - this.adsT * 0.78);
-    const targetSwayY = Math.max(-0.045, Math.min(0.045, lookDY * 0.00072)) * (1 - this.adsT * 0.78);
+    const targetSwayX = Math.max(-0.045, Math.min(0.045, -lookDX * 0.00072)) * (1 - this.adsT * 0.94);
+    const targetSwayY = Math.max(-0.045, Math.min(0.045, lookDY * 0.00072)) * (1 - this.adsT * 0.94);
     this.swayX += (targetSwayX - this.swayX) * (1 - Math.exp(-11 * dt));
     this.swayY += (targetSwayY - this.swayY) * (1 - Math.exp(-11 * dt));
 
@@ -1539,6 +1551,7 @@ export class FirstPersonWeapons {
 
     this.slideT = (this.slideT || 0) + ((sliding ? 1 : 0) - (this.slideT || 0)) * (1 - Math.exp(-14 * dt));
 
+    w.adsPos.y = -(w.mesh.userData.sightY ?? -w.adsPos.y);
     this.holder.position.lerpVectors(w.hipPos, w.adsPos, this.adsT);
     // MW2019 High-Ready Taktik Sprint + Slide Canted Aim
     this.holder.position.x += bobX + this.swayX + this.sprintT * 0.045 - this.slideT * 0.045;

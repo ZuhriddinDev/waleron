@@ -38,7 +38,11 @@ export class HUD {
           <div class="pso-h-left"></div>
           <div class="pso-h-right"></div>
           <div class="pso-v-bot"></div>
-          <div class="pso-chevrons"><span>^</span><span>^</span><span>^</span></div>
+          <svg class="scope-center" viewBox="-20 -20 40 40" aria-hidden="true">
+            <path class="scope-chevron" d="M-6 7 L0 0 L6 7"/>
+            <path class="scope-fine" d="M-18 0h14 M4 0h14 M0 -18v14 M0 4v14"/>
+            <circle r="1"/>
+          </svg>
         </div>
         <div id="pso-breath" class="pso-breath">[SHIFT] — NAFASNI USHLAB TURISH</div>
       </div>
@@ -430,6 +434,7 @@ export class HUD {
 
     const scoped = player.weapons.isScopeOverlayActive;
     this.el.psoScope.classList.toggle('hidden', !scoped);
+    this.el.psoScope.dataset.optic = w.opticType === 'acog' ? 'acog' : 'precision';
     if (scoped) {
       const bPct = Math.round((player.breathLeft / 4.0) * 100);
       this.el.psoBreath.textContent = player.holdingBreath
@@ -439,9 +444,11 @@ export class HUD {
 
     // Crosshair (Dinamik / Statik / Nuqta / O'chiq + Rang tanlovi) va Holo Red-Dot ADS
     const ads = player.weapons.adsT;
+    this.el.crosshair.style.visibility = ads > 0.35 ? 'hidden' : '';
     const holoEl = this.root.querySelector('#hud-holo-sight');
     if (holoEl) {
-      const showHolo = !scoped && ads > 0.35;
+      const showHolo = !scoped && ads > 0.55;
+      holoEl.dataset.iron = String(w.opticType === 'iron' && w.id !== 'm4');
       holoEl.style.opacity = showHolo ? Math.min(1, (ads - 0.35) * 2.2).toFixed(2) : '0';
       holoEl.classList.toggle('reddot-only', w.opticType === 'reddot' || (w.opticType === 'iron' && w.id !== 'm4'));
     }

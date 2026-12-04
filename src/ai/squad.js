@@ -19,6 +19,32 @@ function buildAllyModel(memberId = 'temur', role = 'leader', suppressed = false)
 const _aEye = new THREE.Vector3();
 const _eEye = new THREE.Vector3();
 
+// Choose a reachable point a few steps along the current mission objective.
+function marchGoal(member, player, objective, colliders) {
+  const dx = objective.x - player.pos.x;
+  const dz = objective.z - player.pos.z;
+  const distance = Math.hypot(dx, dz);
+  const goal = member.marchGoal ??= member.pos.clone();
+  if (distance < 1) return goal.copy(member.pos);
+  const fx = dx / distance, fz = dz / distance;
+  const advance = Math.min(member.id === 'ali' ? 6 : 3.7, Math.max(0, distance - 1.2));
+  const side = member.id === 'ali' ? -1.15 : 1.25;
+  // Try a narrower column at doorways, then wait on the accessible side.
+  for (const lateral of [side, 0, -side]) {
+    const x = player.pos.x + fx * advance - fz * lateral;
+    const z = player.pos.z + fz * advance + fx * lateral;
+    const length = Math.hypot(x - member.pos.x, z - member.pos.z);
+    if (length < 0.1) return goal.copy(member.pos);
+    const ux = (x - member.pos.x) / length, uz = (z - member.pos.z) / length;
+    const blocked = colliders.some(box => !box.noSolid && !box.broken &&
+      box.minx <= Math.max(x, member.pos.x) && box.maxx >= Math.min(x, member.pos.x) &&
+      box.minz <= Math.max(z, member.pos.z) && box.maxz >= Math.min(z, member.pos.z) &&
+      rayAABB(member.pos.x, member.pos.y + 0.75, member.pos.z, ux, 0, uz, box, length) >= 0);
+    if (!blocked) return goal.set(x, player.pos.y, z);
+  }
+  return goal.copy(member.pos);
+}
+
 /**
  * 3 kishilik "BURGUT" O'zbekiston Maxsus Kuchlari AI Guruhi:
  * 1. Kapitan Temur (Guruh komandiri)
@@ -207,7 +233,7 @@ export class SquadSystem {
     return hitAlly ? { ally: hitAlly, t: bestT } : null;
   }
 
-  update(dt, player, enemies, colliders, onAllyKilledEnemy) {
+  update(dt, player, enemies, colliders, onAllyKilledEnemy, marchObjective = null) {
     if (this.chatterCooldown > 0) this.chatterCooldown -= dt;
     if (this.sirojSaveCooldown > 0) this.sirojSaveCooldown -= dt;
 
@@ -282,10 +308,19 @@ export class SquadSystem {
 
       // Mo'ljal harakat nuqtasi: Siroj mustaqil merganlik (overwatch) nuqtasini tanlaydi, Kapitan Ali qanotdan taktik olg'a siljiydi!
       let goal = new THREE.Vector3();
+      const marching = marchObjective && this.rosterType === 'oper707' && this.order === 'FOLLOW' &&
+        !targetEnemy && !this.customTargets && !m.wounded && (m.id === 'ali' || m.id === 'siroj');
       if (m.wounded && m.woundedPos) {
         goal.copy(m.woundedPos);
       } else if (this.customTargets && this.customTargets[idx]) {
         goal.copy(this.customTargets[idx]);
+      } else if (marching) {
+        m.marchTimer = (m.marchTimer || 0) - dt;
+        if (!m.marchGoal || m.marchTimer <= 0) {
+          marchGoal(m, player, marchObjective, colliders);
+          m.marchTimer = 0.18;
+        }
+        goal.copy(m.marchGoal);
       } else if (m.role === 'sniper' && targetEnemy && this.order !== 'ATTACK') {
         // Siroj o'yinchining ketidan ko'r-ko'rona chopib yurmaydi — u balandroq qanot nuqtada tizzalab snayperlik qiladi!
         if (!m.overwatchPos || m.overwatchTimer <= 0 || m.overwatchPos.distanceTo(player.pos) > 22) {
@@ -364,7 +399,7 @@ export class SquadSystem {
         if (pDist < 1.75) {
           moveX += (toPlayerX / pDist) * 1.8;
           moveZ += (toPlayerZ / pDist) * 1.8;
-        } else if (pDist < 4.5) {
+        } else if (!marching && pDist < 4.5) {
           const pFwdX = -Math.sin(player.yaw);
           const pFwdZ = -Math.cos(player.yaw);
           const dotFwd = (toPlayerX * pFwdX + toPlayerZ * pFwdZ) / pDist;
@@ -385,6 +420,9 @@ export class SquadSystem {
         m.yaw = Math.atan2(-(targetEnemy.pos.x - m.pos.x), -(targetEnemy.pos.z - m.pos.z));
       } else if (Math.hypot(m.vel.x, m.vel.z) > 0.4) {
         m.yaw = Math.atan2(-m.vel.x, -m.vel.z);
+      } else if (marching) {
+        const dx = marchObjective.x - m.pos.x, dz = marchObjective.z - m.pos.z;
+        if (Math.hypot(dx, dz) > 0.5) m.yaw = Math.atan2(-dx, -dz);
       } else {
         m.yaw = player.yaw;
       }
