@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createWeatherUpdater } from '../../../engine/wasm/graphics.js';
 import { getCanyonCenterX, getTerrainHeight } from '../../../engine/physics.js';
 
 let _shaftTex = null;
@@ -145,6 +146,8 @@ export function buildVolumetricAtmosphere(root, partNum = 0) {
     seed: i * 0.77,
   }));
 
+  motesMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const advanceWeather = createWeatherUpdater(motes, motesMesh.instanceMatrix);
   const dummy = new THREE.Object3D();
   root.add(group);
 
@@ -161,6 +164,10 @@ export function buildVolumetricAtmosphere(root, partNum = 0) {
         mp.mesh.position.x = mp.baseX + Math.sin(time * 0.25 + mp.phase) * 2.4;
       }
       if (!cameraPos) return;
+      if (advanceWeather) {
+        advanceWeather(motesMesh.count, dt, time, cameraPos);
+        return;
+      }
       for (let i = 0; i < motesMesh.count; i++) {
         const m = motes[i];
         m.oy += m.spdY * dt;
