@@ -150,13 +150,18 @@ export function buildVolumetricAtmosphere(root, partNum = 0) {
 
   return {
     group,
+    setQuality(quality) {
+      group.visible = quality !== 'LOW';
+      motesMesh.count = quality === 'MEDIUM' ? Math.ceil(moteCount / 2) : moteCount;
+    },
     update(dt, time, cameraPos) {
+      if (!group.visible) return;
       for (let i = 0; i < mistPatches.length; i++) {
         const mp = mistPatches[i];
         mp.mesh.position.x = mp.baseX + Math.sin(time * 0.25 + mp.phase) * 2.4;
       }
       if (!cameraPos) return;
-      for (let i = 0; i < moteCount; i++) {
+      for (let i = 0; i < motesMesh.count; i++) {
         const m = motes[i];
         m.oy += m.spdY * dt;
         if (m.oy < -2) m.oy += 14;

@@ -1,5 +1,11 @@
 import { getCamoTexture } from '../entities/operatorCamo.js';
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const rightElbow = new THREE.Vector3(0.21, -0.33, 0.46);
+const leftElbow = new THREE.Vector3(-0.25, -0.33, 0.43);
+const limbDirection = new THREE.Vector3();
+const limbAxis = new THREE.Vector3(0, 0, 1);
 import { assets } from '../engine/assets.js';
 import { pbr } from '../engine/pbr.js';
 import { sound } from '../audio/sound.js';
@@ -666,15 +672,22 @@ function buildTacticalHand(isLeft, gloveMat, guardMat, watchFaceMat) {
   const hand = new THREE.Group();
   const side = isLeft ? 1 : -1;
 
-  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.060, 0.032, 0.078), gloveMat);
-  const knucklePlate = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.010, 0.026), guardMat);
+  const palm = new THREE.Mesh(new RoundedBoxGeometry(0.060, 0.032, 0.078, 2, 0.012), gloveMat);
+  const knucklePlate = new THREE.Mesh(new RoundedBoxGeometry(0.054, 0.011, 0.026, 2, 0.004), guardMat);
   knucklePlate.position.set(0, 0.018, -0.022);
   hand.add(palm, knucklePlate);
 
   for (let f = 0; f < 4; f++) {
-    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.0068, 0.032, 3, 6), gloveMat);
-    finger.rotation.x = 1.05;
-    finger.position.set(-0.021 + f * 0.014, -0.012, -0.044);
+    const x = side * (-0.021 + f * 0.014);
+    const length = [0.039, 0.043, 0.040, 0.033][f];
+    const extended = !isLeft && f === 0;
+    const path = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(x, 0.001, -0.026),
+      new THREE.Vector3(x, -0.003, -0.026 - length * 0.66),
+      new THREE.Vector3(x + side * 0.003, extended ? -0.009 : -0.021, -0.026 - length),
+      new THREE.Vector3(x + side * 0.006, extended ? -0.012 : -0.032, -0.026 - length * (extended ? 1.12 : 0.72)),
+    ]);
+    const finger = new THREE.Mesh(new THREE.TubeGeometry(path, 8, 0.0067, 8, false), gloveMat);
     hand.add(finger);
   }
   const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0075, 0.028, 3, 6), gloveMat);
@@ -785,7 +798,7 @@ export class FirstPersonWeapons {
     const guardMat = new THREE.MeshStandardMaterial({ color: 0x1e231e, roughness: 0.35, metalness: 0.72 });
     const watchFaceMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
 
-    const armGeo = new THREE.CylinderGeometry(0.033, 0.044, 0.42, 10);
+    const armGeo = new THREE.LatheGeometry([[0.032, -0.21], [0.035, -0.197], [0.034, -0.18], [0.041, -0.15], [0.039, -0.13], [0.047, -0.055], [0.044, -0.036], [0.048, 0.008], [0.045, 0.026], [0.049, 0.15], [0.047, 0.21]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
     armGeo.rotateX(Math.PI / 2);
     this.rArm = new THREE.Mesh(armGeo, sleeveMat);
     this.lArm = new THREE.Mesh(armGeo, sleeveMat);
@@ -1282,28 +1295,30 @@ export class FirstPersonWeapons {
   }
 
   _limbBetween(mesh, a, b) {
-    const dir = new THREE.Vector3().subVectors(b, a);
+    const dir = limbDirection.subVectors(b, a);
     const len = dir.length();
     mesh.position.copy(a).add(b).multiplyScalar(0.5);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.normalize());
+    mesh.quaternion.setFromUnitVectors(limbAxis, dir.normalize());
     mesh.scale.set(1, 1, len / 0.42);
   }
 
   _placeHands(magDrop = 0, boltReach = 0) {
     const id = this.current.id;
+    const right = this.rHand.position;
+    const left = this.lHand.position;
     const isPistol = id === 'pm';
     const rPos = isPistol
-      ? new THREE.Vector3(0, -0.052, 0.016)
+      ? right.set(0, -0.052, 0.016)
       : id === 'rpg'
-        ? new THREE.Vector3(0, -0.072, -0.08)
-        : new THREE.Vector3(0, -0.072, 0.052);
+        ? right.set(0, -0.072, -0.08)
+        : right.set(0, -0.072, 0.052);
 
     const baseZ = (id === 'svd' || id === 'sniper' || id === 'pkm' || id === 'shotgun') ? -0.30 : -0.25;
     const lPos = isPistol
-      ? new THREE.Vector3(-0.012, -0.058 - magDrop * 0.18, 0.022)
+      ? left.set(-0.012, -0.058 - magDrop * 0.18, 0.022)
       : id === 'rpg'
-        ? new THREE.Vector3(-0.012, -0.065 - magDrop * 0.18, -0.26 - magDrop * 0.16)
-        : new THREE.Vector3(
+        ? left.set(-0.012, -0.065 - magDrop * 0.18, -0.26 - magDrop * 0.16)
+        : left.set(
             -0.014 - magDrop * 0.02 + boltReach * 0.045,
             -0.030 - magDrop * 0.22 + boltReach * 0.05,
             baseZ + magDrop * 0.12 + boltReach * 0.17
@@ -1318,12 +1333,10 @@ export class FirstPersonWeapons {
       if (id === 'orsis' || id === 'pkp') lPos.z -= 0.045;
     }
 
-    this.rHand.position.copy(rPos);
     this.rHand.rotation.set(0.24, 0, 0);
-    this.lHand.position.copy(lPos);
     this.lHand.rotation.set(0.15 - magDrop * 0.4, 0.35, -0.45);
-    this._limbBetween(this.rArm, rPos, new THREE.Vector3(0.21, -0.33, 0.46));
-    this._limbBetween(this.lArm, lPos, new THREE.Vector3(-0.25, -0.33, 0.43));
+    this._limbBetween(this.rArm, rPos, rightElbow);
+    this._limbBetween(this.lArm, lPos, leftElbow);
   }
 
   toggleFireMode() {

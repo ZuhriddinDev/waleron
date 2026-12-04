@@ -163,6 +163,7 @@ let _fpsLastTs = performance.now();
 function applyAllSettings(cfg = settings.current) {
   renderer.applyGraphicsSettings(cfg.graphics, scene);
   particles.setEffectsQuality(cfg.graphics.effectsQuality);
+  activeMission?.volumetricAtmosphere?.setQuality(cfg.graphics.effectsQuality);
   player.applyGameplaySettings(cfg.gameplay);
   sound.applyAudioSettings(cfg.audio);
   if (hudRoot) {
@@ -661,7 +662,23 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
   const ballisticPower = weapon.apRounds
     ? Math.max(3, getWeaponBallisticPower(weapon.id) + 1)
     : getWeaponBallisticPower(weapon.id);
-  const ballistic = traceBallisticRay(origin, dir, maxRange, activeMission.colliders, {
+  const allyHit = squad.raycastAlly(origin, dir, maxRange);
+
+  let closestEnemy = null;
+  let closestHit = null;
+  for (const e of activeMission.enemies) {
+    const h = e.raycastHit(origin, dir, maxRange);
+    if (h && (!closestHit || h.t < closestHit.t)) {
+      closestHit = h;
+      closestEnemy = e;
+    }
+  }
+
+  const vehHit = activeMission.vehicles?.raycastEnemyVehicle?.(origin, dir, maxRange);
+  const heliHit = activeMission.helis?.raycastEnemyHelicopter?.(origin, dir, maxRange);
+  const firstActor = Math.min(maxRange, allyHit?.t ?? Infinity, closestHit?.t ?? Infinity,
+    vehHit?.t ?? Infinity, heliHit?.t ?? Infinity);
+  const ballistic = traceBallisticRay(origin, dir, firstActor, activeMission.colliders, {
     weaponPower: ballisticPower,
     checkCliffWalls: false,
     particles,
@@ -682,29 +699,13 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     : ballistic.firstHit;
   const maxCheckDist = (ballistic.blocked && worldHit) ? worldHit.t : maxRange;
 
-  const allyHit = squad.raycastAlly(origin, dir, maxCheckDist);
-
-  let closestEnemy = null;
-  let closestHit = null;
-  for (const e of activeMission.enemies) {
-    const h = e.raycastHit(origin, dir, maxCheckDist);
-    if (h && (!closestHit || h.t < closestHit.t)) {
-      closestHit = h;
-      closestEnemy = e;
-    }
-  }
-
-  if (allyHit && (!closestHit || allyHit.t < closestHit.t)) {
-    if (!isExtraPellet) hud.showToast("O'z safdoshingizga o't ochmang!");
-    return;
-  }
-
   // Har bir qurol turiga mos o'q tezligi, qalinligi va rangi (ulkan lazer chiziqlarsiz!)
   const tracerSpeed = weapon.tracerSpeed || ((weapon.id === 'svd' || weapon.id === 'sniper') ? 420 : weapon.id === 'pkm' ? 305 : weapon.id === 'pm' ? 245 : 330);
   const tracerWidth = weapon.tracerWidth || ((weapon.id === 'svd' || weapon.id === 'sniper') ? 0.022 : weapon.id === 'shotgun' ? 0.017 : weapon.id === 'pkm' ? 0.028 : 0.024);
   const tracerColor = weapon.suppressed ? 0xa8e6cf : (weapon.tracerColor || (weapon.id === 'pkm' ? 0xffb35c : 0xffe094));
 
-  const targetHit = activeMission.raycastTargets?.(origin, dir, maxCheckDist);
+  // Range targets change state when queried. Clip their ray to the first actor.
+  const targetHit = activeMission.raycastTargets?.(origin, dir, Math.min(firstActor, maxCheckDist));
   if (targetHit) {
     if (!targetHit.friendly && !isExtraPellet) {
       player.stats.hits++;
@@ -716,8 +717,11 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     return;
   }
 
-  const vehHit = activeMission.vehicles?.raycastEnemyVehicle?.(origin, dir, maxCheckDist);
-  if (vehHit && (!closestHit || vehHit.t < closestHit.t)) {
+  if (allyHit && allyHit.t === firstActor && firstActor <= maxCheckDist) {
+    if (!isExtraPellet) hud.showToast("O'z safdoshingizga o't ochmang!");
+    return;
+  }
+  if (vehHit && vehHit.t === firstActor && firstActor <= maxCheckDist) {
     const canPen = weapon.id === 'pkm' || weapon.id === 'pkp' || weapon.id === 'svd' || weapon.id === 'orsis' || weapon.id === 'sniper' || weapon.id === 'sr3m' || weapon.apRounds;
     const isHeavyTank = vehHit.vehicle.type === 'tank' && vehHit.vehicle.variant !== 'tunguska';
     particles.spawnImpact(vehHit.point, 'metal');
@@ -737,8 +741,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
   }
 
   // Dushman vertolyotiga o't ochish (alohida dyuralyuminiy zirh ovozi + havoda urib tushirish!)
-  const heliHit = activeMission.helis?.raycastEnemyHelicopter?.(origin, dir, maxCheckDist);
-  if (heliHit && (!closestHit || heliHit.t < closestHit.t)) {
+  if (heliHit && heliHit.t === firstActor && firstActor <= maxCheckDist) {
     particles.spawnImpact(heliHit.point, 'metal');
     if (!isExtraPellet) {
       if (sound.heliArmorHit) sound.heliArmorHit(heliHit.point);
@@ -756,7 +759,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     return;
   }
 
-  if (closestEnemy && closestHit) {
+  if (closestEnemy && closestHit.t <= maxCheckDist) {
     const hitPoint = origin.clone().addScaledVector(dir, closestHit.t);
     if (!isExtraPellet) player.stats.hits++;
     if (closestHit.headshot && !isExtraPellet) player.stats.headshots++;

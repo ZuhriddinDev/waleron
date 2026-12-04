@@ -193,6 +193,7 @@ export class Oper707MissionBase {
       this.atmosphere = this.biomeDirector.skyDome;
     }
     this.volumetricAtmosphere = buildVolumetricAtmosphere(this.root, this.partNum);
+    this.volumetricAtmosphere.setQuality(gfxQuality);
   }
 
   get enemies() {

@@ -279,7 +279,16 @@ export function traceBallisticRay(origin, dir, maxDist, colliders, {
     }
     const gy = getTerrainHeight(px, pz);
     if (py <= gy) {
-      hits.push({ t: Math.max(0.05, t - step * 0.4), collider: { tag: 'ground' }, tag: 'ground' });
+      // Refine the crossing so the impact sits on the slope instead of floating over it.
+      let above = Math.max(0, t - step);
+      let below = t;
+      for (let i = 0; i < 8; i++) {
+        const mid = (above + below) / 2;
+        const height = getTerrainHeight(origin.x + dir.x * mid, origin.z + dir.z * mid);
+        if (origin.y + dir.y * mid > height) above = mid;
+        else below = mid;
+      }
+      hits.push({ t: below, collider: { tag: 'ground' }, tag: 'ground' });
       break;
     }
   }
