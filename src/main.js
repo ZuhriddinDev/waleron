@@ -408,6 +408,10 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
       if (showOpeningCinema) {
         input.enabled = false;
         hud.show(false);
+        if (missionId === 'oper707_prologue') {
+          ui.showSariosiyoIdent(begin);
+          return;
+        }
         const isPart1 = activeMission.id === 'oper707_01' || missionId === 1;
         ui.showWaleronLogoReveal({
           opening: true,
@@ -995,6 +999,7 @@ function gameLoop(now) {
   }
 
   if (state === 'MENU' && ui.activeView === 'CAMPAIGN') return;
+  if (state === 'INTRO' && ui.activeView === 'SARIOSIYO_IDENT') return;
 
   if (state === 'MENU' || state === 'INTRO') {
     renderer.setMotionBlurVector(0, 0);

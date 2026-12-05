@@ -1,4 +1,5 @@
 import './missionGallery.css';
+import './sariosiyoIdent.css';
 import {
   OPER707_MISSIONS,
   getOper707StatsSummary,
@@ -235,6 +236,11 @@ export class UIManager {
   }
 
   clearTimers() {
+    if (this._identEvents) {
+      this._identEvents.abort();
+      this._identEvents = null;
+      sound.stopWaleronTheme(0.65);
+    }
     campaign3D.stopLive();
     for (const t of this._timers) clearTimeout(t);
     this._timers = [];
@@ -691,6 +697,66 @@ export class UIManager {
       onMidpoint?.();
       setTimeout(() => fade.classList.remove('visible'), 420);
     }, holdMs);
+  }
+
+  showSariosiyoIdent(onFinished) {
+    this.clearTimers();
+    this.activeView = 'SARIOSIYO_IDENT';
+    const reducedMotion = settings.current.other?.reducedMotion ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.root.innerHTML = `
+      <section class="screen sariosiyo-ident" aria-label="Sariosiyo kirish lavhasi">
+        <div class="si-logos">
+          <div class="si-game">
+            <img class="si-shield" src="/waleron-icon.svg" alt="" draggable="false">
+            <h1>WALER<span>O</span>N</h1>
+          </div>
+          <img class="si-studio" src="/banner/zs_games.jpg" alt="ZS GAMES" draggable="false">
+        </div>
+        <button class="si-skip" type="button" aria-label="Kirish lavhasini o‘tkazib yuborish">
+          <span>O‘tkazib yuborish</span>
+        </button>
+      </section>`;
+    const screen = this.root.firstElementChild;
+    const duration = reducedMotion ? 2600 : 6200;
+    const finish = () => {
+      if (!screen.isConnected) return;
+      this.clearTimers();
+      screen.remove();
+      onFinished();
+      if (!reducedMotion) {
+        this.root.animate([{ backgroundColor: '#000' }, { backgroundColor: 'transparent' }], 480);
+      }
+    };
+    this._identEvents = new AbortController();
+    // With pointer lock, desktop clicks target the game canvas instead of the visible button.
+    window.addEventListener('click', event => {
+      if (!screen.contains(event.target) && !document.pointerLockElement) return;
+      event.stopPropagation();
+      finish();
+    }, { capture: true, signal: this._identEvents.signal });
+    this._spaceHandler = event => {
+      if (event.repeat || (event.code !== 'Space' && event.code !== 'Enter')) return;
+      event.preventDefault();
+      finish();
+    };
+    window.addEventListener('keydown', this._spaceHandler);
+    const { signal } = this._identEvents;
+    const imagesReady = Promise.allSettled(Array.from(screen.querySelectorAll('img'), img => img.decode()));
+    const assetTimeout = new Promise(resolve => this._timers.push(setTimeout(resolve, 2500)));
+    Promise.race([imagesReady, assetTimeout]).then(() => {
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (signal.aborted) return;
+        screen.classList.add('is-ready');
+        if (settings.current.audio.musicVolume > 0 && settings.current.audio.masterVolume > 0) {
+          sound.playWaleronTheme({ fadeInSec: 1.25 });
+        }
+        if (!reducedMotion) {
+          this._timers.push(setTimeout(() => screen.classList.add('is-leaving'), duration - 800));
+        }
+        this._timers.push(setTimeout(finish, duration));
+      }));
+    });
   }
 
   /**
