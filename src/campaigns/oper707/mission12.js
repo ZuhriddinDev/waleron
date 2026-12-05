@@ -81,6 +81,7 @@ export class Oper707Mission12 extends Oper707MissionBase {
     this.root.add(hemi, dawnSun);
 
     this.map = createMapHelpers(this.root, this.colliders, {
+      partNum: this.partNum,
       rockColor: 0x545b66,
       cliffColor: 0x3b424d,
       leafColor: 0x223b28,
@@ -120,7 +121,7 @@ export class Oper707Mission12 extends Oper707MissionBase {
     this.finaleActors = [];
   }
 
-  _onEnterSector(sector) {
+  _onEnterSector(sector, { onFoot = false } = {}) {
     this.interactables = [];
     this.vehicles.dispose();
     this._clearFinaleActors();
@@ -150,9 +151,10 @@ export class Oper707Mission12 extends Oper707MissionBase {
     }
 
     if (sector === 2) {
+      this._confrontTriggered = false;
       // 2-BOSQICH: Qarorgoh Ichiga Kirish, Uy Ichidagi Katta Jang va Azam Kartel bilan Yuzma-Yuz To'qnashuv!
       this.finaleActive = false;
-      if (this.player.pos.z > -242) {
+      if (!onFoot && this.player.pos.z > -242) {
         this.player.reset(new THREE.Vector3(0, getTerrainHeight(0, -246), -246), 0);
       }
       if (this.squad.members.length === 0) {
@@ -251,16 +253,20 @@ export class Oper707Mission12 extends Oper707MissionBase {
       this.vehicles.aliveEnemyVehicles().length === 0
     ) {
       sound.objectiveComplete();
-      this.saveCheckpoint(2);
-      this.startFromSector(2);
+      this.saveCheckpoint(2, { onFoot: true });
+      this.startFromSector(2, { onFoot: true });
       return;
     }
 
     if (this.sector === 2 && this.spawner.remaining() === 0 && !this._confrontTriggered) {
       this._confrontTriggered = true;
       sound.objectiveComplete();
-      this.saveCheckpoint(3);
-      this.ui.playBlackFadeTransition(550, () => this.startFromSector(3), '');
+      const pos = this.residence.confrontationPos;
+      this.hud.setObjective('BOSH KIRISH YOKI SHARQIY RAVOQDAN ASOSIY ZALGA KIRING', pos);
+      this.addInteractable({ pos, radius: 2.8, label: 'SIROJ BILAN ZALDA UCHRASHISH', onUse: () => {
+        this.saveCheckpoint(3);
+        this.ui.playBlackFadeTransition(550, () => this.startFromSector(3), '');
+      } });
     }
   }
 

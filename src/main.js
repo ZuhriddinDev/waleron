@@ -683,6 +683,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     checkCliffWalls: false,
     particles,
   });
+  if (!isExtraPellet && ballistic.firstHit) activeMission.onRangeImpact?.(ballistic.firstHit.collider);
   if (ballistic.firstHit?.collider?.shootableLight?.shatter?.()) {
     particles.spawnImpact(ballistic.firstHit.point, 'glass', ballistic.firstHit.collider);
     sound.bulletImpact(ballistic.firstHit.point, 'glass');
@@ -854,9 +855,9 @@ function detonateFlash(center) {
   }
 }
 
-function detonateArea(center, radius, maxDamage) {
+function detonateArea(center, radius, maxDamage, source) {
   if (!activeMission) return;
-  activeMission.onExplosion?.(center, radius);
+  activeMission.onExplosion?.(center, radius, source);
   activeMission.helis?.applyExplosionDamage?.(center, radius, maxDamage);
   if (activeMission.id === 3) activeMission.triggerAlarm?.();
 
@@ -1062,7 +1063,7 @@ function gameLoop(now) {
 
     grenades.update(
       dt,
-      (pos, radius, dmg) => detonateArea(pos, radius, dmg),
+      detonateArea,
       activeMission.colliders,
       activeMission.enemies,
       activeMission.vehicles,

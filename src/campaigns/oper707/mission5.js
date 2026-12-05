@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { setActiveTerrain, getTerrainHeight, getCanyonCenterX } from '../../engine/physics.js';
+import { chapterTrack } from '../../env/chapterTracks.js';
 import { createMapHelpers } from '../../level/mapBuilder.js';
 import { Oper707MissionBase } from './shared/oper707Shared.js';
 import { createStoryCharacter3D } from './shared/worldKit.js';
@@ -45,7 +46,8 @@ export class Oper707Mission5 extends Oper707MissionBase {
       },
       halfWidth(z) {
         if (z < -305) return 32;
-        return 17.5;
+        const branch = chapterTrack(5, z);
+        return branch ? Math.max(17.5, branch.offset + branch.width + 3) : 17.5;
       },
       height(x, z) {
         if (z < -310) return 4.0;
@@ -76,6 +78,7 @@ export class Oper707Mission5 extends Oper707MissionBase {
     this.root.add(hemi, sun);
 
     this.map = createMapHelpers(this.root, this.colliders, {
+      partNum: this.partNum,
       rockColor: 0x525b66,
       cliffColor: 0x3a424d,
       leafColor: 0x204029,
@@ -94,12 +97,16 @@ export class Oper707Mission5 extends Oper707MissionBase {
     this.map.buildCanyonCliffs(26, -305, 8.0);
 
     // O'rmon yo'li archalari va barrikadalar (BTR bemalol o'tishi uchun yo'l o'rtasi keng qoldirilgan!)
+    const branchEdge = (treeZ) => {
+      const branch = chapterTrack(5, treeZ);
+      return branch ? Math.max(12.2, branch.offset + branch.width + 2) : 12.2;
+    };
     for (let z = 10; z >= -295; z -= 15) {
       const cx = getCanyonCenterX(z);
       this.map.addTree(cx - 12.2, z, 1.15);
-      this.map.addTree(cx + 12.2, z - 4, 1.12);
+      this.map.addTree(getCanyonCenterX(z - 4) + branchEdge(z - 4), z - 4, 1.12);
       this.map.addTree(cx - 15.5, z + 5, 1.0);
-      this.map.addTree(cx + 15.5, z - 7, 1.05);
+      this.map.addTree(getCanyonCenterX(z - 7) + branchEdge(z - 7) + 3.3, z - 7, 1.05);
       if (z % 45 === 0) {
         this.map.addBarrel(cx + 6.8, z);
         this.map.addSandbagWall(cx - 7.5, z - 2, 3.8, 0.15);
@@ -108,6 +115,9 @@ export class Oper707Mission5 extends Oper707MissionBase {
 
     // === MAYOR AKROMNING TAYANCH HARBIY BAZASI (z = -318 .. -378) ===
     const baseY = getTerrainHeight(0, -352);
+    this.routePoint(getCanyonCenterX(-125) + 3.8, -125, 'O‘RMON AYLANMA YO‘LI →');
+    this.baseGates = [-12, 12].map((x) => this.routePoint(x, -317, x < 0 ? 'G‘ARBIY DARVOZA' : 'SHARQIY DARVOZA'));
+    this.map.addSandbagWall(0, -314, 8, 0);
     this.map.addBunker(0, -366);
     this.map.addWatchtower(-22, -332, 6.0);
     this.map.addWatchtower(22, -332, 6.0);
@@ -177,7 +187,7 @@ export class Oper707Mission5 extends Oper707MissionBase {
       ]);
 
       this.hud.showToast('BTR-80AK QUROLLI QOCHISH · [W/A/S/D] HAYDASH · [SICHQONCHA] 30MM TO‘P');
-      this.hud.setObjective('DUSHMAN TA’QIBINI YORIB MAYOR AKROM BAZASIGA YETIB BORING!', new THREE.Vector3(0, 4, -318));
+      this.hud.setObjective('BAZAGA G‘ARBIY YOKI SHARQIY DARVOZADAN KIRING', this.baseGates[0]);
       return;
     }
 
@@ -288,9 +298,8 @@ export class Oper707Mission5 extends Oper707MissionBase {
       spinHeliRotors(this.rtbHeli, dt, this.argidonHanded ? 26 : 5);
     }
 
-    // 1-bosqichda BTR (yoki o'yinchi) z < -305 ga yetib borganda 2-bosqich (Baza jangi) boshlanadi!
-    const curZ = this.vehicles.controlled ? this.vehicles.controlled.pos.z : this.player.pos.z;
-    if (this.sector === 1 && curZ < -302) {
+    const position = this.vehicles.controlled?.pos ?? this.player.pos;
+    if (this.sector === 1 && this.baseGates.some(gate => gate.distanceToSquared(position) < 5.5 ** 2)) {
       this.spawner.clear();
       this.saveCheckpoint(2);
       this.startFromSector(2);

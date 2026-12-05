@@ -451,6 +451,7 @@ export class T72Tank {
       this.pitchVel -= 0.03;
       sound.tunguskaAutocannon ? sound.tunguskaAutocannon(muzzlePos) : sound.btrAutocannon(muzzlePos);
       spawnShellFn?.({
+        fromPlayer: this.playerControlled,
         origin: muzzlePos,
         dir,
         speed: 162,
@@ -471,6 +472,7 @@ export class T72Tank {
     sound.tankCannon(this.playerControlled ? null : muzzlePos, this.variant === 'xm8');
     this.particles.spawnExplosion(muzzlePos, 0.92);
     spawnShellFn?.({
+      fromPlayer: this.playerControlled,
       origin: muzzlePos,
       dir,
       speed: this.variant === 'xm8' ? 112 : 98,

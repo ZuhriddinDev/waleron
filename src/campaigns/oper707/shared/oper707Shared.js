@@ -1,5 +1,5 @@
 import { buildChapterGroundDetail } from './ChapterGroundDetail.js';
-import { buildChapterArchitecture } from './ChapterArchitecture.js';
+import { buildChapterArchitecture, markRoutePoint } from './ChapterArchitecture.js';
 import { addMissionAtmosphere } from './MissionAtmosphere.js';
 import { buildVolumetricAtmosphere } from './VolumetricAtmosphere.js';
 import { buildTacticalLevelProps } from './TacticalLevelProps.js';
@@ -198,6 +198,10 @@ export class Oper707MissionBase {
 
   get enemies() {
     return this.spawner.enemies;
+  }
+
+  routePoint(x, z, label, facing = 0) {
+    return markRoutePoint(this.root, this.map, x, z, label, facing);
   }
 
   addInteractable({ pos, radius = 3.4, label, onUse }) {

@@ -253,7 +253,7 @@ export class GrenadeSystem {
     if (this.rockets.length === 0) this.rocketLight.intensity = 0;
     this.particles.spawnExplosion(pos, 1.95, 'rpg');
     sound.explosion(pos);
-    onDetonate?.(pos, 12.0, 260);
+    onDetonate?.(pos, 12.0, 260, 'rocket');
   }
 
   update(dt, onDetonate, colliders = null, enemies = null, vehicles = null, onFlash = null) {

@@ -78,6 +78,7 @@ export class Oper707Mission7 extends Oper707MissionBase {
     this.root.add(hemi, sun);
 
     this.map = createMapHelpers(this.root, this.colliders, {
+      partNum: this.partNum,
       rockColor: 0x64748b,
       cliffColor: 0x475569,
     });
@@ -141,6 +142,8 @@ export class Oper707Mission7 extends Oper707MissionBase {
       this.smokePoints.push(new THREE.Vector3(sx, 1.4, sz));
     }
 
+    this.ambulanceDoor = this.routePoint(4.3, 10, 'TEZ YORDAM');
+    this.evacPath = [[-12.4, -43], [-12.4, -17], [-2, 0], [3.4, 8.7]];
     this.updateSmoke = addAirportSmoke(this.root, this.smokePoints, this.scene.fog);
 
     // Xavf ostidagi tinch fuqarolar (avtomobillar va ustunlar ortida cho'kkalab panalangan!)
@@ -162,6 +165,13 @@ export class Oper707Mission7 extends Oper707MissionBase {
 
     if (sector === 1) {
       // 1-BOSQICH: Tashqi nazorat-o'tkazish postini tozalash va 1-fuqarolar guruhini qutqarish!
+      this._evac1Ready = false;
+      for (const civ of this.civilians) {
+        civ.safe = false;
+        civ.leg = 0;
+        civ.mesh.visible = true;
+        civ.mesh.position.copy(civ.pos);
+      }
       this.civiliansEvacuated = 0;
       this.player.reset(new THREE.Vector3(-2.5, 0, 16), 0);
       this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
@@ -180,7 +190,11 @@ export class Oper707Mission7 extends Oper707MissionBase {
       return;
     }
 
+    if (sector >= 2) {
+      this.civilians[0].mesh.visible = this.civilians[1].mesh.visible = false;
+    }
     if (sector === 2) {
+      this._evac2Ready = false;
       // 2-BOSQICH: O'rta Estakada maydoni va Tez yordam mashinasi oldidagi fuqarolarni himoya qilish!
       if (this.player.pos.z > -72) {
         this.player.reset(new THREE.Vector3(0, 0, -78), 0);
@@ -209,6 +223,7 @@ export class Oper707Mission7 extends Oper707MissionBase {
     }
 
     if (sector === 3) {
+      this._doorReady = false;
       // 3-BOSQICH: Terminal Bosh Eshigi Shturmi!
       if (this.player.pos.z > -152) {
         this.player.reset(new THREE.Vector3(0, 0, -158), 0);
@@ -257,8 +272,7 @@ export class Oper707Mission7 extends Oper707MissionBase {
           this.civilians[1].safe = true;
           sound.objectiveComplete();
           this.hud.showRadio('FUQARO', '"Katta rahmat, askarlar! Terminal ichida hali ko‘p odamlar qolib ketgan!"', 4.2);
-          this.saveCheckpoint(2);
-          this.startFromSector(2);
+          this.hud.setObjective('FUQAROLAR BILAN KIRISHDAGI TEZ YORDAM MASHINASIGA QAYTING', this.ambulanceDoor);
         },
       });
       return;
@@ -320,7 +334,25 @@ export class Oper707Mission7 extends Oper707MissionBase {
     // Fuqarolar animatsiyasi (xavf paytida cho'kkalab o'tiradi, qutqarilgach xavfsiz orqaga ketadi)
     for (let i = 0; i < this.civilians.length; i++) {
       const c = this.civilians[i];
-      if (c.safe && c.mesh.visible) {
+      if (i < 2 && c.safe && c.mesh.visible && this.sector === 1) {
+        const waypoint = this.evacPath[c.leg];
+        const p = c.mesh.position;
+        let speed = 0;
+        if (waypoint) {
+          const dx = waypoint[0] + i * 0.9 - p.x;
+          const dz = waypoint[1] - p.z;
+          const distance = Math.hypot(dx, dz);
+          speed = 3.8;
+          const step = Math.min(distance, dt * speed);
+          if (distance > 0.001) {
+            p.x += step * dx / distance;
+            p.z += step * dz / distance;
+            c.mesh.rotation.y = Math.atan2(-dx, -dz);
+          }
+          if (distance <= step + 0.001) c.leg++;
+        }
+        updateSoldierAnimation(c.mesh.userData, { dt, speed, walkPhase: worldTime * 5 + i, idleSeed: i });
+      } else if (c.safe && c.mesh.visible) {
         c.mesh.position.z += dt * 4.5;
         c.mesh.rotation.y = Math.PI;
         updateSoldierAnimation(c.mesh.userData, { dt, speed: 4.5, walkPhase: worldTime * 5 + i, idleSeed: i });
@@ -328,6 +360,12 @@ export class Oper707Mission7 extends Oper707MissionBase {
       } else if (c.mesh.visible) {
         updateSoldierAnimation(c.mesh.userData, { dt, speed: 0, crouched: true, idleSeed: i * 1.9 });
       }
+    }
+    if (this.sector === 1 && this.civilians[0].leg === this.evacPath.length &&
+        this.civilians[1].leg === this.evacPath.length && this.player.pos.distanceToSquared(this.ambulanceDoor) < 5 ** 2) {
+      this.hud.showToast('IKKI YO‘LOVCHI TEZ YORDAMGA TOPSHIRILDI');
+      this.saveCheckpoint(2);
+      this.startFromSector(2);
     }
   }
 }

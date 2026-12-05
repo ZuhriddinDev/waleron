@@ -85,6 +85,7 @@ export class Oper707Mission9 extends Oper707MissionBase {
     this.root.add(hemi, moon);
 
     this.map = createMapHelpers(this.root, this.colliders, {
+      partNum: this.partNum,
       rockColor: 0x475569,
       cliffColor: 0x334155,
     });
@@ -127,30 +128,28 @@ export class Oper707Mission9 extends Oper707MissionBase {
     this.ammoCrates.addCrate(-2.5, -36);
     this.ammoCrates.addCrate(2.5, -128);
 
-    // 1-Razvedka terminali (Logistika stoli: z = -84) va 2-Razvedka terminali (Qo'riqlash posti: z = -164)
-    const deskMat = this.map.mats.steel;
-    this.intelPos1 = new THREE.Vector3(4.5, 1.0, -84);
-    const t1 = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.0, 1.0), deskMat);
-    t1.position.set(4.5, 0.5, -84);
-    const scr1 = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.35, 0.08), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
-    scr1.position.set(4.5, 1.18, -84);
-    this.root.add(t1, scr1);
-    this.colliders.push(makeBoxCollider(4.5, 0.5, -84, 1.8, 1.0, 1.0, 'metal'));
-
-    this.intelPos2 = new THREE.Vector3(-4.2, 1.0, -166);
-    const t2 = t1.clone();
-    t2.position.set(-4.2, 0.5, -166);
-    const scr2 = scr1.clone();
-    scr2.position.set(-4.2, 1.18, -166);
-    this.root.add(t2, scr2);
-    this.colliders.push(makeBoxCollider(-4.2, 0.5, -166, 1.8, 1.0, 1.0, 'metal'));
+    const deskGeo = new THREE.BoxGeometry(1.45, 0.94, 0.72);
+    const screenGeo = new THREE.BoxGeometry(0.55, 0.36, 0.08);
+    const screenMat = new THREE.MeshBasicMaterial({ color: 0x72c6bc });
+    const terminal = (x, z) => {
+      const desk = new THREE.Mesh(deskGeo, this.map.mats.steel);
+      const screen = new THREE.Mesh(screenGeo, screenMat);
+      desk.position.set(x, 0.47, z);
+      screen.position.set(x, 1.12, z);
+      this.root.add(desk, screen);
+      this.colliders.push(makeBoxCollider(x, 0.47, z, 1.45, 0.94, 0.72, 'metal'));
+      return new THREE.Vector3(x, 1.0, z + 0.45);
+    };
+    this.intelPos1 = terminal(-20.5, -25);
+    this.intelPos2 = terminal(19.6, -116);
   }
 
-  _onEnterSector(sector) {
+  _onEnterSector(sector, { onFoot = false } = {}) {
     this.interactables = [];
     this.vehicles.dispose();
 
     if (sector === 1) {
+      this._p1Added = false;
       // 1-BOSQICH: Vertolyotda tushish va Logistika hovlisini tekshirish
       this.intel1Done = false;
       this.intel2Done = false;
@@ -178,9 +177,11 @@ export class Oper707Mission9 extends Oper707MissionBase {
     }
 
     if (sector === 2) {
+      this._p2Added = false;
       // 2-BOSQICH: Bosh bino tashqi qo'riqlovi va kuzatuv serveridan Azam Kartel ketib qolganini aniqlash!
       this.intel1Done = true;
-      if (this.player.pos.z > -78) {
+      this.intel2Done = false;
+      if (!onFoot && this.player.pos.z > -78) {
         this.player.reset(new THREE.Vector3(0, 0, -86), 0);
       }
       if (this.squad.members.length === 0) {
@@ -214,7 +215,7 @@ export class Oper707Mission9 extends Oper707MissionBase {
       this._p1Added = true;
       sound.objectiveComplete();
       this.hud.showToast('LOGISTIKA KOMPYUTERINI KO‘ZDAN KECHIRING [E]');
-      this.hud.setObjective('LOGISTIKA KOMPYUTERIDAN MA’LUMOT OLING [E]', this.intelPos1);
+      this.hud.setObjective('G‘ARBIY LOGISTIKA OMBORIDAN YUK RO‘YXATINI OLING [E]', this.intelPos1);
 
       this.addInteractable({
         pos: this.intelPos1,
@@ -224,8 +225,8 @@ export class Oper707Mission9 extends Oper707MissionBase {
           this.intel1Done = true;
           sound.objectiveComplete();
           this.hud.showRadio('TARPEDA', '"Yuk ro‘yxatida 10 dan ortiq turdagi sintetik va og‘ir narkotik partiyalari qayd etilgan. Bosh bino oldinga yuramiz."', 4.8);
-          this.saveCheckpoint(2);
-          this.startFromSector(2);
+          this.saveCheckpoint(2, { onFoot: true });
+          this.startFromSector(2, { onFoot: true });
         },
       });
       return;
@@ -241,7 +242,7 @@ export class Oper707Mission9 extends Oper707MissionBase {
       this._p2Added = true;
       sound.objectiveComplete();
       this.hud.showToast('HOVLI TOZALANDI — XAVFSIZLIK KAMERALARI SERVERINI TEKSHIRING [E]');
-      this.hud.setObjective('XAVFSIZLIK TERMINALIDAN AZAM KARTEL JOYLASHUVINI ANIQLANG [E]', this.intelPos2);
+      this.hud.setObjective('SHARQIY YUK QABULI XONASIDAN KAMERA YOZUVINI OLING [E]', this.intelPos2);
 
       this.addInteractable({
         pos: this.intelPos2,

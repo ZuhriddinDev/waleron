@@ -75,6 +75,7 @@ export class Oper707Mission6 extends Oper707MissionBase {
     this.root.add(hemi, sun);
 
     this.map = createMapHelpers(this.root, this.colliders, {
+      partNum: this.partNum,
       rockColor: 0x5c6470,
       cliffColor: 0x444c58,
       leafColor: 0x26472d,
@@ -121,29 +122,36 @@ export class Oper707Mission6 extends Oper707MissionBase {
     this.map.addSandbagWall(-4, 16, 4.5, 0);
     this.map.addSandbagWall(4, 16, 4.5, 0);
 
+    this.rifleTargets = new Set();
     const targetMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 });
     for (const [tx, tz] of [[-12, -22], [-6, -28], [0, -34], [6, -24]]) {
       const stand = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.7, 0.18), targetMat);
       stand.position.set(tx, 0.9, tz);
       stand.castShadow = true;
       this.root.add(stand);
-      this.colliders.push(makeBoxCollider(tx, 0.9, tz, 1.0, 1.7, 0.25, 'metal'));
+      const plate = makeBoxCollider(tx, 0.9, tz, 1.0, 1.7, 0.25, 'metal');
+      this.colliders.push(plate);
+      this.rifleTargets.add(plate);
       this.map.addBarrel(tx + 0.9, tz + 0.8);
     }
 
     // RPG va Tank og'ir zirhli nishon maketlari (z = -72 .. -88)
     this.rpgBunkerPos = new THREE.Vector3(-4, 1.2, -62);
     const hulkMat = new THREE.MeshStandardMaterial({ color: 0x4b3b30, metalness: 0.5, roughness: 0.7 });
+    this.rangeTargets = [];
     for (const [hx, hz] of [[-4, -62], [18, -78], [30, -84]]) {
       const hulk = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.8, 5.4), hulkMat);
       hulk.position.set(hx, 0.9, hz);
       hulk.castShadow = true;
       this.root.add(hulk);
-      this.colliders.push(makeBoxCollider(hx, 0.9, hz, 3.2, 1.8, 5.4, 'metal'));
+      const target = makeBoxCollider(hx, 0.9, hz, 3.2, 1.8, 5.4, 'metal');
+      this.rangeTargets.push(target);
+      this.colliders.push(target);
       this.map.addBarrel(hx - 2.0, hz + 2.2);
     }
 
     // 2-ZONA: Vertolyot va Aloqa stansiyasi (x = -28, z = 6)
+    this.parkingBay = this.routePoint(-15, -5, 'TEXNIKA QABULI');
     this.commsPos = new THREE.Vector3(-24, 0, 8);
     const commsTable = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.95, 1.2), this.map.mats.steel);
     commsTable.position.set(-24, 0.48, 8);
@@ -184,6 +192,7 @@ export class Oper707Mission6 extends Oper707MissionBase {
 
     if (sector === 1) {
       // 1-BOSQICH: Miltiq, Snayper va RPG otish sinovi
+      this._toS2 = false;
       this.shotsOnRange = 0;
       this.rpgHitDone = false;
       this.player.reset(new THREE.Vector3(-3.5, 0, 22), 0);
@@ -194,13 +203,15 @@ export class Oper707Mission6 extends Oper707MissionBase {
       this.pickups.spawnDroppedWeapon({ weaponId: 'rpg', pos: new THREE.Vector3(3.2, 0.2, 17.5), yaw: 0 });
 
       this.hud.showToast('1-MASHQ: AVTOMAT, SNAYPER VA RPG POLIGONI');
-      this.hud.setObjective('NISHONLARGA 6 MARTA O‘Q UZING VA RPG BILAN MAKETNI URING', this.rpgBunkerPos);
+      this.hud.setObjective('QIZIL NISHONLARGA 6 MARTA TEKKIZING · KEYIN RPG MAKETI', new THREE.Vector3(-6, 1, -28));
       return;
     }
 
     if (sector === 2) {
       // 2-BOSQICH: BTR / XM8 Tank zirhli mashg'uloti hamda Vertolyot va Aloqa mashqi!
+      this._toS3 = false;
       this.armorHits = 0;
+      this.parked = false;
       this.commsChecked = false;
       if (this.player.pos.distanceTo(new THREE.Vector3(16, 0, 16)) > 40) {
         this.player.reset(new THREE.Vector3(12, 0, 18), -0.6);
@@ -213,7 +224,7 @@ export class Oper707Mission6 extends Oper707MissionBase {
         { delay: 300, speaker: 'KAPITAN ALI', text: '"Yaxshi otish! Endi o‘ng qanotdagi BTR-80AK yoki XM8 tankiga o‘tirib zirhli nishonlarga zarba bering, so‘ng aloqa punktini tekshiring!"', dur: 5.2 },
       ]);
 
-      this.addInteractable({
+      const comms = this.addInteractable({
         pos: this.commsPos,
         radius: 4.5,
         label: 'VERTOLYOT PARVOZ VA HARBIY ALOQA MASHQINI TASDIQLASH',
@@ -224,6 +235,8 @@ export class Oper707Mission6 extends Oper707MissionBase {
           this._checkStage2Done();
         },
       });
+      comms.disabled = true;
+      this.commsInteraction = comms;
       return;
     }
 
@@ -277,31 +290,38 @@ export class Oper707Mission6 extends Oper707MissionBase {
     }
   }
 
-  onPlayerFired() {
-    if (this.sector === 1) {
+  onRangeImpact(collider) {
+    if (this.sector === 1 && this.shotsOnRange < 6 && this.rifleTargets.has(collider)) {
       this.shotsOnRange++;
+      this.hud.showToast(`NISHONGA TEGDI · ${this.shotsOnRange}/6`);
+      if (this.shotsOnRange === 6 && !this.rpgHitDone) {
+        this.hud.setObjective('RPG BILAN ZIRHLI MAKETNI URING', this.rpgBunkerPos);
+      }
       this._checkStage1Done();
     }
   }
 
-  onExplosion(center, radius) {
+  onExplosion(center, radius, source) {
     super.onExplosion(center, radius);
-    if (this.sector === 1 && center.z < -15) {
+    if (this.sector === 1 && source === 'rocket' && this._hitsRangeTarget(center, 3)) {
       this.rpgHitDone = true;
-      this.shotsOnRange += 3;
       this._checkStage1Done();
     }
+  }
+
+  _hitsRangeTarget(p, margin) {
+    return this.rangeTargets.some(b =>
+      p.x >= b.minx - margin && p.x <= b.maxx + margin &&
+      p.z >= b.minz - margin && p.z <= b.maxz + margin &&
+      p.y >= b.miny - margin && p.y <= b.maxy + margin);
   }
 
   _onRangeTargetShellHit(pos) {
-    if (this.sector === 2 && pos.z < -20) {
+    if (this.sector === 2 && this.vehicles.controlled && this.armorHits < 2 && this._hitsRangeTarget(pos, 0.45)) {
       this.armorHits++;
       this.hud.showToast(`ZIRHLI NISHON URILDI (${Math.min(2, this.armorHits)}/2)`);
       if (this.armorHits >= 2 && !this.commsChecked) {
-        if (this.vehicles.controlled) {
-          this.vehicles.dismountVehicle(this.player, this.squad);
-        }
-        this.hud.setObjective('VERTOLYOT VA ALOQA STANSIYASINI TEKSHIRING [E]', this.commsPos);
+        this.hud.setObjective('TEXNIKANI VERTOLYOT YONIDAGI QABUL MAYDONIGA HAYDANG', this.parkingBay);
       }
       this._checkStage2Done();
     }
@@ -326,6 +346,13 @@ export class Oper707Mission6 extends Oper707MissionBase {
   }
 
   _onUpdateMission(dt, worldTime) {
+    const vehicle = this.vehicles.controlled;
+    if (this.sector === 2 && this.armorHits >= 2 && !this.parked && vehicle && vehicle.pos.distanceToSquared(this.parkingBay) < 5 ** 2) {
+      this.parked = true;
+      this.vehicles.dismountVehicle(this.player, this.squad);
+      this.commsInteraction.disabled = false;
+      this.hud.setObjective('ALOQA STANSIYASINI TEKSHIRING [E]', this.commsPos);
+    }
     // Vertolyotlar parragi mashg'ulot davomida aylanib turadi
     if (this.mi8Prop) spinHeliRotors(this.mi8Prop, dt, 18);
     if (this.mi35Prop) spinHeliRotors(this.mi35Prop, dt, 22);

@@ -71,6 +71,7 @@ export class Oper707Mission8 extends Oper707MissionBase {
     this.root.add(hemi);
 
     this.map = createMapHelpers(this.root, this.colliders, {
+      partNum: this.partNum,
       rockColor: 0x64748b,
       cliffColor: 0x475569,
     });
@@ -109,13 +110,21 @@ export class Oper707Mission8 extends Oper707MissionBase {
     }
   }
 
-  _onEnterSector(sector) {
+  _onEnterSector(sector, { onFoot = false } = {}) {
     this.interactables = [];
 
+    const current = sector - 1;
+    this[`_z${sector}Ready`] = false;
+    for (const [i, civ] of this.civilians.entries()) {
+      civ.rescued = i < current;
+      civ.mesh.visible = i >= current;
+      civ.mesh.position.copy(civ.pos);
+      const bomb = this.bombs[i];
+      bomb.defused = i < current;
+      bomb.led.material.color.setHex(bomb.defused ? 0x22c55e : 0xef4444);
+    }
     if (sector === 1) {
       // 1-ZONA: Ro'yxatdan o'tish zali (Check-in Hall) — Terrorchilar + Fuqaro + 1-Bomba!
-      for (const b of this.bombs) { b.defused = false; b.led.material.color.setHex(0xef4444); }
-      for (const c of this.civilians) { c.rescued = false; c.mesh.visible = true; }
       this.bombTimer = 185;
       this.bombTimerActive = true;
 
@@ -139,13 +148,10 @@ export class Oper707Mission8 extends Oper707MissionBase {
 
     if (sector === 2) {
       // 2-ZONA: Xavfsizlik skanerlari va Yuk Qabul Qilish Zali (Baggage Claim) — 2-Bomba!
-      this.bombs[0].defused = true;
-      this.bombs[0].led.material.color.setHex(0x22c55e);
-      this.civilians[0].rescued = true;
       this.bombTimer = Math.max(this.bombTimer, 135);
       this.bombTimerActive = true;
 
-      if (this.player.pos.z > -62) {
+      if (!onFoot && this.player.pos.z > -62) {
         this.player.reset(new THREE.Vector3(0, 0, -66), 0);
       }
       if (this.squad.members.length === 0) {
@@ -173,16 +179,10 @@ export class Oper707Mission8 extends Oper707MissionBase {
 
     if (sector === 3) {
       // 3-ZONA: Parvoz Kutish Darvozalari (Departure Gates A1–A4) — Yakuniy Shturm va 3-Bomba!
-      this.bombs[0].defused = true;
-      this.bombs[1].defused = true;
-      this.bombs[0].led.material.color.setHex(0x22c55e);
-      this.bombs[1].led.material.color.setHex(0x22c55e);
-      this.civilians[0].rescued = true;
-      this.civilians[1].rescued = true;
       this.bombTimer = Math.max(this.bombTimer, 95);
       this.bombTimerActive = true;
 
-      if (this.player.pos.z > -158) {
+      if (!onFoot && this.player.pos.z > -158) {
         this.player.reset(new THREE.Vector3(0, 0, -162), 0);
       }
       if (this.squad.members.length === 0) {
@@ -212,52 +212,44 @@ export class Oper707Mission8 extends Oper707MissionBase {
     const civ = this.civilians[zoneIdx];
     const bomb = this.bombs[zoneIdx];
 
-    if (civ && !civ.rescued) {
-      this.addInteractable({
-        pos: civ.pos,
-        radius: 4.5,
-        label: 'GAROVDAGI FUQARONI OZOD QILISH',
-        onUse: () => {
-          civ.rescued = true;
-          sound.objectiveComplete();
-          this.hud.showToast('FUQARO XAVFSIZ ZONAGA CHIQARILDI!');
-        },
-      });
-    }
+    const checkHall = () => {
+      if (!bomb.defused) {
+        this.hud.setObjective('QURILMANI O‘CHIRING [E]', bomb.pos);
+      } else if (!civ.rescued) {
+        this.hud.setObjective('QURILMA O‘CHDI — ZALDAGI YO‘LOVCHINI OLIB CHIQING [E]', civ.pos);
+      } else if (zoneIdx < 2) {
+        const next = zoneIdx + 2;
+        this.saveCheckpoint(next, { onFoot: true });
+        this.startFromSector(next, { onFoot: true });
+      } else {
+        this.hud.setObjective('BARCHA YO‘LOVCHILAR XAVFSIZ JOYDA');
+        this.radio.play([
+          { delay: 250, speaker: 'TARPEDA', text: '"Kapitan, uchinchi qurilma ham o‘chirildi. Terminal xavfsiz, garovdagilar qutqarildi."', dur: 4.6 },
+          { delay: 5100, speaker: 'MAYOR AKROM (SHTAB)', text: '"Ajoyib natija, OPER 707! Yuzlab insonlar hayotini saqlab qoldingiz. Bazaga qayting — yangi yirik nishon aniqlandi."', dur: 5.5 },
+        ]);
+        this.completeMission(10.5, 'TERMINAL XAVFSIZ', '3 QURILMA O‘CHIRILDI · 3 YO‘LOVCHI QUTQARILDI');
+      }
+    };
 
-    this.hud.setObjective(`${zoneIdx + 1}-PORTLOVCHI BOMBA SIMLARINI KESING [E]`, bomb.pos);
+    this.hud.setObjective('YO‘LOVCHINI OZOD QILING VA QURILMANI O‘CHIRING — TARTIBNI O‘ZINGIZ TANLANG', bomb.pos);
     this.addInteractable({
-      pos: bomb.pos,
-      radius: 4.0,
-      label: `${zoneIdx + 1}-PORTLOVCHI BOMBANI ZARARSIZLANTIRISH`,
+      pos: civ.pos, radius: 2.7, label: 'YO‘LOVCHINI OZOD QILISH',
+      onUse: () => {
+        civ.rescued = true;
+        sound.objectiveComplete();
+        this.hud.showToast('YO‘LOVCHI OZOD QILINDI');
+        checkHall();
+      },
+    });
+    this.addInteractable({
+      pos: bomb.pos, radius: 2.7, label: 'QURILMANI O‘CHIRISH',
       onUse: () => {
         bomb.defused = true;
         bomb.led.material.color.setHex(0x22c55e);
-        if (civ) civ.rescued = true;
+        this.bombTimerActive = false;
+        this.hud.setStopwatch(null);
         sound.c4Beep(false);
-        sound.objectiveComplete();
-
-        if (zoneIdx === 0) {
-          this.hud.showToast('1-BOMBA ZARARSIZLANTIRILDI (1/3)!');
-          this.saveCheckpoint(2);
-          this.startFromSector(2);
-        } else if (zoneIdx === 1) {
-          this.hud.showToast('2-BOMBA ZARARSIZLANTIRILDI (2/3)!');
-          this.saveCheckpoint(3);
-          this.startFromSector(3);
-        } else {
-          this.bombTimerActive = false;
-          this.hud.setStopwatch(null);
-          this.hud.showToast('BARCHA BOMBALAR ZARARSIZLANTIRILDI — AEROPORT OZOD ETILDI!');
-          this.hud.setObjective('AEROPORT TO‘LIQ XAVFSIZLANTIRILDI');
-
-          this.radio.play([
-            { delay: 250, speaker: 'TARPEDA', text: '"Kapitan, uchinchi qurilma ham o‘chirildi. Terminal xavfsiz, garovdagilar qutqarildi."', dur: 4.6 },
-            { delay: 5100, speaker: 'MAYOR AKROM (SHTAB)', text: '"Ajoyib natija, OPER 707! Yuzlab insonlar hayotini saqlab qoldingiz. Bazaga qayting — yangi yirik nishon aniqlandi."', dur: 5.5 },
-          ]);
-
-          this.completeMission(10.5, 'ZARARSIZLANTIRILGAN BOMBALAR', '3 / 3 · AEROPORT SAQLAB QOLINDI');
-        }
+        checkHall();
       },
     });
   }

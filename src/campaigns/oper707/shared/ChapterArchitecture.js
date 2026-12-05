@@ -15,7 +15,7 @@ const layouts = [
   { signs: [[0, 5.1, -14, 'RO‘YXATDAN O‘TISH'], [0, 5.1, -80, 'XAVFSIZLIK NAZORATI'], [0, 5.1, -139, 'YUK KARUSELI'], [0, 5.1, -191, 'A / KUTISH ZALI']], interiors: [[-14.1, 0, -29, 'terminal'], [14.1, 0, -73, 'terminal'], [-14.1, 0, -143, 'terminal'], [14.1, 0, -192, 'terminal']], lanes: [[-3.1, -22, 27], [3.1, -22, 27]] },
   { rooms: [[-20.5, -25, 'metal', 'LOGISTIKA', 'rack'], [19.6, -116, 'metal', 'YUK QABULI', 'radio']], signs: [[-6.9, 3.58, -178.59, 'KOMPANIYA / XIZMAT KIRISHI']], lanes: [[-7.1, -39, 90], [7.1, -39, 90]] },
   { signs: [[-6.4, 2.58, -187.69, 'QABULXONA'], [-7, 2.59, -199.69, 'ARXIV'], [-6.9, 2.7, -213.59, 'DIREKTORIYA']], interiors: [[-10.4, 0, -208.2, 'rack'], [10.4, 0, -208.2, 'locker'], [10.7, 0, -201.7, 'server']], ceiling: [[-8.1, 5.7, -193.8, 11], [8.1, 5.7, -193.8, 11]] },
-  { rooms: [[8.1, -54, 'stone', 'MAHALLA', 'wood', true], [-9, -119, 'stone', 'USTAXONA', 'stove', true], [8.1, -208, 'stone', 'XO‘JALIK', 'wood', true]] },
+  { rooms: [[8.1, -54, 'stone', 'MAHALLA', 'wood', true], [-9, -119, 'stone', 'USTAXONA', 'radio', true], [8.1, -208, 'stone', 'XO‘JALIK', 'wood', true]] },
   { signs: [[0, 4.38, -250.57, 'QARORGOH']], terrainInteriors: [[-9.6, -265, 10.7, 'wood'], [9.6, -265, 10.7, 'wood'], [-9.65, -265, -12.2, 'locker'], [9.65, -265, -12.2, 'locker']], ceiling: [[-4.25, 5.4, -260, 10], [4.25, 5.4, -260, 10]] },
 ];
 
@@ -53,6 +53,24 @@ function addSign(group, x, y, z, label, angle, width) {
   sign.position.set(x, y, z);
   sign.rotation.y = angle;
   group.add(sign);
+}
+
+export function markRoutePoint(root, map, x, z, label, facing = 0) {
+  const point = new THREE.Vector3(x, getTerrainHeight(x, z), z);
+  const group = new THREE.Group();
+  group.name = label;
+  group.position.set(x + 1.9, getTerrainHeight(x + 1.9, z), z);
+  group.rotation.y = facing;
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.15, 0.09), map.mats.steel);
+  post.position.y = 1.075;
+  group.add(post);
+  addSign(group, 0, 1.82, 0.05, label, 0, 2.7);
+  const reverse = group.children[1].clone();
+  reverse.position.z = -0.05;
+  reverse.rotation.y = Math.PI;
+  group.add(reverse);
+  root.add(group);
+  return point;
 }
 
 export function buildChapterArchitecture(root, colliders, part) {

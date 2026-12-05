@@ -49,7 +49,7 @@ export class Oper707Mission4 extends Oper707MissionBase {
     setActiveTerrain({
       minZ: -320,
       maxZ: 68,
-      freeBounds: { minX: -32, maxX: 32, minZ: -315, maxZ: 64 },
+      freeBounds: null,
       centerX() {
         return 0;
       },
@@ -81,6 +81,7 @@ export class Oper707Mission4 extends Oper707MissionBase {
     this.root.add(hemi, moon);
 
     this.map = createMapHelpers(this.root, this.colliders, {
+      partNum: this.partNum,
       rockColor: 0x3b4450,
       cliffColor: 0x29313b,
       leafColor: 0x163222,
@@ -154,6 +155,7 @@ export class Oper707Mission4 extends Oper707MissionBase {
 
     if (sector === 1) {
       // 1-BOSQICH: Qalin o'rmon va tashqi zirhli qo'riqlovdan bunker darvozasigacha kirish
+      this._argPromptAdded = false;
       this.argidonSecured = false;
       this.argidonCase.visible = true;
       this.player.reset(new THREE.Vector3(0, getTerrainHeight(0, 52), 52), 0);
@@ -185,6 +187,7 @@ export class Oper707Mission4 extends Oper707MissionBase {
     }
 
     if (sector === 2) {
+      this._argPromptAdded = false;
       // 2-BOSQICH: Yer osti bunkeri va Tadqiqot Laboratoriyasida maxfiy bo'linmaga qarshi jang -> ARGIDONni olish [E]
       this.argidonSecured = false;
       this.argidonCase.visible = true;
@@ -265,7 +268,8 @@ export class Oper707Mission4 extends Oper707MissionBase {
 
   _onUpdateMission() {
     // 1-bosqichda o'yinchi bunker darvozasiga (z < -64) kirsa 2-bosqichga o'tadi
-    if (this.sector === 1 && this.player.pos.z < -63) {
+    const atGate = this.player.pos.distanceToSquared(this.bunker.gatePos) < 3.4 ** 2;
+    if (this.sector === 1 && atGate) {
       this.spawner.clear();
       this.vehicles.dispose();
       this.saveCheckpoint(2);
@@ -274,7 +278,7 @@ export class Oper707Mission4 extends Oper707MissionBase {
     }
 
     // 3-bosqichda ARGIDON bilan bunker og'ziga (z > -70) yetib chiqilganda 5-bobdagi BTR quvish sahnasiga o'tiladi!
-    if (this.sector === 3 && (this.player.pos.z > -70 || this.spawner.remaining() === 0 && this.player.pos.z > -95)) {
+    if (this.sector === 3 && atGate) {
       if (this.victoryTimer < 0) {
         sound.stopBaseSiren();
         sound.objectiveComplete();

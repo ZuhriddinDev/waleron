@@ -67,6 +67,7 @@ export class Oper707Mission11 extends Oper707MissionBase {
     this.root.add(hemi, sun);
 
     this.map = createMapHelpers(this.root, this.colliders, {
+      partNum: this.partNum,
       rockColor: 0x6b5c4d,
       cliffColor: 0x4f4338,
       leafColor: 0x2d4228,
@@ -117,15 +118,18 @@ export class Oper707Mission11 extends Oper707MissionBase {
     this.map.addBunker(cx3, -296);
 
     this.clue1Pos = new THREE.Vector3(cx1 + 2.8, getTerrainHeight(cx1 + 2.8, z1 + 3), z1 + 3);
-    this.clue2Pos = new THREE.Vector3(cx2, getTerrainHeight(cx2, -156), -156);
+    const workshopX = getCanyonCenterX(-119) - 9;
+    this.clue2Pos = new THREE.Vector3(workshopX - 0.78, getTerrainHeight(workshopX, -119) + 1.1, -120.98);
+    this.manifestPos = new THREE.Vector3(cx2 - 3, getTerrainHeight(cx2 - 3, z2 + 3.6), z2 + 3.6);
     this.residenceGatePos = new THREE.Vector3(cx3, getTerrainHeight(cx3, -284), -284);
   }
 
-  _onEnterSector(sector) {
+  _onEnterSector(sector, { onFoot = false } = {}) {
     this.interactables = [];
     this.vehicles.dispose();
 
     if (sector === 1) {
+      this._c1Added = false;
       const sx = getCanyonCenterX(10);
       this.player.reset(new THREE.Vector3(sx, getTerrainHeight(sx, 10), 10), 0);
       this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
@@ -145,8 +149,9 @@ export class Oper707Mission11 extends Oper707MissionBase {
     }
 
     if (sector === 2) {
+      this._c2Added = false;
       const p1 = getCanyonCenterX(-92);
-      if (this.player.pos.z > -82) {
+      if (!onFoot && this.player.pos.z > -82) {
         this.player.reset(new THREE.Vector3(p1, getTerrainHeight(p1, -92), -92), 0);
       }
       if (this.squad.members.length === 0) {
@@ -169,8 +174,9 @@ export class Oper707Mission11 extends Oper707MissionBase {
     }
 
     if (sector === 3) {
+      this._c3Added = false;
       const p2 = getCanyonCenterX(-182);
-      if (this.player.pos.z > -170) {
+      if (!onFoot && this.player.pos.z > -170) {
         this.player.reset(new THREE.Vector3(p2, getTerrainHeight(p2, -182), -182), 0);
       }
       if (this.squad.members.length === 0) {
@@ -209,8 +215,8 @@ export class Oper707Mission11 extends Oper707MissionBase {
         onUse: () => {
           sound.objectiveComplete();
           this.hud.showRadio('SIROJ PO‘LATOV', '"Dvigatel hali issiq! Ular yuqori mahalla tomonga ko‘tarilgan, oldinga!"', 4.4);
-          this.saveCheckpoint(2);
-          this.startFromSector(2);
+          this.saveCheckpoint(2, { onFoot: true });
+          this.startFromSector(2, { onFoot: true });
         },
       });
       return;
@@ -220,19 +226,27 @@ export class Oper707Mission11 extends Oper707MissionBase {
       this._c2Added = true;
       sound.objectiveComplete();
       this.hud.showToast('MAYDON TOZA — KARTEL RATSIYA NUQTASINI TEKSHIRING [E]');
-      this.hud.setObjective('QOLDIRILGAN RATSIYA STANSIYASINI TEKSHIRING [E]', this.clue2Pos);
+      this.hud.setObjective('USTAXONA RADIOSI VA FURGONNING YO‘L VARAQASINI TEKSHIRING', this.clue2Pos);
 
-      this.addInteractable({
-        pos: this.clue2Pos,
-        radius: 4.5,
-        label: 'RATSIYA CHASTOTASI VA XARITANI TEKSHIRISH',
-        onUse: () => {
+      const clues = [
+        [this.clue2Pos, 'USTAXONADAGI RADIO XABARINI ESHITISH', 'RADIO XABARI: QOYA USTIDAGI QO‘RG‘ON'],
+        [this.manifestPos, 'FURGONNING YO‘L VARAQASINI OLISH', 'YO‘L VARAQASI: YUQORI MAHALLA'],
+      ];
+      let found = 0;
+      for (const [index, [pos, label, clue]] of clues.entries()) {
+        this.addInteractable({ pos, label, radius: 2.5, onUse: () => {
           sound.objectiveComplete();
-          this.hud.showRadio('TARPEDA', '"Kapitan, ratsiyada qoya ustidagi qo‘rg‘on tilga olingan — Azam Kartel shundoq tepamizdagi qarorgohda!"', 4.8);
-          this.saveCheckpoint(3);
-          this.startFromSector(3);
-        },
-      });
+          if (++found === clues.length) {
+            this.saveCheckpoint(3, { onFoot: true });
+            this.startFromSector(3, { onFoot: true });
+            this.hud.showToast('IKKI IZ BIR MANZILGA OLIB BORADI — YUQORI MAHALLADAGI QO‘RG‘ON');
+          } else {
+            this.hud.showToast(clue);
+            const [nextPos, nextLabel] = clues[1 - index];
+            this.hud.setObjective(nextLabel, nextPos);
+          }
+        } });
+      }
       return;
     }
 

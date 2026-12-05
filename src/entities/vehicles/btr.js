@@ -417,6 +417,7 @@ export class BTR80 {
       sound.btrAutocannon(this.playerControlled ? null : muzzlePos);
     }
     spawnShellFn?.({
+      fromPlayer: this.playerControlled,
       origin: muzzlePos,
       dir,
       speed: 148,

@@ -80,6 +80,7 @@ export class Oper707Mission3 extends Oper707MissionBase {
     this.root.add(hemi, sun);
 
     this.map = createMapHelpers(this.root, this.colliders, {
+      partNum: this.partNum,
       snow: true,
       rockColor: 0xcbd5e1,
       cliffColor: 0x94a3b8,
@@ -99,6 +100,7 @@ export class Oper707Mission3 extends Oper707MissionBase {
     this.map.buildCanyonCliffs(22, -290, 7.5);
 
     // Doimiy yog'uvchi 3D qor!
+    this.extraction = this.routePoint(getCanyonCenterX(-180) - 7, -180, 'YIG‘ILISH JOYI', Math.PI);
     this.snow = createSnowfallSystem(this.root, 500);
 
     // Qorli archalar va qoyalar
@@ -289,14 +291,17 @@ export class Oper707Mission3 extends Oper707MissionBase {
               this.input.enabled = true;
               sound.objectiveComplete();
               this.hud.showToast('MAXFIY XAT VA "ARGIDON" KOORDINATALARI OLINDI!');
-              this.hud.setObjective('EVAKUATSIYA NUQTASIGA CHIQING — BAZAGA QAYTISH', this.shelter.parleySpot);
+              this.hud.setObjective('XATNI OLIB PASTGA QAYTING — O‘TIN OMBORIDAN KEYINGI YIG‘ILISH JOYI', this.extraction);
 
               this.radio.play([
                 { delay: 250, speaker: 'TARPEDA', text: '"Kapitan, xatda ARGIDON degan tizim, tanklar va BTRlar shartnomasi hamda shifrlangan koordinatalar yozilgan."', dur: 5.2 },
                 { delay: 5700, speaker: 'KAPITAN ALI', text: '"Mayor Akrom, Chimyonda o‘ta muhim xat topdik. Kodni tahlil qilish uchun darhol bazaga qaytyapmiz!"', dur: 4.8 },
               ]);
 
-              this.completeMission(10.5, 'TOPILGAN DALIL', 'ARGIDON MAXFIY XATI VA KOORDINATALAR');
+              this.addInteractable({
+                pos: this.extraction, radius: 3.2, label: 'XAT BILAN BAZAGA QAYTISH',
+                onUse: () => this.completeMission(0.8, 'TOPILGAN DALIL', 'ARGIDON MAXFIY XATI VA KOORDINATALAR'),
+              });
             },
           });
         },

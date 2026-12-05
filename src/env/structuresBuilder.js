@@ -1079,7 +1079,9 @@ export function attachChapterBiomeDirector(mission, quality = 'HIGH') {
     scene.background = new THREE.Color(biome.horizon);
     scene.fog = new THREE.FogExp2(biome.fogColor, biome.fogDensity);
     skyDome = buildProceduralSkyDome(root, scene, partNum);
-    buildMountainVistaRing(root, { zCenter: -145, partNum, snow: partNum === 3 });
+    if (!root.getObjectByName('waleron_hisor_vista_ring')) {
+      buildMountainVistaRing(root, { zCenter: -145, partNum, snow: partNum === 3 });
+    }
   }
 
   // 2) DirectionalLight va HemisphereLight ni bob vaqt rejimiga (Tong / Cho'l Kunduzi / Quyosh Botishi / Night Ops) moslash
