@@ -1,3 +1,4 @@
+import './vehicleSight.css';
 import { sound } from '../audio/sound.js';
 import { settings, formatKeyCode } from '../settings/settings.js';
 
@@ -37,7 +38,11 @@ export class HUD {
           <div class="pso-h-left"></div>
           <div class="pso-h-right"></div>
           <div class="pso-v-bot"></div>
-          <div class="pso-chevrons"><span>^</span><span>^</span><span>^</span></div>
+          <svg class="scope-center" viewBox="-20 -20 40 40" aria-hidden="true">
+            <path class="scope-chevron" d="M-6 7 L0 0 L6 7"/>
+            <path class="scope-fine" d="M-18 0h14 M4 0h14 M0 -18v14 M0 4v14"/>
+            <circle r="1"/>
+          </svg>
         </div>
         <div id="pso-breath" class="pso-breath">[SHIFT] — NAFASNI USHLAB TURISH</div>
       </div>
@@ -62,13 +67,21 @@ export class HUD {
           <div id="hud-objective" class="obj-text">VAZIFA: Kuzatuv postini tozalang</div>
           <div id="hud-wave-badge" class="nvg-badge on hidden"></div>
           <div id="hud-nvg-badge" class="nvg-badge">[N] TUNGI KO'RISH: O'CHIQ</div>
-          <div class="squad-cmd-hint">[F1/H] HUJUM · [F2/F] YOPING · [F3] SIROJ · [X] MI-24 · [M] XARITA</div>
+          <div class="squad-cmd-hint">[M] XARITA</div>
         </div>
 
         <!-- Yashirin razvedka (Stealth) va Zarba Yo'nalishi (Damage Arc) yoylari -->
         <div id="stealth-arc" class="stealth-arc hidden"></div>
         <div id="damage-arc" class="damage-arc hidden"></div>
 
+        <div class="vehicle-sight" aria-hidden="true">
+          <svg viewBox="0 0 160 160" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M18 80h43m38 0h43M80 20v37m0 46v36"/>
+            <path class="vs-tank" d="M70 85l10-9 10 9m-19 13h18m-14 8h10"/>
+            <circle class="vs-btr" cx="80" cy="80" r="10"/>
+            <circle cx="80" cy="80" r="1.6" fill="currentColor"/>
+          </svg>
+        </div>
         <!-- Markaziy Crosshair va Hitmarker -->
         <div id="hud-crosshair" class="crosshair">
           <span class="ch-line ch-top"></span>
@@ -344,7 +357,9 @@ export class HUD {
     this.el.flash.style.opacity = '0';
   }
 
-  update(dt, player) {
+  update(dt, player, sight = null) {
+    const optic = sight?.type || '';
+    if (this.root.dataset.vehicleSight !== optic) this.root.dataset.vehicleSight = optic;
     if (this.flashRemaining > 0) {
       this.flashRemaining = Math.max(0, this.flashRemaining - dt);
       const fade = this.flashRemaining / this.flashDuration;
@@ -421,6 +436,7 @@ export class HUD {
 
     const scoped = player.weapons.isScopeOverlayActive;
     this.el.psoScope.classList.toggle('hidden', !scoped);
+    this.el.psoScope.dataset.optic = w.opticType === 'acog' ? 'acog' : 'precision';
     if (scoped) {
       const bPct = Math.round((player.breathLeft / 4.0) * 100);
       this.el.psoBreath.textContent = player.holdingBreath
@@ -430,9 +446,11 @@ export class HUD {
 
     // Crosshair (Dinamik / Statik / Nuqta / O'chiq + Rang tanlovi) va Holo Red-Dot ADS
     const ads = player.weapons.adsT;
+    this.el.crosshair.style.visibility = ads > 0.35 ? 'hidden' : '';
     const holoEl = this.root.querySelector('#hud-holo-sight');
     if (holoEl) {
-      const showHolo = !scoped && ads > 0.35;
+      const showHolo = !scoped && ads > 0.55;
+      holoEl.dataset.iron = String(w.opticType === 'iron' && w.id !== 'm4');
       holoEl.style.opacity = showHolo ? Math.min(1, (ads - 0.35) * 2.2).toFixed(2) : '0';
       holoEl.classList.toggle('reddot-only', w.opticType === 'reddot' || (w.opticType === 'iron' && w.id !== 'm4'));
     }

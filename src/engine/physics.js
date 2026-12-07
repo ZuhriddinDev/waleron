@@ -364,26 +364,8 @@ export function traceBallisticRay(origin, dir, maxDist, colliders, {
     }
   }
 
-  // Relyef tepaliklari o'qni to'sishini ham aniq tekshirish
-  const step = 1.1;
-  for (let t = 0.9; t < maxDist; t += step) {
-    const px = origin.x + dir.x * t;
-    const py = origin.y + dir.y * t;
-    const pz = origin.z + dir.z * t;
-    if (checkCliffWalls && !activeTerrain.freeBounds) {
-      const cx = getCanyonCenterX(pz);
-      const hw = getCanyonHalfWidth(pz) + 18.0;
-      if (Math.abs(px - cx) > hw) {
-        hits.push({ t, collider: { tag: 'cliff' }, tag: 'cliff' });
-        break;
-      }
-    }
-    const gy = getTerrainHeight(px, pz);
-    if (py <= gy) {
-      hits.push({ t: Math.max(0.05, t - step * 0.4), collider: { tag: 'ground' }, tag: 'ground' });
-      break;
-    }
-  }
+  const surface = intersectTerrain(origin, dir, maxDist, checkCliffWalls);
+  if (surface) hits.push({ t: surface.t, collider: { tag: surface.tag }, tag: surface.tag });
 
   if (hits.length === 0) {
     return { blocked: false, damageScale: 1.0, firstHit: null, stopPoint: null };
@@ -435,46 +417,52 @@ export function traceBallisticRay(origin, dir, maxDist, colliders, {
 }
 
 /** Dunyo to'siqlari va relyef bilan birinchi nur kesishuvi */
-export function raycastWorld(origin, dir, maxDist, colliders, checkCliffWalls = true) {
+function intersectTerrain(origin, dir, limit, checkCliffs) {
+  for (let from = 0; from < limit;) {
+    const to = Math.min(from + 1.1, limit);
+    const x = origin.x + dir.x * to;
+    const z = origin.z + dir.z * to;
+    if (checkCliffs && !activeTerrain.freeBounds && Math.abs(x - getCanyonCenterX(z)) > getCanyonHalfWidth(z) + 18)
+      return { t: to, tag: 'cliff' };
+    if (origin.y + dir.y * to <= getTerrainHeight(x, z)) {
+      let lo = from, hi = to;
+      for (let i = 0; i < 9; i++) {
+        const mid = (lo + hi) / 2;
+        const ground = getTerrainHeight(origin.x + dir.x * mid, origin.z + dir.z * mid);
+        if (origin.y + dir.y * mid > ground) lo = mid;
+        else hi = mid;
+      }
+      return { t: hi, tag: 'ground' };
+    }
+    from = to;
+  }
+  return null;
+}
+
+export function raycastWorld(origin, dir, maxDist, colliders, checkCliffWalls = true, ignoreCollider = null) {
   let bestT = maxDist;
   let hitBox = null;
 
   for (let i = 0; i < colliders.length; i++) {
     const b = colliders[i];
-    if (b.noShoot || b.broken) continue;
+    if (b.noShoot || b.broken || ignoreCollider?.(b)) continue;
     const t = rayAABB(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, b, bestT);
-    if (t >= 0 && t < bestT) {
+    if (t >= 0 && t <= bestT) {
       bestT = t;
       hitBox = b;
     }
   }
 
-  const step = 1.2;
-  for (let t = 1.0; t < bestT; t += step) {
-    const px = origin.x + dir.x * t;
-    const py = origin.y + dir.y * t;
-    const pz = origin.z + dir.z * t;
-    if (checkCliffWalls && !activeTerrain.freeBounds) {
-      const cx = getCanyonCenterX(pz);
-      const hw = getCanyonHalfWidth(pz) + 18.0;
-      if (Math.abs(px - cx) > hw) {
-        bestT = t;
-        hitBox = { tag: 'cliff' };
-        break;
-      }
-    }
-    const gy = getTerrainHeight(px, pz);
-    if (py <= gy) {
-      bestT = t - step * 0.5;
-      hitBox = { tag: 'ground' };
-      break;
-    }
+  const surface = intersectTerrain(origin, dir, bestT, checkCliffWalls);
+  if (surface && (!hitBox || surface.t < bestT)) {
+    bestT = surface.t;
+    hitBox = { tag: surface.tag };
   }
 
   if (!hitBox) return null;
   return {
-    t: Math.max(0.05, bestT),
-    point: new THREE.Vector3().copy(origin).addScaledVector(dir, Math.max(0.05, bestT)),
+    t: bestT,
+    point: new THREE.Vector3().copy(origin).addScaledVector(dir, bestT),
     tag: hitBox.tag || 'rock',
     collider: hitBox,
   };

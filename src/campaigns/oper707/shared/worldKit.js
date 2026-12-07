@@ -457,15 +457,18 @@ export function buildSecretBunkerComplex(root, colliders, map) {
 
   // Ichki bo'lmalar:
   // 1) Kazarma va Qorovulxona (z = -95 .. -135)
-  addWall(-6.5, 2.2, -108, 12.0, 4.4, 0.7);
-  addWall(8.5, 2.2, -108, 8.5, 4.4, 0.7); // Eshik o'ngroqda
+  for (const z of [-108, -148]) {
+    // Barracks gallery and service aisle rejoin at the stores.
+    addWall(-11.6, 2.2, z, 3.4, 4.4, 0.7);
+    addWall(0, 2.2, z, 11.2, 4.4, 0.7);
+    addWall(11.6, 2.2, z, 3.4, 4.4, 0.7);
+  }
+  addWall(0, 2.2, -128, 0.6, 4.4, 20);
   map.addCrate(-8.5, -120, 2.2, 1.2, 1.2, 0, 0);
   map.addCrate(-4.5, -124, 2.2, 1.2, 1.2, 0, 0);
   map.addBarrel(6.5, -122, 0);
 
   // 2) Qurol-aslaha Ombori (z = -145 .. -185) — 1-portlatish nuqtasi!
-  addWall(-8.5, 2.2, -148, 8.5, 4.4, 0.7);
-  addWall(6.5, 2.2, -148, 12.0, 4.4, 0.7); // Eshik chaproqda
   map.addCrate(-9.0, -168, 2.6, 1.6, 1.5, 0, 0);
   map.addCrate(9.0, -168, 2.6, 1.6, 1.5, 0, 0);
   map.addBarrel(-6.2, -166, 0);
@@ -963,12 +966,12 @@ export function buildAirportTerminalInterior(root, colliders) {
   return {
     bombSpots: [
       new THREE.Vector3(-6.8, 1.18, -36),  // 1-bomba: Check-in peshtaxtasi
-      new THREE.Vector3(0, 0.76, -128),    // 2-bomba: Yuk karuseli o'rtasida
+      new THREE.Vector3(4.1, 0.74, -142),    // 2-bomba: Yuk karuseli o'rtasida
       new THREE.Vector3(0, 1.26, -226),    // 3-bomba: Gate A1 bosh peshtaxtasi
     ],
     civilianSpots: [
       new THREE.Vector3(8.5, 0, -28),
-      new THREE.Vector3(-8.8, 0, -118),
+      new THREE.Vector3(-10.3, 0, -116),
       new THREE.Vector3(9.2, 0, -196),
     ],
   };
@@ -977,7 +980,7 @@ export function buildAirportTerminalInterior(root, colliders) {
 /**
  * 9 VA 10-BOBLAR UCHUN: Shahar chekkasidagi yirik "KOMPANIYA" majmuasi va Shturm Eshigi!
  */
-export function buildCompanyHQBuilding(root, colliders, cz = -195, { closedBreachDoor = false } = {}) {
+export function buildCompanyHQBuilding(root, colliders, cz = -195, { closedBreachDoor = false, serviceExit = false } = {}) {
   const by = getTerrainHeight(0, cz);
   const cTex = pbr.concreteTextures(3, 3);
   const wTex = pbr.woodTextures(1, 1);
@@ -1009,7 +1012,15 @@ export function buildCompanyHQBuilding(root, colliders, cz = -195, { closedBreac
   addPart(0, 4.8, D / 2, 3.8, 2.8, 0.75, wallMat);
   addPart(0, H / 2, -D / 2, W, H, 0.75, wallMat);
   addPart(-W / 2, H / 2, 0, 0.75, H, D, wallMat);
-  addPart(W / 2, H / 2, 0, 0.75, H, D, wallMat);
+  let serviceDoor = null;
+  if (serviceExit) {
+    addPart(W / 2, H / 2, -15, 0.75, H, 8);
+    addPart(W / 2, H / 2, 5.5, 0.75, H, 27);
+    addPart(W / 2, (H + 3) / 2, -9.5, 0.75, H - 3, 3);
+    serviceDoor = addPart(W / 2, 1.5, -9.5, 0.4, 3, 3, steelMat, 'metal');
+  } else {
+    addPart(W / 2, H / 2, 0, 0.75, H, D, wallMat);
+  }
 
   // Shturm bilan portlatib ochiladigan temir eshik (10-bob uchun!)
   let breachDoor = null;
@@ -1040,6 +1051,7 @@ export function buildCompanyHQBuilding(root, colliders, cz = -195, { closedBreac
     doorWorldPos: new THREE.Vector3(0, by + 1.2, cz + D / 2 + 1.2),
     officeIntelPos: new THREE.Vector3(0, by + 1.1, cz - 13.5),
     breachDoor,
+    serviceDoor,
   };
 }
 
@@ -1102,7 +1114,10 @@ export function buildKartelResidence(root, colliders, cx = 0, cz = -265) {
   addBox(0, 4.9, D / 2, 4.8, 3.2, 0.75, stoneMat);
   addBox(0, H / 2, -D / 2, W, H, 0.75, stoneMat);
   addBox(-W / 2, H / 2, 0, 0.75, H, D, stoneMat);
-  addBox(W / 2, H / 2, 0, 0.75, H, D, stoneMat);
+  // East courtyard arcade enters behind the columns, alongside the front entrance.
+  addBox(W / 2, H / 2, -6.5, 0.75, H, 15, stoneMat);
+  addBox(W / 2, H / 2, 9.5, 0.75, H, 9, stoneMat);
+  addBox(W / 2, (H + 3) / 2, 3, 0.75, H - 3, 4, stoneMat);
 
   // Ichki ustunlar va pana mebellar
   for (const [px, pz] of [[-5.5, 6], [5.5, 6], [-5.5, -2], [5.5, -2]]) {

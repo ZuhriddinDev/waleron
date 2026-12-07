@@ -1,5 +1,11 @@
 import { getCamoTexture } from '../entities/operatorCamo.js';
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const rightElbow = new THREE.Vector3(0.21, -0.33, 0.46);
+const leftElbow = new THREE.Vector3(-0.25, -0.33, 0.43);
+const limbDirection = new THREE.Vector3();
+const limbAxis = new THREE.Vector3(0, 0, 1);
 import { assets } from '../engine/assets.js';
 import { pbr } from '../engine/pbr.js';
 import { sound } from '../audio/sound.js';
@@ -242,19 +248,20 @@ export function createM4Mesh(thirdPerson = false) {
     cyl(0.013, 0.013, 0.052, darkSteel, 0, 0.012, -0.60, 10);
 
     // EOTech uslubidagi Golografik Kollimator Pritsel (Y = 0.076)
+    const sightStart = grp.children.length;
     box(0.038, 0.018, 0.088, darkSteel, 0, 0.054, -0.05);
-    box(0.040, 0.036, 0.058, tanPoly, 0, 0.076, -0.05);
+    for (const side of [-1, 1]) box(0.003, 0.036, 0.058, tanPoly, side * 0.019, 0.076, -0.05);
+    box(0.041, 0.003, 0.058, tanPoly, 0, 0.094, -0.05);
     const glass = new THREE.Mesh(
       new THREE.PlaneGeometry(0.028, 0.024),
       new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.16, side: THREE.DoubleSide })
     );
     glass.position.set(0, 0.076, -0.05);
     grp.add(glass);
-    if (!thirdPerson) {
-      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0018, 6, 6), holoRed);
-      dot.position.set(0, 0.076, -0.052);
-      grp.add(dot);
-    }
+    const factorySight = new THREE.Group();
+    factorySight.name = 'factory_reflex';
+    factorySight.add(...grp.children.slice(sightStart));
+    grp.add(factorySight);
 
     // STANAG 30 o'qli kulrang po'lat magazin
     const mag = new THREE.Group();
@@ -666,15 +673,22 @@ function buildTacticalHand(isLeft, gloveMat, guardMat, watchFaceMat) {
   const hand = new THREE.Group();
   const side = isLeft ? 1 : -1;
 
-  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.060, 0.032, 0.078), gloveMat);
-  const knucklePlate = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.010, 0.026), guardMat);
+  const palm = new THREE.Mesh(new RoundedBoxGeometry(0.060, 0.032, 0.078, 2, 0.012), gloveMat);
+  const knucklePlate = new THREE.Mesh(new RoundedBoxGeometry(0.054, 0.011, 0.026, 2, 0.004), guardMat);
   knucklePlate.position.set(0, 0.018, -0.022);
   hand.add(palm, knucklePlate);
 
   for (let f = 0; f < 4; f++) {
-    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.0068, 0.032, 3, 6), gloveMat);
-    finger.rotation.x = 1.05;
-    finger.position.set(-0.021 + f * 0.014, -0.012, -0.044);
+    const x = side * (-0.021 + f * 0.014);
+    const length = [0.039, 0.043, 0.040, 0.033][f];
+    const extended = !isLeft && f === 0;
+    const path = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(x, 0.001, -0.026),
+      new THREE.Vector3(x, -0.003, -0.026 - length * 0.66),
+      new THREE.Vector3(x + side * 0.003, extended ? -0.009 : -0.021, -0.026 - length),
+      new THREE.Vector3(x + side * 0.006, extended ? -0.012 : -0.032, -0.026 - length * (extended ? 1.12 : 0.72)),
+    ]);
+    const finger = new THREE.Mesh(new THREE.TubeGeometry(path, 8, 0.0067, 8, false), gloveMat);
     hand.add(finger);
   }
   const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0075, 0.028, 3, 6), gloveMat);
@@ -785,7 +799,7 @@ export class FirstPersonWeapons {
     const guardMat = new THREE.MeshStandardMaterial({ color: 0x1e231e, roughness: 0.35, metalness: 0.72 });
     const watchFaceMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
 
-    const armGeo = new THREE.CylinderGeometry(0.033, 0.044, 0.42, 10);
+    const armGeo = new THREE.LatheGeometry([[0.032, -0.21], [0.035, -0.197], [0.034, -0.18], [0.041, -0.15], [0.039, -0.13], [0.047, -0.055], [0.044, -0.036], [0.048, 0.008], [0.045, 0.026], [0.049, 0.15], [0.047, 0.21]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
     armGeo.rotateX(Math.PI / 2);
     this.rArm = new THREE.Mesh(armGeo, sleeveMat);
     this.lArm = new THREE.Mesh(armGeo, sleeveMat);
@@ -891,16 +905,22 @@ export class FirstPersonWeapons {
         glb.name = `glb_${id}`;
         targetGroup.userData.hasGLB = true;
         // RPG-7 GLB ichidagi Ojiva (granata kallagi) tugaganda yashirinishi uchun bog'lab qo'yamiz
+        targetGroup.add(glb);
         if (id === 'rpg') {
           const warheadParts = [];
           glb.traverse((n) => {
             if (n.isMesh && /ojiva/i.test(n.name || '')) warheadParts.push(n);
           });
           targetGroup.userData.glbWarheadParts = warheadParts;
+          targetGroup.userData.roundTracks = warheadParts.map(node => {
+            const parent = node.parent;
+            const from = parent.worldToLocal(targetGroup.localToWorld(new THREE.Vector3(-0.09, -0.12, -0.24)));
+            const origin = parent.worldToLocal(targetGroup.localToWorld(new THREE.Vector3()));
+            return { node, rest: node.position.clone(), offset: from.sub(origin) };
+          });
           const curMag = this.weapons?.find((w) => w.id === 'rpg')?.mag ?? 1;
           for (const wp of warheadParts) wp.visible = curMag > 0;
         }
-        targetGroup.add(glb);
         const magazineName = id === 'vityaz' ? 'Mag' : id === 'sr3m' ? 'magaz' : null;
         const magazine = magazineName && glb.getObjectByName(magazineName);
         if (magazine) {
@@ -1265,7 +1285,7 @@ export class FirstPersonWeapons {
       m.visible = m === cur.mesh;
     }
     if (cur.id === 'rpg') {
-      cur.mesh.userData.mag.visible = cur.mag > 0;
+      cur.mesh.userData.mag.visible = !cur.mesh.userData.hasGLB && cur.mag > 0;
       if (cur.mesh.userData.glbWarheadParts) {
         for (const wp of cur.mesh.userData.glbWarheadParts) wp.visible = cur.mag > 0;
       }
@@ -1276,48 +1296,59 @@ export class FirstPersonWeapons {
   }
 
   _limbBetween(mesh, a, b) {
-    const dir = new THREE.Vector3().subVectors(b, a);
+    const dir = limbDirection.subVectors(b, a);
     const len = dir.length();
     mesh.position.copy(a).add(b).multiplyScalar(0.5);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.normalize());
+    mesh.quaternion.setFromUnitVectors(limbAxis, dir.normalize());
     mesh.scale.set(1, 1, len / 0.42);
   }
 
   _placeHands(magDrop = 0, boltReach = 0) {
     const id = this.current.id;
+    const right = this.rHand.position;
+    const left = this.lHand.position;
     const isPistol = id === 'pm';
     const rPos = isPistol
-      ? new THREE.Vector3(0, -0.052, 0.016)
+      ? right.set(0, -0.052, 0.016)
       : id === 'rpg'
-        ? new THREE.Vector3(0, -0.072, -0.08)
-        : new THREE.Vector3(0, -0.072, 0.052);
+        ? right.set(0, -0.072, -0.08)
+        : right.set(0, -0.072, 0.052);
 
-    const baseZ = (id === 'svd' || id === 'sniper' || id === 'pkm' || id === 'shotgun') ? -0.30 : -0.25;
+    const baseZ = (id === 'svd' || id === 'sniper' || id === 'pkm' || id === 'pkp' || id === 'orsis' || id === 'shotgun') ? -0.30 : (id === 'aksu' || id === 'vityaz' || id === 'sr3m') ? -0.19 : -0.25;
     const lPos = isPistol
-      ? new THREE.Vector3(-0.012, -0.058 - magDrop * 0.18, 0.022)
+      ? left.set(-0.012, -0.058 - magDrop * 0.18, 0.022)
       : id === 'rpg'
-        ? new THREE.Vector3(-0.012, -0.065 - magDrop * 0.18, -0.26 - magDrop * 0.16)
-        : new THREE.Vector3(
+        ? left.set(-0.012, -0.065 - magDrop * 0.18, -0.26 - magDrop * 0.16)
+        : left.set(
             -0.014 - magDrop * 0.02 + boltReach * 0.045,
             -0.030 - magDrop * 0.22 + boltReach * 0.05,
             baseZ + magDrop * 0.12 + boltReach * 0.17
           );
 
     // The GLB replaces the weapon only. Keep its separate hands in the same viewmodel.
+    rPos.x += isPistol ? 0.016 : 0.021;
     if (this.current.mesh.userData.hasGLB) {
-      rPos.x += isPistol ? 0.012 : 0.025;
       rPos.y -= 0.015;
       lPos.x -= isPistol ? 0.01 : 0.025;
       lPos.y -= 0.018;
       if (id === 'orsis' || id === 'pkp') lPos.z -= 0.045;
     }
 
-    this.rHand.position.copy(rPos);
-    this.rHand.rotation.set(0.24, 0, 0);
-    this.lHand.position.copy(lPos);
-    this.lHand.rotation.set(0.15 - magDrop * 0.4, 0.35, -0.45);
-    this._limbBetween(this.rArm, rPos, new THREE.Vector3(0.21, -0.33, 0.46));
-    this._limbBetween(this.lArm, lPos, new THREE.Vector3(-0.25, -0.33, 0.43));
+    const grip = this.current.mesh.userData.supportGrip;
+    const contact = (1 - magDrop) * (1 - boltReach);
+    if (grip && !isPistol) {
+      lPos.x += (grip.x - 0.018 - lPos.x) * contact;
+      lPos.y += (grip.y - 0.055 - lPos.y) * contact;
+      lPos.z += (grip.z + 0.018 - lPos.z) * contact;
+    } else if (isPistol) {
+      lPos.x = rPos.x - 0.033;
+      lPos.z = rPos.z + 0.012 - boltReach * 0.10;
+    }
+    this.rHand.rotation.set(isPistol ? 0.55 : 0.69, -0.16, 0.75);
+    this.lHand.rotation.set(0.28 - magDrop * 0.48, 0.40 + boltReach * 0.25,
+      isPistol ? -0.92 : grip ? -0.85 : -1.25);
+    this._limbBetween(this.rArm, rPos, rightElbow);
+    this._limbBetween(this.lArm, lPos, leftElbow);
   }
 
   toggleFireMode() {
@@ -1339,7 +1370,6 @@ export class FirstPersonWeapons {
     this.reloadLeft = this.activeReloadDuration;
     this.reloadStage = 0;
     sound.reloadStep('out');
-    sound.playCombatCallout?.('tac_tarpeda_reload', null, 12000);
     return true;
   }
 
@@ -1455,7 +1485,7 @@ export class FirstPersonWeapons {
       this.reloadLeft -= dt;
       const rDur = this.activeReloadDuration || w.reloadTime;
       reloadProgress = 1 - Math.max(0, this.reloadLeft) / rDur;
-      if (this.reloadStage === 0 && reloadProgress > 0.54) {
+      if (this.reloadStage === 0 && reloadProgress > (w.id === 'rpg' ? 0.72 : 0.54)) {
         this.reloadStage = 1;
         sound.reloadStep('in');
         // Yangi magazin joyiga o'tirgan lahzada o'q hisoblagichi animatsiya bilan sinxron yangilanadi!
@@ -1463,15 +1493,9 @@ export class FirstPersonWeapons {
         const take = Math.min(needed, w.reserve);
         w.mag += take;
         w.reserve -= take;
-        if (w.id === 'rpg') {
-          w.mesh.userData.mag.visible = w.mag > 0;
-          if (w.mesh.userData.glbWarheadParts) {
-            for (const wp of w.mesh.userData.glbWarheadParts) wp.visible = w.mag > 0;
-          }
-        }
       } else if (this.reloadStage === 1 && reloadProgress > 0.80) {
         this.reloadStage = 2;
-        sound.reloadStep('bolt');
+        if (w.id !== 'rpg') sound.reloadStep('bolt');
       }
       if (this.reloadLeft <= 0) {
         this.reloadLeft = 0;
@@ -1512,8 +1536,8 @@ export class FirstPersonWeapons {
     this.kickPitch *= Math.exp(-14 * dt);
     this.kickRoll *= Math.exp(-18 * dt);
 
-    const targetSwayX = Math.max(-0.045, Math.min(0.045, -lookDX * 0.00072)) * (1 - this.adsT * 0.78);
-    const targetSwayY = Math.max(-0.045, Math.min(0.045, lookDY * 0.00072)) * (1 - this.adsT * 0.78);
+    const targetSwayX = Math.max(-0.045, Math.min(0.045, -lookDX * 0.00072)) * (1 - this.adsT * 0.94);
+    const targetSwayY = Math.max(-0.045, Math.min(0.045, lookDY * 0.00072)) * (1 - this.adsT * 0.94);
     this.swayX += (targetSwayX - this.swayX) * (1 - Math.exp(-11 * dt));
     this.swayY += (targetSwayY - this.swayY) * (1 - Math.exp(-11 * dt));
 
@@ -1527,6 +1551,7 @@ export class FirstPersonWeapons {
 
     this.slideT = (this.slideT || 0) + ((sliding ? 1 : 0) - (this.slideT || 0)) * (1 - Math.exp(-14 * dt));
 
+    w.adsPos.y = -(w.mesh.userData.sightY ?? -w.adsPos.y);
     this.holder.position.lerpVectors(w.hipPos, w.adsPos, this.adsT);
     // MW2019 High-Ready Taktik Sprint + Slide Canted Aim
     this.holder.position.x += bobX + this.swayX + this.sprintT * 0.045 - this.slideT * 0.045;
@@ -1590,7 +1615,22 @@ export class FirstPersonWeapons {
     const magY0 = ud.magY0 ?? (ud.magY0 = ud.mag.position.y);
     const boltZ0 = ud.boltZ0 ?? (ud.boltZ0 = ud.bolt.position.z);
 
-    if (reloadProgress >= 0) {
+    if (w.id === 'rpg') {
+      const moving = reloadProgress >= 0;
+      const lift = moving ? Math.sin(Math.PI * reloadProgress) : 0;
+      const offset = moving ? 1 - THREE.MathUtils.smoothstep(reloadProgress, 0.22, 0.72) : 0;
+      const visible = moving ? reloadProgress >= 0.17 : w.mag > 0;
+      for (const track of ud.roundTracks || []) {
+        track.node.position.copy(track.rest).addScaledVector(track.offset, offset);
+        track.node.visible = visible;
+      }
+      ud.mag.visible = !ud.hasGLB && visible;
+      ud.mag.position.y = magY0 - offset * 0.12;
+      ud.mag.position.z = -0.45 - offset * 0.24;
+      this.holder.position.y -= lift * 0.035;
+      rz += lift * 0.14;
+      this._placeHands(lift, 0);
+    } else if (reloadProgress >= 0) {
       const tilt = Math.sin(Math.min(1, reloadProgress / 0.85) * Math.PI);
       this.holder.position.y -= tilt * 0.065;
       rx += tilt * 0.26;

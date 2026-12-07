@@ -347,7 +347,7 @@ export class Enemy {
     this.state = 'COMBAT';
     this.combatSubState = 'RETREAT';
     this.crouched = false;
-    this.fireCooldown = Math.max(this.fireCooldown, 0.85);
+    this.fireCooldown = Math.max(this.fireCooldown, 0.95);
   }
 
   eyePos(out) {

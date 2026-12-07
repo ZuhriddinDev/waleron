@@ -56,4 +56,62 @@ export function buildChapterGroundDetail(root, part) {
     detail.setColorAt(index, tint.setScalar(0.82 + 0.15 * jitter));
   }
   root.add(detail);
+  buildSurfaceMarks(root, part, followCanyon, lanes);
+}
+
+// Marks share a single batch per map. Short runs leave the authored routes readable.
+function buildSurfaceMarks(root, part, followCanyon, lanes) {
+  const kinds = [null, 'tread', 'boot', 'boot', 'stripe', 'tread', 'tread',
+    'rubber', 'guide', 'rubber', 'stripe', 'boot', 'tread'];
+  const kind = kinds[part];
+  const painted = kind === 'guide' || kind === 'stripe';
+  const material = new THREE.MeshStandardMaterial({
+    color: painted ? (part === 8 ? 0x5eafb2 : 0xcbaa57) : part === 3 ? 0xa2b9c6 : 0x564e40,
+    roughness: kind === 'rubber' ? 0.76 : 0.96, polygonOffset: true, polygonOffsetFactor: -2,
+  });
+  const geometry = kind === 'boot' ? new THREE.CylinderGeometry(0.5, 0.48, 1, 8) : new THREE.BoxGeometry();
+  const poses = [];
+  const pose = new THREE.Object3D();
+  function mark(x, z, width, length, yaw) {
+    const y = getTerrainHeight(x, z);
+    const dx = (getTerrainHeight(x + 0.2, z) - getTerrainHeight(x - 0.2, z)) / 0.4;
+    const dz = (getTerrainHeight(x, z + 0.2) - getTerrainHeight(x, z - 0.2)) / 0.4;
+    pose.position.set(x, y + (painted || kind === 'rubber' ? 0.064 : 0.022), z);
+    pose.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, new THREE.Vector3(-dx, 1, -dz).normalize());
+    pose.rotateY(yaw);
+    pose.scale.set(width, 0.005, length);
+    pose.updateMatrix();
+    poses.push(pose.matrix.clone());
+  }
+  for (const [offset, start, length] of lanes) {
+    for (let i = 0; i < Math.min(length, 26); i++) {
+      const z = start - i * 0.74;
+      const x = offset + (followCanyon ? getCanyonCenterX(z) : 0) + 1.4;
+      if (kind === 'boot') {
+        const foot = x + Math.sin(i * 0.28) * 0.33 + (i % 2 ? 0.11 : -0.11);
+        mark(foot, z, 0.115, 0.18, 0.08);
+        mark(foot + 0.009, z + 0.14, 0.085, 0.085, 0.08);
+      } else if (painted) {
+        if (i % 6 === 0) {
+          mark(x - 0.12, z, 0.09, 0.45, 0.61);
+          mark(x + 0.12, z, 0.09, 0.45, -0.61);
+        }
+      } else {
+        for (const side of [-1, 1]) {
+          mark(x + side * 0.91 + 0.25 * Math.sin(i * 0.12), z,
+            kind === 'rubber' ? 0.15 : 0.38, kind === 'rubber' ? 0.72 : 0.12,
+            kind === 'rubber' ? 0 : side * 0.27);
+        }
+      }
+    }
+  }
+  const marks = new THREE.InstancedMesh(geometry, material, poses.length);
+  marks.name = `chapter_${part}_surface_marks`;
+  marks.receiveShadow = true;
+  const tint = new THREE.Color();
+  poses.forEach((matrix, i) => {
+    marks.setMatrixAt(i, matrix);
+    marks.setColorAt(i, tint.setScalar(0.76 + 0.17 * Math.sin(i * 0.89)));
+  });
+  root.add(marks);
 }

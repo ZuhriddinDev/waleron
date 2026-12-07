@@ -796,7 +796,7 @@ function getAttachmentMaterials() {
     mattePoly: new THREE.MeshStandardMaterial({ color: 0x20252b, metalness: 0.16, roughness: 0.68 }),
     tanPoly: new THREE.MeshStandardMaterial({ color: 0x8b7759, metalness: 0.18, roughness: 0.62 }),
     brass: new THREE.MeshStandardMaterial({ color: 0xd4a238, metalness: 0.92, roughness: 0.22 }),
-    lensBlue: new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.26, side: THREE.DoubleSide }),
+    lensBlue: new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide }),
     lensRuby: new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.34, side: THREE.DoubleSide }),
     redGlow: new THREE.MeshBasicMaterial({ color: 0xff2e2e }),
     greenGlow: new THREE.MeshBasicMaterial({ color: 0x22ff66 }),
@@ -821,28 +821,23 @@ function buildOpticMesh3D(opticId) {
   railBase.position.set(0, -0.004, 0);
   g.add(railBase);
 
-  if (opticId === 'reddot') {
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.030, 0.026, 0.048), m.anodized);
-    hood.position.set(0, 0.013, 0);
-    const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.022, 0.019), m.lensBlue);
-    lens.position.set(0, 0.014, -0.018);
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0016, 8, 8), m.redGlow);
-    dot.position.set(0, 0.014, -0.016);
-    g.add(hood, lens, dot);
-    g.userData.sightOffset = 0.015;
-  } else if (opticId === 'holo') {
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.032, 0.064), m.mattePoly);
-    body.position.set(0, 0.015, 0);
-    const shield = new THREE.Mesh(new THREE.BoxGeometry(0.041, 0.034, 0.044), m.anodized);
-    shield.position.set(0, 0.016, 0.002);
-    const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.026, 0.021), m.lensBlue);
-    lens.position.set(0, 0.017, -0.012);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.0045, 0.0056, 16), m.redGlow);
-    ring.position.set(0, 0.017, -0.011);
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0012, 6, 6), m.redGlow);
-    dot.position.set(0, 0.017, -0.011);
-    g.add(body, shield, lens, ring, dot);
-    g.userData.sightOffset = 0.018;
+  if (opticId === 'reddot' || opticId === 'holo') {
+    const holo = opticId === 'holo';
+    const width = holo ? 0.041 : 0.030;
+    const height = holo ? 0.034 : 0.027;
+    const depth = holo ? 0.046 : 0.034;
+    const frame = new THREE.BoxGeometry(0.003, height, depth);
+    for (const side of [-1, 1]) {
+      const pillar = new THREE.Mesh(frame, m.anodized);
+      pillar.position.set(side * (width - 0.003) / 2, height / 2, 0);
+      g.add(pillar);
+    }
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(width, 0.003, depth), m.anodized);
+    bridge.position.y = height;
+    const lens = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.006, height - 0.002), m.lensBlue);
+    lens.position.set(0, height / 2, -depth / 3);
+    g.add(bridge, lens);
+    g.userData.sightOffset = height / 2;
   } else if (opticId === 'acog') {
     const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.015, 0.145, 14), m.anodized);
     tube.rotation.x = Math.PI / 2;
@@ -1016,15 +1011,27 @@ export function applyAttachments3D(weaponGroup, weaponId, customConfig = null, o
   const attRoot = new THREE.Group();
   attRoot.name = 'gunsmith_attachments_root';
 
-  let sightExtraY = 0;
+  const factorySight = weaponGroup.getObjectByName('factory_reflex');
+  if (factorySight) factorySight.visible = !weaponGroup.userData.hasGLB && cfg.optic === 'iron';
+  let sightHeight = weaponGroup.userData.baseSightY;
+  weaponGroup.userData.supportGrip = null;
   let tipDeltaZ = 0;
 
   // 1. OPTIKA
   if (meta.allowedCats.includes('optic') && cfg.optic && cfg.optic !== 'iron') {
     const opticMesh = buildOpticMesh3D(cfg.optic);
     opticMesh.position.fromArray(meta.mounts.optic);
+    // Imported receivers include their own sights. Lift the new window above them.
+    if (weaponGroup.userData.hasGLB && !isPistol) {
+      const riserHeight = 0.023;
+      const riser = new THREE.Mesh(new THREE.BoxGeometry(0.030, riserHeight, 0.054), getAttachmentMaterials().anodized);
+      riser.position.copy(opticMesh.position);
+      riser.position.y += riserHeight / 2;
+      opticMesh.position.y += riserHeight;
+      attRoot.add(riser);
+    }
     attRoot.add(opticMesh);
-    sightExtraY = opticMesh.userData.sightOffset || 0;
+    sightHeight = opticMesh.position.y + opticMesh.userData.sightOffset;
   }
 
   // 2. STVOL UCHI
@@ -1041,6 +1048,7 @@ export function applyAttachments3D(weaponGroup, weaponId, customConfig = null, o
     const underMesh = buildUnderbarrelMesh3D(cfg.underbarrel, isPistol);
     underMesh.position.fromArray(meta.mounts.underbarrel);
     attRoot.add(underMesh);
+    if (cfg.underbarrel === 'tac_grip') weaponGroup.userData.supportGrip = underMesh.position;
   }
 
   // 4. MAGAZIN QO'SHIMCHASI
@@ -1060,7 +1068,7 @@ export function applyAttachments3D(weaponGroup, weaponId, customConfig = null, o
     weaponGroup.userData.muzzle.position.z = weaponGroup.userData.baseMuzzleZ + tipDeltaZ;
   }
   if (weaponGroup.userData && weaponGroup.userData.baseSightY !== undefined) {
-    weaponGroup.userData.sightY = weaponGroup.userData.baseSightY + sightExtraY;
+    weaponGroup.userData.sightY = sightHeight;
   }
 
   // 5. KAMUFLYAJ VA HARBIY QOPLAMA (GLB va Protsedural materiallarni xavfsiz bo'yash!)

@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import {
   getTerrainHeight,
+  getActiveTerrainConfig,
   getCanyonCenterX,
   getCanyonHalfWidth,
 } from '../engine/physics.js';
+import { chapterTrack } from './chapterTracks.js';
 import { pbr } from '../engine/pbr.js';
 import { envPBR } from './pbrTextures.js';
 
@@ -174,13 +176,20 @@ export function buildHeightmapTerrain(root, {
   const roadFactors = new Float32Array(vCount);
   const rutFactors = new Float32Array(vCount);
 
+  const bounds = getActiveTerrainConfig().freeBounds;
+  let track = null;
   for (let i = 0; i < vCount; i++) {
     const vx = pos.getX(i);
     const vz = pos.getZ(i);
     const cx = getCanyonCenterX(vz);
     const hw = getCanyonHalfWidth(vz);
     const distCenter = Math.abs(vx - cx);
-    const distOut = distCenter - hw;
+    // Rectangular maps also have walkable side yards beyond the canyon width.
+    const distOut = bounds
+      ? Math.max(bounds.minX - vx, vx - bounds.maxX, bounds.minZ - vz, vz - bounds.maxZ)
+      : distCenter - hw;
+    if (i % (actualSegX + 1) === 0) track = chapterTrack(partNum, vz);
+    const branchDist = track ? Math.abs(vx - cx - track.offset) : Infinity;
 
     let vy = getTerrainHeight(vx, vz);
 
@@ -188,12 +197,17 @@ export function buildHeightmapTerrain(root, {
     const rutDist = Math.min(Math.abs(vx - (cx - 1.18)), Math.abs(vx - (cx + 1.18)));
     if (distOut < -1.4 && rutDist < 0.58) {
       const rk = 1 - rutDist / 0.58;
-      vy -= rk * 0.048;
+      // Ruts change the shading only, keeping the walkable mesh on its collision surface.
       rutFactors[i] = rk;
     }
 
     if (distCenter < 4.2 && distOut < -0.5) {
       roadFactors[i] = 1 - THREE.MathUtils.clamp((distCenter - 1.9) / 2.3, 0, 1);
+    }
+
+    if (track && distOut <= 0) {
+      const branch = 1 - THREE.MathUtils.smoothstep(branchDist, track.width * 0.55, track.width);
+      roadFactors[i] = Math.max(roadFactors[i], branch);
     }
 
     // Xarita chetlarida tabiiy qatlamli tog' qoyalari (sun'iy devorlarni 100% yopadi!)
@@ -203,7 +217,8 @@ export function buildHeightmapTerrain(root, {
         Math.cos(vz * 0.33 - vx * 0.27) * 1.65 +
         Math.sin(vz * 0.06 - vx * 0.09) * 2.4;
       const terrace = Math.floor(distOut * 0.42) * 0.62;
-      vy += Math.min(44, distOut * cliffRise + crag + terrace);
+      const edgeBlend = THREE.MathUtils.smoothstep(distOut, 0, 3.5);
+      vy += edgeBlend * Math.max(0, Math.min(44, distOut * cliffRise + crag + terrace));
       cliffFactors[i] = Math.min(1, distOut / 4.2);
     }
 
@@ -234,7 +249,8 @@ export function buildHeightmapTerrain(root, {
     const rockMix = Math.max(cliffFactors[i], slopeRock);
 
     if (roadFactors[i] > 0.02 && rockMix < 0.25) {
-      tmpCol.copy(dryGrassCol).lerp(dirtRoadCol, roadFactors[i]);
+      const trackColor = snow ? snowPeakCol : dirtRoadCol;
+      tmpCol.copy(baseCol).lerp(trackColor, roadFactors[i] * (snow ? 0.58 : 0.88));
       if (rutFactors[i] > 0.02) {
         tmpCol.lerp(rutDarkCol, rutFactors[i] * 0.58);
       }
@@ -266,9 +282,9 @@ export function buildHeightmapTerrain(root, {
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
-    map: dirtPBR.map,
+    map: snow ? null : dirtPBR.map,
     normalMap: dirtPBR.normalMap,
-    normalScale: new THREE.Vector2(0.88, 0.88),
+    normalScale: new THREE.Vector2(1, 1).multiplyScalar(snow ? 0.32 : 0.88),
     roughnessMap: dirtPBR.roughnessMap,
     roughness: 0.94,
     metalness: 0.02,

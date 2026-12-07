@@ -6,7 +6,6 @@ import { settings } from '../settings/settings.js';
 /**
  * Birinchi shaxs O'yinchi Kontrolleri:
  * WASD, Shift (Sprint yoki SVD optikasida Nafas ushlash), C/Ctrl Crouch, Space Jump,
- * Q (F-1 Granata), G (Hujumga buyrug'i), F (Yoping buyrug'i), N (NVG), 1/2 Qurol almashtirish.
  */
 export class Player {
   constructor(input, weapons, grenades) {
@@ -397,10 +396,6 @@ export class Player {
     if (inp.wasPressed(kb.flash)) this.grenades.beginThrow('flash');
     if (inp.wasPressed('KeyV')) this.grenades.beginThrow('smoke');
     const throwing = this.grenades.pendingThrow && this.grenades.updateThrow(dt, this.camera.position, this.getAimDirection(), colliders);
-    if (inp.wasPressed(kb.cmdAttack) || inp.wasPressed('F1')) callbacks.onCommandAttack?.();
-    if (inp.wasPressed(kb.cmdCover) || inp.wasPressed('F2')) callbacks.onCommandCover?.();
-    if (inp.wasPressed('F3')) callbacks.onCommandSniperFocus?.();
-    if (inp.wasPressed('KeyX')) callbacks.onCallAirstrike?.();
     if (inp.wasPressed(kb.nvg)) {
       this.nvg = !this.nvg;
       sound.nvgToggle(this.nvg);

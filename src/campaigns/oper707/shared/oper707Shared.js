@@ -1,5 +1,5 @@
 import { buildChapterGroundDetail } from './ChapterGroundDetail.js';
-import { buildChapterArchitecture } from './ChapterArchitecture.js';
+import { buildChapterArchitecture, markRoutePoint } from './ChapterArchitecture.js';
 import { addMissionAtmosphere } from './MissionAtmosphere.js';
 import { buildVolumetricAtmosphere } from './VolumetricAtmosphere.js';
 import { buildTacticalLevelProps } from './TacticalLevelProps.js';
@@ -193,10 +193,15 @@ export class Oper707MissionBase {
       this.atmosphere = this.biomeDirector.skyDome;
     }
     this.volumetricAtmosphere = buildVolumetricAtmosphere(this.root, this.partNum);
+    this.volumetricAtmosphere.setQuality(gfxQuality);
   }
 
   get enemies() {
     return this.spawner.enemies;
+  }
+
+  routePoint(x, z, label, facing = 0) {
+    return markRoutePoint(this.root, this.map, x, z, label, facing);
   }
 
   addInteractable({ pos, radius = 3.4, label, onUse }) {
@@ -220,16 +225,6 @@ export class Oper707MissionBase {
     for (const e of this.enemies) e.holdFire = true;
 
     const meta = OPER707_MISSIONS.find((m) => m.id === this.id) || {};
-    const missionName = this.partNum === 0
-      ? `PROLOG: ${(meta.title || 'SARIOSIYO YO‘LI').toUpperCase()}`
-      : (meta.title ? `${this.partNum}-BOB: ${meta.title.toUpperCase()}` : this.title);
-    const locationName = meta.region || this.briefingLines?.[0] || 'MAXSUS AMALIYOT HUDUDI';
-    const operationName = this.partNum === 0 ? 'YOZ 2000 // SARIOSIYO' : `OPER 707 // ${String(this.partNum).padStart(2, '0')}-BOB`;
-    const primaryObj = this.hud?.el?.obj?.textContent || this.briefingLines?.[2] || this.briefingLines?.[1] || 'JANGOVAR VAZIFANI BAJARING';
-    const squadNames = this.includeAliInSquad
-      ? 'TARPEDA · KAPITAN ALI · SIROJ PO‘LATOV'
-      : 'TARPEDA · SIROJ PO‘LATOV · MAYOR AKROM (ALOQA)';
-
     const finishIntro = (skipped = false) => {
       if (!this.inBriefing) return;
       this.inBriefing = false;
@@ -253,12 +248,7 @@ export class Oper707MissionBase {
     this._finishBriefingFn = finishIntro;
 
     this.ui.showBriefingOverlay({
-      title: missionName,
-      location: locationName,
-      operation: operationName,
-      objective: primaryObj,
-      squad: squadNames,
-      lines: this.briefingLines,
+      chapter: meta,
       onLaunchPressed: () => finishIntro(true),
     });
 
@@ -343,7 +333,21 @@ export class Oper707MissionBase {
     if (this.inBriefing) return this.briefingCamera;
     if (this.cutsceneCamera) return this.cutsceneCamera;
     if (this.vehicles.controlled) {
-      this.vehicles.controlled.updateCamera(this.player.camera);
+      const vehicle = this.vehicles.controlled;
+      if (!vehicle.thirdPersonCam) {
+        const camera = this.sightCamera ??= new THREE.PerspectiveCamera();
+        const base = this.player.camera;
+        const fov = Math.min(base.fov, vehicle.type === 'tank' ? 40 : 52);
+        if (camera.aspect !== base.aspect || camera.fov !== fov || camera.far !== base.far) {
+          Object.assign(camera, { aspect: base.aspect, fov, near: base.near, far: base.far });
+          camera.updateProjectionMatrix();
+        }
+        vehicle.mesh.userData.muzzle.getWorldPosition(camera.position);
+        camera.rotation.set(vehicle.gunPitch, vehicle.yaw + vehicle.turretYaw, 0, 'YXZ');
+        camera.translateZ(-0.18);
+        return camera;
+      }
+      vehicle.updateCamera(this.player.camera);
     }
     return this.player.camera;
   }
@@ -527,7 +531,7 @@ export class Oper707MissionBase {
     if (!this.vehicles.controlled || !this.vehicles.controlled.carryingSquad) {
       this.squad.update(dt, this.player, this.enemies, this.colliders, (e) => {
         this.onEnemyKilled(e, { headshot: false, byPlayer: false });
-      });
+      }, this.vehicles.controlled || this.inBriefing || this.cutsceneCamera ? null : this.hud.objectivePos);
     }
 
     this._onUpdateMission(dt, worldTime, enemyCallbacks);

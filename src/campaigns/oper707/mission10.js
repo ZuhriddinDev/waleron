@@ -5,6 +5,7 @@ import { Oper707MissionBase } from './shared/oper707Shared.js';
 import {
   buildUrbanBoulevard,
   addCityBlockBuilding,
+  addUrbanVehicle,
   buildCompanyHQBuilding,
 } from './shared/worldKit.js';
 import { sound } from '../../audio/sound.js';
@@ -68,6 +69,7 @@ export class Oper707Mission10 extends Oper707MissionBase {
     this.root.add(hemi, moon);
 
     this.map = createMapHelpers(this.root, this.colliders, {
+      partNum: this.partNum,
       rockColor: 0x475569,
       cliffColor: 0x334155,
     });
@@ -87,7 +89,9 @@ export class Oper707Mission10 extends Oper707MissionBase {
     addCityBlockBuilding(this.root, this.colliders, 26, -165, 12, 12, 22, 0x334155);
 
     // Kompaniya Bosh Binosi (z = -195, D = 38 -> eshik z = -176 da!)
-    this.hq = buildCompanyHQBuilding(this.root, this.colliders, -195, { closedBreachDoor: true });
+    this.hq = buildCompanyHQBuilding(this.root, this.colliders, -195, { closedBreachDoor: true, serviceExit: true });
+    this.pickupPos = this.routePoint(16.6, -155, 'XIZMAT TRANSPORTI', Math.PI);
+    addUrbanVehicle(this.root, this.colliders, 16.6, -151, 0, 'van');
 
     // Eshikka yopishtiriladigan portlovchi shturm paketi ko'rinishi
     this.chargeMesh = new THREE.Mesh(
@@ -133,6 +137,13 @@ export class Oper707Mission10 extends Oper707MissionBase {
   _onEnterSector(sector) {
     this.interactables = [];
     this._officeReady = false;
+    this.intelSecured = false;
+    this.laptop.visible = true;
+    const door = this.hq.serviceDoor;
+    if (door) {
+      door.mesh.visible = true;
+      door.col.noSolid = door.col.noShoot = false;
+    }
 
     if (sector === 1) {
       // 1-BOSQICH: Eshikka Shturm Zaryadini O'rnatish (Breaching Entry) va 1-Zalni Tozalash!
@@ -243,7 +254,10 @@ export class Oper707Mission10 extends Oper707MissionBase {
           this.laptop.visible = false;
           sound.objectiveComplete();
           this.hud.showToast('MANZIL ANIQLANDI: CHEKKA TOG‘ QISHLOG‘I!');
-          this.hud.setObjective('10-BOB YAKUNLANDI — TOG‘ QISHLOG‘IGA TAYYORGARLIK');
+          const door = this.hq.serviceDoor;
+          door.mesh.visible = false;
+          door.col.noSolid = door.col.noShoot = true;
+          this.hud.setObjective('JURNALNI FURGONGA OLIB BORING — ARXIVNING YON ESHIGI OCHILDI', this.pickupPos);
 
           this.radio.play([
             {
@@ -260,7 +274,10 @@ export class Oper707Mission10 extends Oper707MissionBase {
             },
           ]);
 
-          this.completeMission(11.4, 'ANIQLANGAN MANZIL', 'CHEKKA TOG‘ QISHLOG‘I');
+          this.addInteractable({
+            pos: this.pickupPos, radius: 3.4, label: 'JURNAL BILAN QISHLOQQA JO‘NASH',
+            onUse: () => this.completeMission(0.7, 'ANIQLANGAN MANZIL', 'CHEKKA TOG‘ QISHLOG‘I'),
+          });
         },
       });
     }

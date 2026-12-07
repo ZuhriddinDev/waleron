@@ -95,6 +95,7 @@ export class Oper707Mission1 extends Oper707MissionBase {
     this.root.add(hemi, sun);
 
     this.map = createMapHelpers(this.root, this.colliders, {
+      partNum: this.partNum,
       rockColor: 0x4f5866,
       cliffColor: 0x39424f,
       leafColor: 0x1e3b27,
@@ -203,10 +204,10 @@ export class Oper707Mission1 extends Oper707MissionBase {
     this.intelFolder = folder;
     this.intelPos = new THREE.Vector3(postCx, postY + 0.95, -289.2);
 
-    const relayZ = -315;
-    const relayX = getCanyonCenterX(relayZ) + 5;
+    const relayZ = -251;
+    const relayX = getCanyonCenterX(relayZ) + 9;
     const relayY = getTerrainHeight(relayX, relayZ);
-    this.relayPos = new THREE.Vector3(relayX, relayY, relayZ);
+    this.relayPos = this.routePoint(relayX, relayZ, 'TOG‘ RELESI');
     const relay = new THREE.Mesh(
       new THREE.BoxGeometry(0.72, 1.22, 0.48),
       new THREE.MeshStandardMaterial({ color: 0x394349, metalness: 0.45, roughness: 0.58 }),
@@ -445,7 +446,7 @@ export class Oper707Mission1 extends Oper707MissionBase {
           this.intelFolder.visible = false;
           sound.objectiveComplete();
           this.hud.showToast('MAXFIY XARITA VA ALOQA KODLARI QO‘LGA KIRITILDI!');
-          this.hud.setObjective('XARITANI TOG‘DAGI ALOQA TERMINALIDAN YUBORING', this.relayPos);
+          this.hud.setObjective('POSTDAN QAYTIB, YONBAG‘IRDAGI RELE ORQALI XARITANI YUBORING', this.relayPos);
 
           this.radio.play([
             { delay: 250, speaker: 'TARPEDA', text: 'Hujjatlar qo‘limda. Dara ichida aloqa uzilib qoldi.', dur: 3.8 },

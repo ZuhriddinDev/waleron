@@ -76,6 +76,7 @@ export class Oper707Mission2 extends Oper707MissionBase {
     this.root.add(hemi, sun);
 
     this.map = createMapHelpers(this.root, this.colliders, {
+      partNum: this.partNum,
       rockColor: 0x625e54,
       cliffColor: 0x4a463f,
       leafColor: 0x2c4729,
@@ -139,14 +140,18 @@ export class Oper707Mission2 extends Oper707MissionBase {
       this.map.addTree(cx + 11.2, z + 3, 0.95);
     }
 
+    this.radioPost = this.routePoint(getCanyonCenterX(-50) + 9.2, -48, 'NAVBATCHI ALOQASI');
+    this.storePost = this.routePoint(c1 - 9, -71, 'POST OMBORI');
     this.extractPos = new THREE.Vector3(c3, getTerrainHeight(c3, -278), -278);
   }
 
-  _onEnterSector(sector) {
+  _onEnterSector(sector, { onFoot = false } = {}) {
     this.interactables = [];
     this.vehicles.dispose();
 
     if (sector === 1) {
+      this.routeOffered = false;
+      this.rtbReady = false;
       const sx = getCanyonCenterX(8);
       this.player.reset(new THREE.Vector3(sx, getTerrainHeight(sx, 8), 8), 0);
       this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: true });
@@ -171,7 +176,7 @@ export class Oper707Mission2 extends Oper707MissionBase {
 
     if (sector === 2) {
       const p1 = getCanyonCenterX(-96);
-      if (this.player.pos.z > -80) {
+      if (!onFoot && this.player.pos.z > -80) {
         this.player.reset(new THREE.Vector3(p1, getTerrainHeight(p1, -96), -96), 0);
       }
       if (this.squad.members.length === 0) {
@@ -201,7 +206,7 @@ export class Oper707Mission2 extends Oper707MissionBase {
 
     if (sector === 3) {
       const p2 = getCanyonCenterX(-196);
-      if (this.player.pos.z > -182) {
+      if (!onFoot && this.player.pos.z > -182) {
         this.player.reset(new THREE.Vector3(p2, getTerrainHeight(p2, -196), -196), 0);
       }
       if (this.squad.members.length === 0) {
@@ -241,17 +246,28 @@ export class Oper707Mission2 extends Oper707MissionBase {
   }
 
   _checkSectorClear() {
-    if (this.sector === 1 && this.spawner.remaining() === 0) {
-      sound.objectiveComplete();
-      this.saveCheckpoint(2);
-      this.startFromSector(2);
+    if (this.sector === 1 && this.spawner.remaining() === 0 && !this.routeOffered) {
+      this.routeOffered = true;
+      this.hud.setObjective('O‘NGDA NAVBATCHI RADIOSI YOKI CHAPDA OMBOR — BIRINI TANLANG', this.radioPost);
+      for (const [pos, label] of [[this.radioPost, 'NAVBATCHIDAN TERRASA XABARINI OLISH'], [this.storePost, 'OMBORDAN ZAXIRA OLISH']]) {
+        this.addInteractable({ pos, label, radius: 2.7, onUse: () => {
+          if (pos === this.storePost) this.player.weapons.refillAllReserve();
+          this.saveCheckpoint(2, { onFoot: true });
+          this.startFromSector(2, { onFoot: true });
+          if (pos === this.storePost) {
+            this.hud.showToast('OMBORDAN O‘Q-DORI OLINDI');
+          } else {
+            this.hud.showRadio('NAVBATCHI', 'Terrasani ikkita minora orasidan taniysiz. Aloqa tiklandi.', 4);
+          }
+        } });
+      }
       return;
     }
 
     if (this.sector === 2 && this.spawner.remaining() === 0) {
       sound.objectiveComplete();
-      this.saveCheckpoint(3);
-      this.startFromSector(3);
+      this.saveCheckpoint(3, { onFoot: true });
+      this.startFromSector(3, { onFoot: true });
       return;
     }
 
@@ -294,12 +310,6 @@ export class Oper707Mission2 extends Oper707MissionBase {
         },
       });
 
-      // Agar o'yinchi uzoqroqda tursa ham 16 soniyada radio tugagach silliq yakunlanadi
-      this.radio.after(16500, () => {
-        if (this.victoryTimer < 0) {
-          this.completeMission(0.5, 'KEYINGI MANZIL', 'CHIMYON QORLI TOG‘LARI');
-        }
-      });
     }
   }
 }

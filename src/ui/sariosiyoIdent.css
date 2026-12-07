@@ -1,0 +1,75 @@
+#ui-root:has(.sariosiyo-ident) {
+  z-index: 110;
+}
+
+.sariosiyo-ident {
+  background: #000;
+  overflow: hidden;
+  cursor: none;
+}
+
+.si-logos, .si-game {
+  display: grid;
+  justify-items: center;
+}
+
+.si-logos {
+  gap: clamp(8px, 2.8vmin, 28px);
+  transition: opacity 750ms ease-in;
+}
+
+.si-game {
+  gap: clamp(8px, 1.7vmin, 18px);
+}
+
+.si-shield {
+  width: clamp(44px, 8.4vmin, 92px);
+  aspect-ratio: 1;
+}
+
+.si-game h1 {
+  margin: 0;
+  padding-inline-start: .13em;
+  font: 700 clamp(38px, min(10vw, 14vh), 128px)/.96 var(--font-display);
+  letter-spacing: .13em;
+  color: #f4f2ed;
+}
+
+.si-game h1 span { color: #ef4444; }
+
+.si-studio {
+  display: block;
+  width: clamp(110px, 20vmin, 208px);
+  aspect-ratio: 1;
+  mask-image: radial-gradient(ellipse, #000 44%, transparent 72%);
+}
+
+.sariosiyo-ident:not(.is-ready) .si-logos { visibility: hidden; }
+.sariosiyo-ident.is-ready .si-game { animation: si-appear 1.6s ease-out 160ms both; }
+.sariosiyo-ident.is-ready .si-studio { animation: si-appear 1.4s ease-in-out 1.25s both; }
+.sariosiyo-ident.is-leaving .si-logos { opacity: 0; }
+
+.si-skip {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #d3d3d3;
+  cursor: inherit;
+}
+
+.si-skip span {
+  position: absolute;
+  right: 4vw;
+  bottom: 4vh;
+  opacity: 0;
+}
+
+.si-skip:focus-visible span { opacity: 1; }
+@keyframes si-appear { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sariosiyo-ident.is-ready :is(.si-game, .si-studio) { animation: none; }
+}
+body.reduced-motion .sariosiyo-ident.is-ready :is(.si-game, .si-studio) { animation: none; }

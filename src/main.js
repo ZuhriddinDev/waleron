@@ -27,6 +27,8 @@ import {
   markMissionPlayed,
   getMissionMeta,
   normalizeOper707Id,
+  getOper707PartNum,
+  formatOper707Id,
 } from './campaign/missions.js';
 import { settings } from './settings/settings.js';
 import { sound } from './audio/sound.js';
@@ -153,34 +155,8 @@ let currentMissionId = 'oper707_01';
 let launchToken = 0;
 let state = 'MENU'; // 'MENU' | 'BRIEFING' | 'INTRO' | 'PLAYING' | 'PAUSED' | 'DEAD' | 'VICTORY'
 let worldTime = 0;
-let airstrikeCooldown = 0;
 let barrelHeatTimer = 0;
 let barrelSmokeTick = 0;
-
-function triggerMi24Airstrike() {
-  if (!activeMission || state !== 'PLAYING') return;
-  if (airstrikeCooldown > 0) {
-    hud.showToast(`MI-24 HAVO YORDAMI TAYYORLANMOQDA (${Math.ceil(airstrikeCooldown)}s)`);
-    return;
-  }
-  const dir = player.getAimDirection(new THREE.Vector3());
-  const hit = raycastWorld(player.camera.position, dir, 220, activeMission.colliders, false);
-  const targetPt = hit ? hit.point.clone() : player.camera.position.clone().addScaledVector(dir, 65);
-  airstrikeCooldown = 35;
-  hud.showRadio('Tarpeda', '"Burgut-1: Mi-24, belgilangan koordinataga raketa zarbasi bering!"', 3.4);
-  hud.showToast('◈ MI-24 HAVO ZARBASI CHAQIRILDI — 2 SONIYA!');
-
-  for (let i = 0; i < 3; i++) {
-    setTimeout(() => {
-      if (!activeMission || state !== 'PLAYING') return;
-      const strikePos = targetPt.clone().add(new THREE.Vector3((i - 1) * 4.5, 0.2, (Math.random() - 0.5) * 4.0));
-      particles.spawnExplosion(strikePos, 2.2, 'rpg');
-      sound.explosion(strikePos);
-      detonateArea(strikePos, 13.0, 220);
-      player.addShake(0.24);
-    }, 1500 + i * 380);
-  }
-}
 
 // Real FPS o'lchagich (faqat Tizim -> FPS Ko'rsatkichi yoqilganda ekranda ko'rinadi)
 const fpsBadge = document.createElement('div');
@@ -194,6 +170,7 @@ let _fpsLastTs = performance.now();
 function applyAllSettings(cfg = settings.current) {
   renderer.applyGraphicsSettings(cfg.graphics, scene);
   particles.setEffectsQuality(cfg.graphics.effectsQuality);
+  activeMission?.volumetricAtmosphere?.setQuality(cfg.graphics.effectsQuality);
   player.applyGameplaySettings(cfg.gameplay);
   sound.applyAudioSettings(cfg.audio);
   if (hudRoot) {
@@ -259,7 +236,7 @@ function removeMenuBackdrop() {
 
 function handleMissionVictory(result) {
   const isFinalChapter = !!(result?.isOper707Finale || normalizeOper707Id(result?.missionId) === 'oper707_12');
-  if (state === 'VICTORY' && isFinalChapter && ui.activeView === 'FAREWELL') {
+  if (state === 'VICTORY' || state === 'LOADING') {
     return;
   }
 
@@ -267,7 +244,8 @@ function handleMissionVictory(result) {
   tacticalMap.setVisible(false);
   objectiveGuide.hide();
   input.enabled = false;
-  input.unlock();
+  const chapter = getOper707PartNum(result.missionId);
+  if (isFinalChapter || chapter === null) input.unlock();
   sound.stopVehicleEngine();
   renderer.setMotionBlurVector(0, 0);
 
@@ -276,19 +254,14 @@ function handleMissionVictory(result) {
     kills: player.stats.kills,
   });
 
-  if (result.isOper707Prologue) {
+  if (!isFinalChapter && chapter !== null) {
     hud.show(false);
-    ui.showWaleronLogoReveal({
-      subtitle: 'SARIOSIYO VA UZUN · YOZ 2000',
-      playThemeAudio: true,
-      onFinished: () => {
-        ui.playBlackFadeTransition(
-          650,
-          () => launchMission('oper707_01', { withColdOpen: false }),
-          '◈ 1-BOB: NOMA’LUM ASKAR...'
-        );
-      },
-    });
+    launchMission(formatOper707Id(chapter + 1), { withColdOpen: false, chapterTransition: true })
+      .catch((error) => {
+        console.error('Chapter load failed', error);
+        ui.callbacks.onMainMenu();
+        hud.showToast('Bobni yuklab bo‘lmadi. Kampaniyadan qayta tanlang.');
+      });
     return;
   }
 
@@ -302,6 +275,8 @@ function handleMissionVictory(result) {
       reducedMotion,
       onBlackoutComplete: () => {
         hud.show(false);
+        sound.restoreMasterVolume();
+        sound.playMemorialElegy();
       },
     });
     return;
@@ -321,7 +296,7 @@ function handleMissionVictory(result) {
   });
 }
 
-async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withColdOpen = true } = {}) {
+async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withColdOpen = true, chapterTransition = false } = {}) {
   const missionId = normalizeOper707Id(rawMissionId);
   const loader = MISSION_LOADERS[missionId];
   if (!loader) return;
@@ -331,6 +306,13 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
     !fromSavedCheckpoint;
 
   const myToken = ++launchToken;
+  let progress;
+  const paint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  if (chapterTransition) {
+    state = 'LOADING';
+    progress = ui.showChapterLoading(getMissionMeta(missionId)?.title || missionId);
+    await paint();
+  }
   closeGunsmithStudio();
   sound.init();
   sound.restoreMasterVolume();
@@ -348,11 +330,12 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
   }
 
   const [MissionCls] = await Promise.all([
-    loader(),
+    loader().then(module => { progress?.(35); return module; }),
     preloadMissionCharacters(missionId),
   ]);
   if (myToken !== launchToken) return;
 
+  if (progress) { progress(75); await paint(); }
   removeMenuBackdrop();
   clearActiveMission();
 
@@ -420,6 +403,7 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
         }
         ui.hideAll();
         activeMission.startFromSector(1);
+        if (missionId === 'oper707_01') ui.showChapterCaption(getMissionMeta(missionId));
         if (activeMission.partNum > 0) weapons.readyForDeployment();
         state = 'PLAYING';
         input.enabled = true;
@@ -431,6 +415,10 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
       if (showOpeningCinema) {
         input.enabled = false;
         hud.show(false);
+        if (missionId === 'oper707_prologue') {
+          ui.showSariosiyoIdent(begin);
+          return;
+        }
         const isPart1 = activeMission.id === 'oper707_01' || missionId === 1;
         ui.showWaleronLogoReveal({
           opening: true,
@@ -477,6 +465,11 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
     }
   };
 
+  if (progress) {
+    progress(100);
+    await new Promise(resolve => setTimeout(resolve, 280));
+    ui.hideAll();
+  }
   startMissionFlow();
 }
 
@@ -681,7 +674,6 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
   const ballisticPower = weapon.apRounds
     ? Math.max(3, getWeaponBallisticPower(weapon.id) + 1)
     : getWeaponBallisticPower(weapon.id);
-
   // Uzoq masofada kalibrga mos haqiqiy o'q pasayishi (Bullet Drop): zeroDist ichida tekis, undan olisda parabolik egilish!
   const probeHit = raycastWorld(origin, dir, maxRange, activeMission.colliders, false);
   const estDist = probeHit ? probeHit.t : Math.min(maxRange, 95);
@@ -694,11 +686,28 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     effectiveDir.normalize();
   }
 
-  const ballistic = traceBallisticRay(origin, effectiveDir, maxRange, activeMission.colliders, {
+  const allyHit = squad.raycastAlly(origin, effectiveDir, maxRange);
+
+  let closestEnemy = null;
+  let closestHit = null;
+  for (const e of activeMission.enemies) {
+    const h = e.raycastHit(origin, effectiveDir, maxRange);
+    if (h && (!closestHit || h.t < closestHit.t)) {
+      closestHit = h;
+      closestEnemy = e;
+    }
+  }
+
+  const vehHit = activeMission.vehicles?.raycastEnemyVehicle?.(origin, effectiveDir, maxRange);
+  const heliHit = activeMission.helis?.raycastEnemyHelicopter?.(origin, effectiveDir, maxRange);
+  const firstActor = Math.min(maxRange, allyHit?.t ?? Infinity, closestHit?.t ?? Infinity,
+    vehHit?.t ?? Infinity, heliHit?.t ?? Infinity);
+  const ballistic = traceBallisticRay(origin, effectiveDir, firstActor, activeMission.colliders, {
     weaponPower: ballisticPower,
     checkCliffWalls: false,
     particles,
   });
+  if (!isExtraPellet && ballistic.firstHit) activeMission.onRangeImpact?.(ballistic.firstHit.collider);
   if (ballistic.firstHit?.collider?.shootableLight?.shatter?.()) {
     particles.spawnImpact(ballistic.firstHit.point, 'glass', ballistic.firstHit.collider);
     sound.bulletImpact(ballistic.firstHit.point, 'glass');
@@ -715,29 +724,13 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     : ballistic.firstHit;
   const maxCheckDist = (ballistic.blocked && worldHit) ? worldHit.t : maxRange;
 
-  const allyHit = squad.raycastAlly(origin, effectiveDir, maxCheckDist);
-
-  let closestEnemy = null;
-  let closestHit = null;
-  for (const e of activeMission.enemies) {
-    const h = e.raycastHit(origin, effectiveDir, maxCheckDist);
-    if (h && (!closestHit || h.t < closestHit.t)) {
-      closestHit = h;
-      closestEnemy = e;
-    }
-  }
-
-  if (allyHit && (!closestHit || allyHit.t < closestHit.t)) {
-    if (!isExtraPellet) hud.showToast("O'z safdoshingizga o't ochmang!");
-    return;
-  }
-
   // Har bir qurol turiga mos o'q tezligi, qalinligi va rangi
   const tracerSpeed = weapon.tracerSpeed || ((weapon.id === 'svd' || weapon.id === 'sniper' || weapon.id === 'orsis') ? 440 : weapon.id === 'pkm' || weapon.id === 'pkp' ? 320 : weapon.id === 'pm' ? 255 : 345);
   const tracerWidth = weapon.tracerWidth || ((weapon.id === 'svd' || weapon.id === 'sniper' || weapon.id === 'orsis') ? 0.022 : weapon.id === 'shotgun' ? 0.017 : (weapon.id === 'pkm' || weapon.id === 'pkp') ? 0.028 : 0.023);
   const tracerColor = weapon.suppressed ? 0xa8e6cf : (weapon.tracerColor || ((weapon.id === 'pkm' || weapon.id === 'pkp') ? 0xffb35c : 0xffe094));
 
-  const targetHit = activeMission.raycastTargets?.(origin, effectiveDir, maxCheckDist);
+  // Range targets change state when queried. Clip their ray to the first actor.
+  const targetHit = activeMission.raycastTargets?.(origin, effectiveDir, Math.min(firstActor, maxCheckDist));
   if (targetHit) {
     if (!targetHit.friendly && !isExtraPellet) {
       player.stats.hits++;
@@ -749,8 +742,11 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     return;
   }
 
-  const vehHit = activeMission.vehicles?.raycastEnemyVehicle?.(origin, effectiveDir, maxCheckDist);
-  if (vehHit && (!closestHit || vehHit.t < closestHit.t)) {
+  if (allyHit && allyHit.t === firstActor && firstActor <= maxCheckDist) {
+    if (!isExtraPellet) hud.showToast("O'z safdoshingizga o't ochmang!");
+    return;
+  }
+  if (vehHit && vehHit.t === firstActor && firstActor <= maxCheckDist) {
     const canPen = weapon.id === 'pkm' || weapon.id === 'pkp' || weapon.id === 'svd' || weapon.id === 'orsis' || weapon.id === 'sniper' || weapon.id === 'sr3m' || weapon.apRounds;
     const isHeavyTank = vehHit.vehicle.type === 'tank' && vehHit.vehicle.variant !== 'tunguska';
     particles.spawnImpact(vehHit.point, 'metal');
@@ -770,8 +766,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
   }
 
   // Dushman vertolyotiga o't ochish (alohida dyuralyuminiy zirh ovozi + havoda urib tushirish!)
-  const heliHit = activeMission.helis?.raycastEnemyHelicopter?.(origin, effectiveDir, maxCheckDist);
-  if (heliHit && (!closestHit || heliHit.t < closestHit.t)) {
+  if (heliHit && heliHit.t === firstActor && firstActor <= maxCheckDist) {
     particles.spawnImpact(heliHit.point, 'metal');
     if (!isExtraPellet) {
       if (sound.heliArmorHit) sound.heliArmorHit(heliHit.point);
@@ -789,7 +784,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     return;
   }
 
-  if (closestEnemy && closestHit) {
+  if (closestEnemy && closestHit.t <= maxCheckDist) {
     const hitPoint = origin.clone().addScaledVector(effectiveDir, closestHit.t);
     if (!isExtraPellet) player.stats.hits++;
     if (closestHit.headshot && !isExtraPellet) player.stats.headshots++;
@@ -945,9 +940,9 @@ function detonateFlash(center) {
   }
 }
 
-function detonateArea(center, radius, maxDamage) {
+function detonateArea(center, radius, maxDamage, source) {
   if (!activeMission) return;
-  activeMission.onExplosion?.(center, radius);
+  activeMission.onExplosion?.(center, radius, source);
   activeMission.helis?.applyExplosionDamage?.(center, radius, maxDamage);
   if (activeMission.id === 3) activeMission.triggerAlarm?.();
 
@@ -1085,6 +1080,7 @@ function gameLoop(now) {
   }
 
   if (state === 'MENU' && ui.activeView === 'CAMPAIGN') return;
+  if (state === 'INTRO' && ui.activeView === 'SARIOSIYO_IDENT') return;
 
   if (state === 'MENU' || state === 'INTRO') {
     renderer.setMotionBlurVector(0, 0);
@@ -1109,7 +1105,6 @@ function gameLoop(now) {
   const inCutscene = !!activeMission?.cutsceneCamera;
 
   if (state === 'PLAYING' && activeMission) {
-    if (airstrikeCooldown > 0) airstrikeCooldown = Math.max(0, airstrikeCooldown - dt);
     if (barrelHeatTimer > 0) {
       barrelHeatTimer = Math.max(0, barrelHeatTimer - dt * 0.65);
       barrelSmokeTick -= dt;
@@ -1125,10 +1120,6 @@ function gameLoop(now) {
         fireDelta: Math.min(elapsedMs / 1000, 0.16),
         movementDelta: Math.min(elapsedMs / 1000, 0.10),
         onPlayerShot: handlePlayerShot,
-        onCommandAttack: () => squad.commandAttack(),
-        onCommandCover: () => squad.commandCover(),
-        onCommandSniperFocus: () => squad.commandSniperFocus(player, activeMission.enemies, (e, headshot) => activeMission.onEnemyKilled?.(e, headshot, true), activeMission.colliders),
-        onCallAirstrike: () => triggerMi24Airstrike(),
         onFireModeChanged: (mode) => hud.showToast(`O‘T OCHISH REJIMI: ${mode === 'SINGLE' ? 'YAKKA (ANIQ)' : 'AVTOMATIK'}`),
         onArmorFeedback: (status, left) => {
           if (status === 'used') {
@@ -1138,7 +1129,6 @@ function gameLoop(now) {
         },
         onStimFeedback: (status, leftCount) => {
           if (status === 'used') {
-            sound.playCombatCallout('tac_tarpeda_stim', null, 4000);
             hud.showToast(`✚ SOG‘LIQ TIKLANDI (100%) · UKOL QOLDI: ${leftCount}/3`);
           } else if (status === 'full') {
             hud.showToast('SOG‘LIQ TO‘LIQ (100%) — UKOL ISROF QILINMADI');
@@ -1159,7 +1149,7 @@ function gameLoop(now) {
 
     grenades.update(
       dt,
-      (pos, radius, dmg) => detonateArea(pos, radius, dmg),
+      detonateArea,
       activeMission.colliders,
       activeMission.enemies,
       activeMission.vehicles,
@@ -1204,7 +1194,7 @@ function gameLoop(now) {
     const activeCam = activeMission.getActiveCamera();
     sound.updateListener(activeCam.position, player.yaw);
     sound.updateGeneratorHum();
-    hud.update(dt, player);
+    hud.update(dt, player, activeCam === activeMission.sightCamera ? activeMission.vehicles.controlled : null);
     if (!input.locked && !inCutscene) {
       hud.setInteractPrompt('[SICHQONCHA CHAP TUGMASINI BOSING] — NISHON VA HARAKATNI YOQISH');
     }

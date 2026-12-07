@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bakeSurfaceBytes } from '../engine/wasm/graphics.js';
 import { pbr } from '../engine/pbr.js';
 
 /**
@@ -93,7 +94,7 @@ function fbmTileable(u, v, baseFreq = 8, octaves = 4, seed = 1) {
 /**
  * 3x3 Sobel filtri yordamida balandlik maydonidan (Float32Array [0..1]) haqiqiy Tangent-Space Normal Map yaratadi.
  */
-function buildNormalAndRoughnessFromHeight(heightField, roughField, size, strength = 2.8) {
+function bakeSurfaceBytesJS(heightField, roughField, size, strength) {
   const normBytes = new Uint8Array(size * size * 4);
   const roughBytes = new Uint8Array(size * size * 4);
   const mask = size - 1;
@@ -136,6 +137,12 @@ function buildNormalAndRoughnessFromHeight(heightField, roughField, size, streng
     }
   }
 
+  return { normBytes, roughBytes };
+}
+
+function buildNormalAndRoughnessFromHeight(heightField, roughField, size, strength = 2.8) {
+  const { normBytes, roughBytes } = bakeSurfaceBytes(heightField, roughField, size, strength)
+    ?? bakeSurfaceBytesJS(heightField, roughField, size, strength);
   const normalMap = new THREE.DataTexture(normBytes, size, size, THREE.RGBAFormat);
   normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
   normalMap.magFilter = THREE.LinearFilter;

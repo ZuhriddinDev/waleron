@@ -28,6 +28,7 @@ export class VehicleManager {
   addTank(opts) {
     const t = new T72Tank(this.scene, this.particles, opts);
     this.vehicles.push(t);
+    t.collider.vehicleFaction = t.faction;
     this.colliders.push(t.collider);
     return t;
   }
@@ -35,6 +36,7 @@ export class VehicleManager {
   addTunguska(opts) {
     const t = new T72Tank(this.scene, this.particles, { ...opts, faction: 'enemy', variant: 'tunguska' });
     this.vehicles.push(t);
+    t.collider.vehicleFaction = t.faction;
     this.colliders.push(t.collider);
     return t;
   }
@@ -42,6 +44,7 @@ export class VehicleManager {
   addBTR(opts) {
     const b = new BTR80(this.scene, this.particles, opts);
     this.vehicles.push(b);
+    b.collider.vehicleFaction = b.faction;
     this.colliders.push(b.collider);
     return b;
   }
@@ -49,6 +52,7 @@ export class VehicleManager {
   addMRAP(opts) {
     const b = new BTR80(this.scene, this.particles, { ...opts, faction: opts?.faction || 'ally', variant: 'mrap' });
     this.vehicles.push(b);
+    b.collider.vehicleFaction = b.faction;
     this.colliders.push(b.collider);
     return b;
   }
@@ -69,6 +73,7 @@ export class VehicleManager {
       radius: cfg.radius,
       damage: cfg.damage,
       faction: cfg.faction,
+      fromPlayer: cfg.fromPlayer,
       isHeavyShell: cfg.isHeavyShell,
       life: 3.5,
     });
@@ -78,6 +83,7 @@ export class VehicleManager {
     if (!veh || !veh.alive || this.controlled) return;
     this.controlled = veh;
     veh.playerControlled = true;
+    veh.thirdPersonCam = false;
     veh.turretYaw = 0;
     veh.gunPitch = 0.02;
     sound.startVehicleEngine(veh.type === 'tank');
@@ -220,29 +226,18 @@ export class VehicleManager {
         });
       }
 
-      let hitPoint = null;
-      const gy = getTerrainHeight(s.mesh.position.x, s.mesh.position.z) + 0.08;
-      if (s.mesh.position.y <= gy) {
-        hitPoint = new THREE.Vector3(s.mesh.position.x, gy, s.mesh.position.z);
-      }
-      if (!hitPoint) {
-        for (const v of this.vehicles) {
-          if (!v.alive || v.faction === s.faction) continue;
-          const vh = v.raycastHit(prev, stepDir, stepDist + 0.6);
-          if (vh) { hitPoint = vh.point; break; }
-        }
-      }
-      if (!hitPoint && enemies && s.faction === 'ally') {
-        for (const e of enemies) {
-          if (!e.alive) continue;
-          const eh = e.raycastHit(prev, stepDir, stepDist + 0.6);
-          if (eh) { hitPoint = prev.clone().addScaledVector(stepDir, eh.t); break; }
-        }
-      }
-      if (!hitPoint) {
-        const wHit = raycastWorld(prev, stepDir, stepDist, this.colliders, false);
-        if (wHit && !this.vehicles.some((v) => v.collider === wHit.collider && v.faction === s.faction)) {
-          hitPoint = wHit.point;
+      const worldHit = raycastWorld(prev, stepDir, stepDist, this.colliders, false,
+        (collider) => collider.vehicleFaction === s.faction);
+      let hitPoint = worldHit?.point;
+      let nearest = worldHit?.t ?? stepDist;
+      if (s.faction === 'ally' && enemies) {
+        for (const enemy of enemies) {
+          if (!enemy.alive) continue;
+          const hit = enemy.raycastHit(prev, stepDir, nearest);
+          if (hit && hit.t < nearest) {
+            nearest = hit.t;
+            hitPoint = prev.clone().addScaledVector(stepDir, nearest);
+          }
         }
       }
 
@@ -259,7 +254,7 @@ export class VehicleManager {
           sound.bulletImpact(p, 'metal');
         }
 
-        onRangeTargetShellHit?.(p, s.radius, s.damage);
+        if (hitPoint && s.fromPlayer) onRangeTargetShellHit?.(p, s.radius, s.damage);
 
         // Nishonlarga radius zarari
         for (const v of this.vehicles) {
