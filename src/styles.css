@@ -963,13 +963,14 @@ html, body {
 }
 
 .waleron-zs-logo {
-  height: 54px;
+  height: clamp(78px, 8.8vh, 106px);
   width: auto;
+  max-width: 44vw;
   display: block;
   object-fit: contain;
   mix-blend-mode: lighten;
-  opacity: 0.9;
-  filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.65));
+  opacity: 1;
+  filter: drop-shadow(0 6px 20px rgba(0, 0, 0, 0.85)) brightness(1.06) contrast(1.05);
 }
 
 .waleron-bottom-right {
@@ -1004,7 +1005,7 @@ html, body {
     gap: 10px;
   }
   .waleron-zs-logo {
-    height: 40px;
+    height: 62px;
   }
   .waleron-oper-badge {
     height: 48px;
