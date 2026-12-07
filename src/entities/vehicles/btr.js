@@ -176,7 +176,9 @@ export function buildBTR80Mesh(faction = 'ally', variant = null) {
         }
         glb.name = `glb_${resolvedVariant}`;
         hull.add(glb);
-        hull.updateMatrixWorld(true);
+        let topNode = root;
+        while (topNode.parent) topNode = topNode.parent;
+        topNode.updateMatrixWorld(true);
 
         // Dushman BTR-80 sini to'q qum-kulrang tusga keltirish
         if (faction === 'enemy') {
@@ -614,8 +616,16 @@ export class BTR80 {
       this._resolveWorldCollisions(worldColliders, obstacles);
       this.wheelSpin -= (this.speed * dt) / 0.56;
     }
-    // Har kadrda yerga silliq va barqaror o'rnashish (havoda osilib yoki yerga botib qolmaydi!)
-    const targetGroundY = getTerrainHeight(this.pos.x, this.pos.z);
+    // 8x8 G'ildirakli Prujinali Osma va Ko'p Nuqtali Relyef Tekislash (g'ildiraklar yerga HECH QACHON botmaydi!)
+    const accel = (this.speed - this.prevSpeed) / Math.max(0.012, dt);
+    this.prevSpeed = this.speed;
+    const hCenter = getTerrainHeight(this.pos.x, this.pos.z);
+    const hFront = getTerrainHeight(this.pos.x + fwdX * 2.5, this.pos.z + fwdZ * 2.5);
+    const hBack = getTerrainHeight(this.pos.x - fwdX * 2.5, this.pos.z - fwdZ * 2.5);
+    const hRight = getTerrainHeight(this.pos.x + rgtX * 1.4, this.pos.z + rgtZ * 1.4);
+    const hLeft = getTerrainHeight(this.pos.x - rgtX * 1.4, this.pos.z - rgtZ * 1.4);
+
+    const targetGroundY = Math.max(hCenter, (hFront + hBack + hRight + hLeft) * 0.25 - 0.015) + 0.02;
     this.pos.y += (targetGroundY - this.pos.y) * Math.min(1, dt * 18);
 
     for (const w of ud.wheels) {
@@ -628,16 +638,8 @@ export class BTR80 {
       }
     }
 
-    // 8x8 G'ildirakli Prujinali Osma (barqaror chegaralangan Pitch & Body Roll — ag'darilmaydi!)
-    const accel = (this.speed - this.prevSpeed) / Math.max(0.012, dt);
-    this.prevSpeed = this.speed;
-    const hFront = getTerrainHeight(this.pos.x + fwdX * 2.5, this.pos.z + fwdZ * 2.5);
-    const hBack = getTerrainHeight(this.pos.x - fwdX * 2.5, this.pos.z - fwdZ * 2.5);
-    const hRight = getTerrainHeight(this.pos.x + rgtX * 1.4, this.pos.z + rgtZ * 1.4);
-    const hLeft = getTerrainHeight(this.pos.x - rgtX * 1.4, this.pos.z - rgtZ * 1.4);
-
     const targetPitch = Math.max(-0.20, Math.min(0.20, Math.atan2(hFront - hBack, 5.0) + Math.max(-0.06, Math.min(0.06, accel * 0.0035))));
-    const targetRoll = Math.max(-0.18, Math.min(0.18, Math.atan2(hLeft - hRight, 2.8) + Math.max(-0.06, Math.min(0.06, this.steerAngle * this.speed * 0.006))));
+    const targetRoll = Math.max(-0.18, Math.min(0.18, Math.atan2(hRight - hLeft, 2.8) + Math.max(-0.06, Math.min(0.06, this.steerAngle * this.speed * 0.006))));
 
     this.pitchVel += (targetPitch - this.hullPitch) * 28 * dt;
     this.pitchVel *= Math.exp(-7.5 * dt);

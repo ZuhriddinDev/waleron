@@ -486,10 +486,18 @@ export class Oper707MissionBase {
       }
     }, this.colliders, null);
 
-    this.helis.update(dt, this.enemies, this.vehicles.aliveEnemyVehicles());
+    this.helis.update(dt, this.enemies, this.vehicles.aliveEnemyVehicles(), this.player);
 
     const wrappedEnemyCbs = {
       ...enemyCallbacks,
+      enemies: this.enemies,
+      onEnemyMedicHeal: (medicPos) => {
+        for (const other of this.enemies) {
+          if (other.alive && !other.disposed && other.hp < other.maxHp && other.pos.distanceTo(medicPos) < 12) {
+            other.hp = Math.min(other.maxHp, other.hp + 28);
+          }
+        }
+      },
       onHitPlayer: (dmg, attackerPos) => {
         if (this.vehicles.controlled) return;
         enemyCallbacks?.onHitPlayer?.(dmg, attackerPos);

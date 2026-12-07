@@ -33,9 +33,9 @@ export class WeaponPickupManager {
     const root = new THREE.Group();
     const mesh = createWorldWeaponMesh(weaponId);
     mesh.scale.setScalar(1.06);
-    // Qurol yerga yonboshlab haqiqiy holatda yotadi
+    // Qurol yerga yonboshlab haqiqiy holatda yotadi (yer sirtidan balandda, botib qolmaydi!)
     mesh.rotation.set(0.06, 0, Math.PI * 0.48);
-    mesh.position.y = 0.055;
+    mesh.position.y = 0.095;
     root.add(mesh);
 
     const startPos = pos.clone();

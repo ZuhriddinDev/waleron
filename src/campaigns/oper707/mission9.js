@@ -149,6 +149,8 @@ export class Oper707Mission9 extends Oper707MissionBase {
   _onEnterSector(sector) {
     this.interactables = [];
     this.vehicles.dispose();
+    this._p1Added = false;
+    this._p2Added = false;
 
     if (sector === 1) {
       // 1-BOSQICH: Vertolyotda tushish va Logistika hovlisini tekshirish

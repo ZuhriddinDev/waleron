@@ -284,7 +284,7 @@ class PBRLibrary {
     const key = `peak_geo_${variant}`;
     if (this.geoCache.has(key)) return this.geoCache.get(key);
 
-    const geo = new THREE.CylinderGeometry(0.18, 1, 32, 14, true);
+    const geo = new THREE.CylinderGeometry(0.18, 1, 1, 14, 6, true);
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
     const seed = variant * 2.3 + 1.1;

@@ -48,8 +48,18 @@ export class Player {
     this.shake = 0;
     this.recoilPitch = 0;
     this.recoilYaw = 0;
+    this.recoilVelPitch = 0;
+    this.recoilVelYaw = 0;
+    this.burstBloom = 0;
+    this.consecutiveShots = 0;
     this.stepDist = 0;
     this.nvg = false;
+    this.sliding = false;
+    this.slideTimer = 0;
+    this.slideCooldown = 0;
+    this.slideDir = new THREE.Vector3();
+    this.slideRoll = 0;
+    this.respawnInvuln = 0;
 
     // SVD Snayper nafasni ushlab turish (Shift bosilganda 4 soniya)
     this.breathLeft = 4.0;
@@ -81,11 +91,15 @@ export class Player {
     this.crouched = false;
     this.sprinting = false;
     this.eyeHeight = 1.65;
-    this.currentFov = 75;
+    this.currentFov = this.baseFov || 75;
     this.camera.rotation.set(0, startYaw, 0);
     this.shake = 0;
     this.recoilPitch = 0;
     this.recoilYaw = 0;
+    this.recoilVelPitch = 0;
+    this.recoilVelYaw = 0;
+    this.burstBloom = 0;
+    this.consecutiveShots = 0;
     this.nvg = false;
     this.breathLeft = 4.0;
     this.breathCooldown = 0;
@@ -121,7 +135,12 @@ export class Player {
     this.pitch = 0;
     this.vel.set(0, 0, 0);
     this.shake = 0;
-    this.recoilAccum = 0;
+    this.recoilPitch = 0;
+    this.recoilYaw = 0;
+    this.recoilVelPitch = 0;
+    this.recoilVelYaw = 0;
+    this.burstBloom = 0;
+    this.consecutiveShots = 0;
     this.respawnInvuln = 2.5;
     this.camera.rotation.set(0, this.yaw, 0);
     this.camera.position.set(this.pos.x, this.pos.y + this.eyeHeight, this.pos.z);
@@ -388,11 +407,28 @@ export class Player {
       callbacks.onToggleNVG?.(this.nvg);
     }
 
-    // Otish (Left Click)
-    const recoilDecay = Math.exp(-dt * 13);
-    this.recoilPitch *= recoilDecay;
-    this.recoilYaw *= recoilDecay;
+    // Otish fizikasi: Ikki bosqichli prujinali tepki (Spring-Damped Recoil) va navbatli tarqalish (Progressive Burst Bloom)
+    this.recoilPitch += this.recoilVelPitch * dt;
+    this.recoilYaw += this.recoilVelYaw * dt;
+    const velDamp = Math.exp(-dt * 26);
+    this.recoilVelPitch *= velDamp;
+    this.recoilVelYaw *= velDamp;
+
     const triggerPulled = !throwing && (curWep.auto ? inp.isMouseDown(0) : inp.wasMousePressed(0));
+    const recoverRate = triggerPulled ? 9.5 : 15.5;
+    const recoilDecay = Math.exp(-dt * recoverRate);
+    this.recoilPitch = Math.min(curWep.auto ? 0.068 : 0.092, Math.max(0, this.recoilPitch * recoilDecay));
+    this.recoilYaw = THREE.MathUtils.clamp(this.recoilYaw * recoilDecay, -0.032, 0.032);
+    if (!triggerPulled) {
+      this.burstBloom *= Math.exp(-dt * 11.5);
+      if (this.burstBloom < 0.0005) {
+        this.burstBloom = 0;
+        this.consecutiveShots = 0;
+      }
+    } else {
+      this.burstBloom *= Math.exp(-dt * 2.8);
+    }
+
     this.weapons.tickFireCooldown(callbacks.fireDelta ?? dt, triggerPulled && curWep.auto);
     if (triggerPulled) {
       this.sprinting = false;
@@ -402,25 +438,43 @@ export class Player {
         const fired = this.weapons.tryFire(this.camera.position, lookDir);
         if (!fired) break;
         this.stats.shots++;
-        const adsMul = 1 - this.weapons.adsT * 0.42;
-        const crouchMul = this.crouched ? 0.75 : 1.0;
-        const singleMul = (fired.canToggleFireMode && fired.fireMode === 'SINGLE') ? 0.65 : 1.0;
-        const upKick = fired.recoilUp * adsMul * crouchMul * singleMul * (0.85 + Math.random() * 0.3);
-        const sideKick = (Math.random() - 0.5) * 2 * fired.recoilSide * adsMul * singleMul;
-        this.recoilPitch = Math.min(fired.auto ? 0.042 : 0.078, this.recoilPitch + upKick * 0.62);
-        this.recoilYaw = THREE.MathUtils.clamp(this.recoilYaw + sideKick * 0.58, -0.019, 0.019);
-        const shakeAmt = fired.id === 'rpg' ? 0.34 : fired.id === 'svd' ? 0.14 : fired.id === 'pkm' ? 0.068 : 0.055;
-        this.addShake(shakeAmt);
+        this.consecutiveShots = (this.consecutiveShots || 0) + 1;
 
-        const adsFraction = Math.min(1, this.weapons.adsT * 1.15);
+        const adsMul = 1 - this.weapons.adsT * 0.44;
+        const crouchMul = this.crouched ? 0.68 : 1.0;
+        const singleMul = (fired.canToggleFireMode && fired.fireMode === 'SINGLE') ? 0.58 : 1.0;
+
+        // Dastlabki 1-2 o'q juda barqaror (taktik yakka/qisqa navbat mukofotlanadi!), uzun navbatda tepki va tebranish kuchayadi
+        const sprayFactor = Math.min(1.45, 0.82 + this.consecutiveShots * 0.065);
+        const upKick = fired.recoilUp * adsMul * crouchMul * singleMul * sprayFactor * (0.88 + Math.random() * 0.24);
+        const patternBias = Math.sin(this.consecutiveShots * 0.85) * 0.35;
+        const sideKick = ((Math.random() - 0.5) * 1.75 + patternBias) * fired.recoilSide * adsMul * crouchMul * singleMul * sprayFactor;
+
+        this.recoilPitch = Math.min(fired.auto ? 0.065 : 0.092, this.recoilPitch + upKick * 0.42);
+        this.recoilYaw = THREE.MathUtils.clamp(this.recoilYaw + sideKick * 0.44, -0.028, 0.028);
+        this.recoilVelPitch += upKick * 9.2;
+        this.recoilVelYaw += sideKick * 7.5;
+
+        const shakeAmt = fired.id === 'rpg' ? 0.36
+          : (fired.id === 'orsis' || fired.id === 'sniper') ? 0.19
+          : fired.id === 'svd' ? 0.145
+          : (fired.id === 'pkm' || fired.id === 'pkp') ? 0.072
+          : fired.id === 'akm' ? 0.068
+          : 0.052;
+        this.addShake(shakeAmt * (1 - this.weapons.adsT * 0.22));
+
+        const adsFraction = Math.min(1, this.weapons.adsT * 1.18);
         const baseSpread = fired.hipSpread * (1 - adsFraction) + fired.adsSpread * adsFraction;
         const scopedStillMul = (fired.scoped && adsFraction > 0.85)
-          ? (this.holdingBreath ? 0.05 : 0.25)
-          : (1 - adsFraction * 0.72);
-        const movePenalty = ((hSpeed / 5.0) * 0.015 + (this.onGround ? 0 : 0.032)) * scopedStillMul;
-        const totalSpread = (baseSpread + movePenalty) * crouchMul * singleMul;
+          ? (this.holdingBreath ? 0.03 : 0.22)
+          : (1 - adsFraction * 0.75);
+        const movePenalty = ((hSpeed / 5.0) * 0.015 + (this.onGround ? 0 : 0.034)) * scopedStillMul;
+        const firstShotBonus = this.consecutiveShots <= 1 ? 0.45 : (this.consecutiveShots === 2 ? 0.72 : 1.0);
+        const totalSpread = (baseSpread * firstShotBonus + this.burstBloom * (1 - adsFraction * 0.55) + movePenalty) * crouchMul * singleMul;
 
-        // Resolve the current shot around the pre-recoil aim. Kick affects the next shot.
+        this.burstBloom = Math.min(0.026, this.burstBloom + (fired.auto ? 0.0026 : 0.0016) * adsMul);
+
+        // Joriy o'q pre-recoil mo'ljal bo'ylab uchadi, tepki esa keyingi o'qqa ta'sir qiladi
         this.shotRight.set(-lookDir.z, 0, lookDir.x).normalize();
         this.shotUp.crossVectors(this.shotRight, lookDir);
         const pellets = fired.pellets || 1;

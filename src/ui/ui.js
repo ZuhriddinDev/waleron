@@ -1940,7 +1940,6 @@ export class UIManager {
     // 3) WALERON tagida "Qahramonlar unutilmaydi." asta-sekin paydo bo'ladi:
     this._timers.push(setTimeout(() => {
       const motto = this.root.querySelector('#mem-motto');
-      sound.playVoiceFile?.('memorial_motto');
       if (motto) {
         motto.style.opacity = '1';
         motto.style.transform = 'translateY(0)';
@@ -2003,18 +2002,17 @@ export class UIManager {
               <p class="af-line af-greeting ${instant ? 'is-visible' : ''}" data-af-step="1">Assalomu Alaykum</p>
 
               <p class="af-line ${instant ? 'is-visible' : ''}" data-af-step="2">
-                mening WALERON o'yinimni o'ynaganiz uchun raxmat.<br />
-                men bu o'yin uchun unversitetni tashladim.
+                mening WALERON o'yinimni o'ynaganiz uchun raxmat
               </p>
 
               <p class="af-line ${instant ? 'is-visible' : ''}" data-af-step="3">
-                men hayotda yutqazgan bo'lsam ham<br />
-                o'yinda yutdim deb o'ylayman.
+                men bu ZS GAMES<br />
+                3D Browser Studio o'yinlar yasash uchun unversitetni tashladim
               </p>
 
               <p class="af-line ${instant ? 'is-visible' : ''}" data-af-step="4">
                 raxmat hammaga<br />
-                raxmat 😢
+                raxmat
               </p>
 
               <p class="af-line af-signature ${instant ? 'is-visible' : ''}" data-af-step="5">ZS GAMES</p>

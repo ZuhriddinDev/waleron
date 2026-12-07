@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { assets } from '../../engine/assets.js';
-import { getTerrainHeight, makeBoxCollider, rayAABB } from '../../engine/physics.js';
+import { getTerrainHeight, getCanyonCenterX, getCanyonHalfWidth, getActiveTerrainConfig, makeBoxCollider, rayAABB } from '../../engine/physics.js';
 import { pbr } from '../../engine/pbr.js';
 import { sound } from '../../audio/sound.js';
 
@@ -244,7 +244,9 @@ export function buildT72Mesh(faction = 'ally', variant = null) {
         }
         glb.name = `glb_${resolvedVariant}`;
         hull.add(glb);
-        hull.updateMatrixWorld(true);
+        let topNode = root;
+        while (topNode.parent) topNode = topNode.parent;
+        topNode.updateMatrixWorld(true);
 
         // XM8 va 2K22 Tunguska minora va radar bo'g'inlarini jonlantirish
         const turretMeshes = [];
@@ -358,16 +360,69 @@ export class T72Tank {
   }
 
   syncCollider() {
-    if (!this.alive) {
-      this.collider.minx = this.pos.x - 1.7; this.collider.maxx = this.pos.x + 1.7;
-      this.collider.miny = this.pos.y;       this.collider.maxy = this.pos.y + 1.6;
-      this.collider.minz = this.pos.z - 3.1; this.collider.maxz = this.pos.z + 3.1;
-      return;
+    const c = Math.abs(Math.cos(this.yaw));
+    const s = Math.abs(Math.sin(this.yaw));
+    const halfW = 1.65;
+    const halfL = 3.55;
+    const rx = halfW * c + halfL * s;
+    const rz = halfW * s + halfL * c;
+    this.collider.minx = this.pos.x - rx; this.collider.maxx = this.pos.x + rx;
+    this.collider.miny = this.pos.y;      this.collider.maxy = this.pos.y + (this.alive ? 2.45 : 1.65);
+    this.collider.minz = this.pos.z - rz; this.collider.maxz = this.pos.z + rz;
+  }
+
+  _resolveWorldCollisions(worldColliders, obstacles) {
+    const rad = 2.25;
+    const terrainCfg = getActiveTerrainConfig();
+    if (terrainCfg.freeBounds) {
+      const fb = terrainCfg.freeBounds;
+      if (this.pos.x < fb.minX + rad) { this.pos.x = fb.minX + rad; this.speed *= 0.45; }
+      if (this.pos.x > fb.maxX - rad) { this.pos.x = fb.maxX - rad; this.speed *= 0.45; }
+      if (this.pos.z < fb.minZ + rad) { this.pos.z = fb.minZ + rad; this.speed *= 0.45; }
+      if (this.pos.z > fb.maxZ - rad) { this.pos.z = fb.maxZ - rad; this.speed *= 0.45; }
+    } else {
+      this.pos.z = Math.max(terrainCfg.minZ + rad, Math.min(terrainCfg.maxZ - rad, this.pos.z));
+      const cx = getCanyonCenterX(this.pos.z);
+      const hw = Math.max(3.4, getCanyonHalfWidth(this.pos.z) - rad);
+      if (this.pos.x < cx - hw) { this.pos.x = cx - hw; this.speed *= 0.55; }
+      if (this.pos.x > cx + hw) { this.pos.x = cx + hw; this.speed *= 0.55; }
     }
-    const r = 2.6;
-    this.collider.minx = this.pos.x - r; this.collider.maxx = this.pos.x + r;
-    this.collider.miny = this.pos.y;     this.collider.maxy = this.pos.y + 2.35;
-    this.collider.minz = this.pos.z - r; this.collider.maxz = this.pos.z + r;
+    if (worldColliders) {
+      for (let i = 0; i < worldColliders.length; i++) {
+        const b = worldColliders[i];
+        if (!b || b === this.collider || b.noSolid || b.broken) continue;
+        if (b.maxy - this.pos.y <= 0.62 || this.pos.y + 2.5 < b.miny) continue;
+        const clX = Math.max(b.minx, Math.min(this.pos.x, b.maxx));
+        const clZ = Math.max(b.minz, Math.min(this.pos.z, b.maxz));
+        const dx = this.pos.x - clX;
+        const dz = this.pos.z - clZ;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < rad * rad) {
+          const d = Math.sqrt(d2) || 0.001;
+          const overlap = rad - d;
+          const nx = d > 0.002 ? dx / d : Math.sin(this.yaw);
+          const nz = d > 0.002 ? dz / d : Math.cos(this.yaw);
+          this.pos.x += nx * overlap;
+          this.pos.z += nz * overlap;
+          this.speed *= 0.5;
+        }
+      }
+    }
+    if (obstacles) {
+      for (const ob of obstacles) {
+        if (!ob || ob === this) continue;
+        const dx = this.pos.x - ob.pos.x;
+        const dz = this.pos.z - ob.pos.z;
+        const d = Math.hypot(dx, dz);
+        const minSep = 5.0;
+        if (d < minSep && d > 0.01) {
+          const push = (minSep - d) * 0.6;
+          this.pos.x += (dx / d) * push;
+          this.pos.z += (dz / d) * push;
+          this.speed *= 0.55;
+        }
+      }
+    }
   }
 
   raycastHit(origin, dir, maxDist) {
@@ -510,7 +565,7 @@ export class T72Tank {
     }
   }
 
-  update(dt, { input, player, enemies, allyTargets, obstacles, spawnShell }) {
+  update(dt, { input, player, enemies, allyTargets, obstacles, worldColliders, spawnShell }) {
     const ud = this.mesh.userData;
 
     if (!this.alive || this.hp < this.maxHp * 0.55) {
@@ -528,30 +583,30 @@ export class T72Tank {
         });
       }
       if (!this.alive) {
-      // Portlagan tank minorasining osmonga uchib qaytib tushishi (Jack-in-the-Box fizikasi)
-      if (this.turretTossActive) {
-        this.turretTossVelY -= 17.5 * dt;
-        this.turretTossY += this.turretTossVelY * dt;
-        const spinStep = this.turretTossSpin * dt;
-        ud.turret.position.y = 1.34 + Math.max(-0.18, this.turretTossY);
-        ud.turret.rotation.z += spinStep;
-        ud.turret.rotation.x += spinStep * 0.45;
-        if (ud.glbTurretPivot) {
-          ud.glbTurretPivot.position.y += this.turretTossVelY * dt;
-          ud.glbTurretPivot.rotation.z += spinStep;
-          ud.glbTurretPivot.rotation.x += spinStep * 0.45;
+        // Portlagan tank minorasining osmonga uchib qaytib tushishi (Jack-in-the-Box fizikasi)
+        if (this.turretTossActive) {
+          this.turretTossVelY -= 17.5 * dt;
+          this.turretTossY += this.turretTossVelY * dt;
+          const spinStep = this.turretTossSpin * dt;
+          ud.turret.position.y = 1.34 + Math.max(-0.18, this.turretTossY);
+          ud.turret.rotation.z += spinStep;
+          ud.turret.rotation.x += spinStep * 0.45;
+          if (ud.glbTurretPivot) {
+            ud.glbTurretPivot.position.y += this.turretTossVelY * dt;
+            ud.glbTurretPivot.rotation.z += spinStep;
+            ud.glbTurretPivot.rotation.x += spinStep * 0.45;
+          }
+          if (this.turretTossY <= -0.15 && this.turretTossVelY < 0) {
+            this.turretTossActive = false;
+            this.particles?.spawnImpact?.(this.pos.clone().setY(this.pos.y + 1.5), 'metal');
+          }
         }
-        if (this.turretTossY <= -0.15 && this.turretTossVelY < 0) {
-          this.turretTossActive = false;
-          this.particles?.spawnImpact?.(this.pos.clone().setY(this.pos.y + 1.5), 'metal');
-        }
+        return;
       }
-      return;
     }
 
     if (ud.glbRadarSpinner) {
       ud.glbRadarSpinner.rotation.y += dt * 4.8;
-    }
     }
 
     if (this.reloadCd > 0) this.reloadCd = Math.max(0, this.reloadCd - dt);
@@ -672,7 +727,7 @@ export class T72Tank {
     if (Math.abs(this.speed) > 0.02) {
       this.pos.x += fwdX * this.speed * dt;
       this.pos.z += fwdZ * this.speed * dt;
-      this.pos.y = getTerrainHeight(this.pos.x, this.pos.z);
+      this._resolveWorldCollisions(worldColliders, obstacles);
 
       this.trackPhase += this.speed * dt * 2.4;
       for (const w of ud.wheels) w.rotation.x -= this.speed * dt * 2.6;
@@ -682,16 +737,20 @@ export class T72Tank {
       }
     }
 
-    // Relyef qiyaligi + gaz/tormoz inertsiyasi bo'yicha prujinali Osma (Suspension) hisobi
+    // Relyef qiyaligi + 5-nuqtali zamin tekislash (gusenitsalar yerga botib qolmaydi!)
     const accel = (this.speed - this.prevSpeed) / Math.max(0.008, dt);
     this.prevSpeed = this.speed;
+    const hCenter = getTerrainHeight(this.pos.x, this.pos.z);
     const hFront = getTerrainHeight(this.pos.x + fwdX * 2.6, this.pos.z + fwdZ * 2.6);
     const hBack = getTerrainHeight(this.pos.x - fwdX * 2.6, this.pos.z - fwdZ * 2.6);
     const hRight = getTerrainHeight(this.pos.x + rgtX * 1.5, this.pos.z + rgtZ * 1.5);
     const hLeft = getTerrainHeight(this.pos.x - rgtX * 1.5, this.pos.z - rgtZ * 1.5);
 
-    const targetPitch = Math.atan2(hFront - hBack, 5.2) + Math.max(-0.06, Math.min(0.06, accel * 0.0038));
-    const targetRoll = Math.atan2(hLeft - hRight, 3.0) + Math.max(-0.04, Math.min(0.04, steerInput * this.speed * 0.0025));
+    const targetGroundY = Math.max(hCenter, (hFront + hBack + hRight + hLeft) * 0.25 - 0.015) + 0.02;
+    this.pos.y += (targetGroundY - this.pos.y) * Math.min(1, dt * 18);
+
+    const targetPitch = Math.max(-0.22, Math.min(0.22, Math.atan2(hFront - hBack, 5.2) + Math.max(-0.06, Math.min(0.06, accel * 0.0038))));
+    const targetRoll = Math.max(-0.20, Math.min(0.20, Math.atan2(hRight - hLeft, 3.0) + Math.max(-0.04, Math.min(0.04, steerInput * this.speed * 0.0025))));
 
     this.pitchVel += (targetPitch - this.hullPitch) * 34 * dt;
     this.pitchVel *= Math.exp(-6.5 * dt);

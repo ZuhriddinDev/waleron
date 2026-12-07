@@ -111,6 +111,9 @@ export class Oper707Mission8 extends Oper707MissionBase {
 
   _onEnterSector(sector) {
     this.interactables = [];
+    this._z1Ready = false;
+    this._z2Ready = false;
+    this._z3Ready = false;
 
     if (sector === 1) {
       // 1-ZONA: Ro'yxatdan o'tish zali (Check-in Hall) — Terrorchilar + Fuqaro + 1-Bomba!

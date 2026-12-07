@@ -3,7 +3,14 @@ import * as THREE from 'three';
 import { Renderer } from './engine/renderer.js';
 import { ParticleSystem } from './engine/particles.js';
 import { CheckpointManager } from './engine/checkpoint.js';
-import { hasLineOfSight, raycastWorld, traceBallisticRay, getWeaponBallisticPower } from './engine/physics.js';
+import {
+  hasLineOfSight,
+  raycastWorld,
+  traceBallisticRay,
+  getWeaponBallisticPower,
+  getWeaponBallistics,
+  computeBallisticRicochet,
+} from './engine/physics.js';
 import { disposeSceneGraph } from './engine/dispose.js';
 import { InputManager } from './player/input.js';
 import { Player } from './player/player.js';
@@ -669,11 +676,25 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     particles.spawnShellCasing(_ejectPos, _shotRight, _shotUp);
   }
 
-  const maxRange = (weapon.id === 'svd' || weapon.id === 'sniper') ? 320 : weapon.id === 'shotgun' ? 48 : 185;
+  const balSpec = getWeaponBallistics(weapon.id);
+  const maxRange = balSpec.maxRange;
   const ballisticPower = weapon.apRounds
     ? Math.max(3, getWeaponBallisticPower(weapon.id) + 1)
     : getWeaponBallisticPower(weapon.id);
-  const ballistic = traceBallisticRay(origin, dir, maxRange, activeMission.colliders, {
+
+  // Uzoq masofada kalibrga mos haqiqiy o'q pasayishi (Bullet Drop): zeroDist ichida tekis, undan olisda parabolik egilish!
+  const probeHit = raycastWorld(origin, dir, maxRange, activeMission.colliders, false);
+  const estDist = probeHit ? probeHit.t : Math.min(maxRange, 95);
+  const effectiveDir = dir.clone();
+  if (estDist > balSpec.zeroDist && weapon.id !== 'shotgun') {
+    const excessDist = estDist - balSpec.zeroDist;
+    const flightTime = excessDist / Math.max(220, balSpec.muzzleSpeed);
+    const dropMeters = 0.5 * 9.81 * flightTime * flightTime * balSpec.dropFactor;
+    effectiveDir.y -= dropMeters / Math.max(12, estDist);
+    effectiveDir.normalize();
+  }
+
+  const ballistic = traceBallisticRay(origin, effectiveDir, maxRange, activeMission.colliders, {
     weaponPower: ballisticPower,
     checkCliffWalls: false,
     particles,
@@ -694,12 +715,12 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     : ballistic.firstHit;
   const maxCheckDist = (ballistic.blocked && worldHit) ? worldHit.t : maxRange;
 
-  const allyHit = squad.raycastAlly(origin, dir, maxCheckDist);
+  const allyHit = squad.raycastAlly(origin, effectiveDir, maxCheckDist);
 
   let closestEnemy = null;
   let closestHit = null;
   for (const e of activeMission.enemies) {
-    const h = e.raycastHit(origin, dir, maxCheckDist);
+    const h = e.raycastHit(origin, effectiveDir, maxCheckDist);
     if (h && (!closestHit || h.t < closestHit.t)) {
       closestHit = h;
       closestEnemy = e;
@@ -711,12 +732,12 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     return;
   }
 
-  // Har bir qurol turiga mos o'q tezligi, qalinligi va rangi (ulkan lazer chiziqlarsiz!)
-  const tracerSpeed = weapon.tracerSpeed || ((weapon.id === 'svd' || weapon.id === 'sniper') ? 420 : weapon.id === 'pkm' ? 305 : weapon.id === 'pm' ? 245 : 330);
-  const tracerWidth = weapon.tracerWidth || ((weapon.id === 'svd' || weapon.id === 'sniper') ? 0.022 : weapon.id === 'shotgun' ? 0.017 : weapon.id === 'pkm' ? 0.028 : 0.024);
-  const tracerColor = weapon.suppressed ? 0xa8e6cf : (weapon.tracerColor || (weapon.id === 'pkm' ? 0xffb35c : 0xffe094));
+  // Har bir qurol turiga mos o'q tezligi, qalinligi va rangi
+  const tracerSpeed = weapon.tracerSpeed || ((weapon.id === 'svd' || weapon.id === 'sniper' || weapon.id === 'orsis') ? 440 : weapon.id === 'pkm' || weapon.id === 'pkp' ? 320 : weapon.id === 'pm' ? 255 : 345);
+  const tracerWidth = weapon.tracerWidth || ((weapon.id === 'svd' || weapon.id === 'sniper' || weapon.id === 'orsis') ? 0.022 : weapon.id === 'shotgun' ? 0.017 : (weapon.id === 'pkm' || weapon.id === 'pkp') ? 0.028 : 0.023);
+  const tracerColor = weapon.suppressed ? 0xa8e6cf : (weapon.tracerColor || ((weapon.id === 'pkm' || weapon.id === 'pkp') ? 0xffb35c : 0xffe094));
 
-  const targetHit = activeMission.raycastTargets?.(origin, dir, maxCheckDist);
+  const targetHit = activeMission.raycastTargets?.(origin, effectiveDir, maxCheckDist);
   if (targetHit) {
     if (!targetHit.friendly && !isExtraPellet) {
       player.stats.hits++;
@@ -728,7 +749,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     return;
   }
 
-  const vehHit = activeMission.vehicles?.raycastEnemyVehicle?.(origin, dir, maxCheckDist);
+  const vehHit = activeMission.vehicles?.raycastEnemyVehicle?.(origin, effectiveDir, maxCheckDist);
   if (vehHit && (!closestHit || vehHit.t < closestHit.t)) {
     const canPen = weapon.id === 'pkm' || weapon.id === 'pkp' || weapon.id === 'svd' || weapon.id === 'orsis' || weapon.id === 'sniper' || weapon.id === 'sr3m' || weapon.apRounds;
     const isHeavyTank = vehHit.vehicle.type === 'tank' && vehHit.vehicle.variant !== 'tunguska';
@@ -749,7 +770,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
   }
 
   // Dushman vertolyotiga o't ochish (alohida dyuralyuminiy zirh ovozi + havoda urib tushirish!)
-  const heliHit = activeMission.helis?.raycastEnemyHelicopter?.(origin, dir, maxCheckDist);
+  const heliHit = activeMission.helis?.raycastEnemyHelicopter?.(origin, effectiveDir, maxCheckDist);
   if (heliHit && (!closestHit || heliHit.t < closestHit.t)) {
     particles.spawnImpact(heliHit.point, 'metal');
     if (!isExtraPellet) {
@@ -769,14 +790,27 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
   }
 
   if (closestEnemy && closestHit) {
-    const hitPoint = origin.clone().addScaledVector(dir, closestHit.t);
+    const hitPoint = origin.clone().addScaledVector(effectiveDir, closestHit.t);
     if (!isExtraPellet) player.stats.hits++;
     if (closestHit.headshot && !isExtraPellet) player.stats.headshots++;
 
+    // Masofaga qarab energiya saqlanishi + Pana orqali penetratsiya + Anatomik a'zo koeffitsiyenti!
+    const distAlpha = THREE.MathUtils.clamp(
+      (closestHit.t - balSpec.optimalDist) / Math.max(10, balSpec.falloffEnd - balSpec.optimalDist),
+      0,
+      1
+    );
+    const distMul = weapon.apRounds ? THREE.MathUtils.lerp(1.0, Math.min(1.0, balSpec.minDmgMul + 0.14), distAlpha)
+      : THREE.MathUtils.lerp(1.0, balSpec.minDmgMul, distAlpha);
     const hitThroughCover = !!(ballistic.firstHit && closestHit.t > ballistic.firstHit.t + 0.05);
     const penScale = hitThroughCover ? Math.max(0.35, ballistic.damageScale || 0.5) : 1.0;
-    const dmg = (closestHit.headshot ? weapon.damage * 2.5 : weapon.damage) * penScale;
-    const killed = closestEnemy.takeDamage(dmg, dir);
+    const zoneMul = closestHit.headshot ? 2.65
+      : closestHit.zone === 'thorax' ? 1.15
+      : closestHit.zone === 'limb_arm' ? 0.84
+      : closestHit.zone === 'limb_leg' ? 0.80
+      : 1.0;
+    const dmg = weapon.damage * zoneMul * distMul * penScale;
+    const killed = closestEnemy.takeDamage(dmg, effectiveDir, closestHit.zone || (closestHit.headshot ? 'head' : 'thorax'), balSpec.impulse);
 
     hud.triggerHitmarker(closestHit.headshot, killed);
     if (!isExtraPellet) {
@@ -788,7 +822,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
       }
     }
     particles.spawnBlood(hitPoint, closestHit.headshot);
-    if (closestEnemy.role === 'heavy' && !closestHit.headshot) {
+    if ((closestEnemy.role === 'heavy' && !closestHit.headshot) || (closestHit.headshot && closestEnemy.role === 'heavy')) {
       particles.spawnImpact(hitPoint, 'metal');
     }
     particles.spawnTracer(_muzzleWorld, hitPoint, tracerColor, tracerSpeed, tracerWidth);
@@ -830,9 +864,57 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
         barrel.hp -= weapon.damage;
         if (barrel.hp <= 0) detonateBarrel(barrel);
       }
+    } else if (!isExtraPellet && weapon.id !== 'shotgun') {
+      // Qiya burchakda qattiq tosh, beton yoki metall sirtga urilgan o'q uchqun chiqarib rikoshet beradi!
+      const rico = computeBallisticRicochet(effectiveDir, worldHit.point, worldHit.collider, worldHit.tag);
+      if (rico) {
+        const ricoStart = worldHit.point.clone().addScaledVector(rico.normal, 0.04);
+        for (let sp = 0; sp < 5; sp++) {
+          particles.spawnOne({
+            pos: ricoStart,
+            vel: rico.dir.clone().multiplyScalar(8 + Math.random() * 7).add(new THREE.Vector3((Math.random() - 0.5) * 3, 1.2 + Math.random() * 2, (Math.random() - 0.5) * 3)),
+            life: 0.22 + Math.random() * 0.16,
+            size: 0.036,
+            grav: 13,
+            color: sp % 2 === 0 ? 0xfff0a8 : 0xff9233,
+          });
+        }
+        const ricoRange = 36;
+        const ricoWorld = raycastWorld(ricoStart, rico.dir, ricoRange, activeMission.colliders, false);
+        const ricoMaxT = ricoWorld ? ricoWorld.t : ricoRange;
+        let ricoEnemy = null;
+        let ricoHit = null;
+        for (const e of activeMission.enemies) {
+          const rh = e.raycastHit(ricoStart, rico.dir, ricoMaxT);
+          if (rh && (!ricoHit || rh.t < ricoHit.t)) {
+            ricoHit = rh;
+            ricoEnemy = e;
+          }
+        }
+        if (ricoEnemy && ricoHit) {
+          const rPt = ricoStart.clone().addScaledVector(rico.dir, ricoHit.t);
+          particles.spawnTracer(ricoStart, rPt, 0xffbe5c, tracerSpeed * 0.62, tracerWidth * 0.85);
+          particles.spawnBlood(rPt, ricoHit.headshot);
+          const rKilled = ricoEnemy.takeDamage(weapon.damage * rico.energyScale * (ricoHit.headshot ? 2.0 : 1.0), rico.dir, ricoHit.zone || 'thorax', balSpec.impulse * 0.5);
+          hud.triggerHitmarker(ricoHit.headshot, rKilled);
+          if (rKilled) {
+            player.stats.kills++;
+            sound.killConfirm(ricoHit.headshot);
+            hud.showKillScore(ricoHit.headshot);
+            spawnClassicEnemyDrop(ricoEnemy);
+            activeMission.onEnemyKilled(ricoEnemy, { headshot: ricoHit.headshot, byPlayer: true });
+          } else {
+            sound.hitmarker(false);
+          }
+        } else {
+          const ricoEnd = ricoWorld ? ricoWorld.point : ricoStart.clone().addScaledVector(rico.dir, 26);
+          particles.spawnTracer(ricoStart, ricoEnd, 0xffbe5c, tracerSpeed * 0.58, tracerWidth * 0.8);
+          if (ricoWorld) particles.spawnImpact(ricoWorld.point, ricoWorld.tag, ricoWorld.collider);
+        }
+      }
     }
   } else {
-    const farPoint = origin.clone().addScaledVector(dir, weapon.id === 'shotgun' ? 45 : 165);
+    const farPoint = origin.clone().addScaledVector(effectiveDir, weapon.id === 'shotgun' ? 45 : 175);
     particles.spawnTracer(_muzzleWorld, farPoint, tracerColor, tracerSpeed, tracerWidth);
   }
 }
@@ -1045,7 +1127,7 @@ function gameLoop(now) {
         onPlayerShot: handlePlayerShot,
         onCommandAttack: () => squad.commandAttack(),
         onCommandCover: () => squad.commandCover(),
-        onCommandSniperFocus: () => squad.commandSniperFocus(player, activeMission.enemies, (e, headshot) => activeMission.onEnemyKilled?.(e, headshot, true)),
+        onCommandSniperFocus: () => squad.commandSniperFocus(player, activeMission.enemies, (e, headshot) => activeMission.onEnemyKilled?.(e, headshot, true), activeMission.colliders),
         onCallAirstrike: () => triggerMi24Airstrike(),
         onFireModeChanged: (mode) => hud.showToast(`O‘T OCHISH REJIMI: ${mode === 'SINGLE' ? 'YAKKA (ANIQ)' : 'AVTOMATIK'}`),
         onArmorFeedback: (status, left) => {

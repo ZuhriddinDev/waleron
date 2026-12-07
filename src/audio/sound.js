@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { assets } from '../engine/assets.js';
-import { VOICE_FILES, NORMALIZED_VOICE_MAP, normalizeVoiceLookupText } from './voiceManifest.js';
 
 /**
  * WALERON — Ko'p qatlamli Fazoviy Audio va Harbiy Akustika Dvigateli:
@@ -174,7 +173,7 @@ export class SoundEngine {
     if (this.buses.radio) this.buses.radio.gain.value = this.volumes.radioVolume ?? 0.92;
     if (this.waleronThemeAudio && !this.waleronThemeAudio.paused) {
       const mVol = this.volumes.masterVolume ?? 0.85;
-      const musVol = Math.max(0.65, this.volumes.musicVolume ?? 0.75);
+      const musVol = this.volumes.musicVolume ?? 0.55;
       this.waleronThemeAudio.volume = Math.max(0, Math.min(1, mVol * musVol));
     }
   }
@@ -773,45 +772,12 @@ export class SoundEngine {
     this._burstNoise(out, 310, 0.7, 2.4, 0.13, 'bandpass');
   }
 
-  radioSquelch(speakerName = '', voiceLineId = null, worldPos = null) {
-    if (!this.ctx || !this._canTrigger('radio_sq', 70)) return;
-    const out = this._spatialOut(worldPos, 0.44, 'voice');
-
-    // Haqiqiy yozilgan voice-over mavjud bo'lsa, ratsiya effektida ijro etish
-    if (voiceLineId && assets.hasVoice(voiceLineId)) {
-      const buf = assets.getVoiceBuffer(voiceLineId);
-      const src = this.ctx.createBufferSource();
-      src.buffer = buf;
-      const radioFilter = this.ctx.createBiquadFilter();
-      radioFilter.type = 'bandpass';
-      radioFilter.frequency.value = 1450;
-      radioFilter.Q.value = 0.85;
-      src.connect(radioFilter);
-      radioFilter.connect(out);
-      src.start(this.ctx.currentTime + 0.09);
-    }
-
-    // Personaj roliga mos nozik PTT chaqiruv ohangi
-    const sp = String(speakerName).toUpperCase();
-    let pttFreq = 1650;
-    if (sp.includes('MAYOR')) pttFreq = 1320;      // Komandir kanali (vazmin pastroq chastota)
-    else if (sp.includes('ALI')) pttFreq = 1520;   // Taktik yetakchi kanali
-    else if (sp.includes('SIROJ')) pttFreq = 1780; // Otryad yaqin aloqa kanali
-    else if (sp.includes('TARPEDA')) pttFreq = 1440;
-    else if (sp.includes('DUSHMAN') || sp.includes('KOMANDIR')) pttFreq = 1080;
-
-    this._burstNoise(out, 2700, 2.2, 0.075, 0.40, 'bandpass');
-    this._tone(out, pttFreq, pttFreq * 1.04, 0.045, 0.24, 'sine', 0.035);
+  radioSquelch() {
+    // Ovozli replika va ratsiya signallari o'chirilgan — barcha dialoglar faqat pastki matn (subtitr) orqali chiqadi.
   }
 
-  /** Dushman askari o'yinchini ko'rganda otryadiga ratsiya orqali trevoga berishi */
-  enemyRadioCallout(worldPos) {
-    if (!this.ctx || !this._canTrigger('enemy_callout', 2400)) return;
-    const out = this._spatialOut(worldPos, 0.52, 'voice');
-    this._burstNoise(out, 1900, 2.8, 0.11, 0.45, 'bandpass', 0);
-    this._tone(out, 980, 780, 0.08, 0.30, 'sawtooth', 0.04);
-    this._burstNoise(out, 2100, 2.8, 0.09, 0.38, 'bandpass', 0.16);
-  }
+  /** Dushman askari o'yinchini ko'rganda otryadiga trevoga berishi (tovushsiz) */
+  enemyRadioCallout() {}
 
   /** WALERON 5-soniyalik kinematografik kirish logotipi uchun chuqur zarba (Braaam + Anvil) */
   playLogoSting() {
@@ -961,7 +927,7 @@ export class SoundEngine {
     const g = c.createGain();
     g.gain.value = 0.15;
 
-    osc.connect(flt); flt.connect(g); g.connect(this.master);
+    osc.connect(flt); flt.connect(g); g.connect(this.buses.sfx || this.master);
     osc.start(); lfo.start();
     this.sirenNodes = { osc, lfo, g };
   }
@@ -972,20 +938,9 @@ export class SoundEngine {
     this.sirenNodes = null;
   }
 
-  radioRestore() {
-    if (!this.ctx) return;
-    const out = this._spatialOut(null, 0.55, 'voice');
-    this._burstNoise(out, 2400, 2.0, 0.18, 0.4, 'bandpass');
-    this._tone(out, 660, 880, 0.10, 0.38, 'sine', 0.16);
-    this._tone(out, 1040, 1320, 0.16, 0.42, 'sine', 0.28);
-  }
+  radioRestore() {}
 
-  mysteryStatic() {
-    if (!this.ctx) return;
-    const out = this._spatialOut(null, 0.58, 'voice');
-    this._burstNoise(out, 1600, 3.5, 0.65, 0.55, 'bandpass', 0, 720);
-    this._tone(out, 290, 185, 0.55, 0.32, 'sawtooth', 0.08);
-  }
+  mysteryStatic() {}
 
   startGeneratorHum(worldPos) {
     if (!this.ctx || this.genNodes) return;
@@ -1205,295 +1160,42 @@ export class SoundEngine {
     this._tone(out, armed ? 1420 : 880, armed ? 1420 : 1240, 0.08, 0.4, 'sine');
   }
 
-  /** Replika matnidan ElevenLabs MP3 identifikatorini topadi (voiceManifest.js) */
-  resolveVoiceId(text) {
-    if (!text) return null;
-    return NORMALIZED_VOICE_MAP.get(normalizeVoiceLookupText(text)) || null;
+  /** Ovozli dublyaj butunlay olib tashlangan — barcha dialoglar faqat pastki matn (subtitr) orqali chiqadi */
+  resolveVoiceId() {
+    return null;
   }
 
-  /** Personajga mos chuqur, jiddiy katta yoshli harbiy ovoz tembri va EQ profili */
-  _getVoicePitchProfile(id = '', speakerName = '') {
-    const key = `${id} ${speakerName}`.toLowerCase();
-    if (
-      key.includes('general') ||
-      key.includes('mayor') ||
-      key.includes('akrom') ||
-      key.includes('kartel') ||
-      key.includes('xronika') ||
-      key.includes('chronicle') ||
-      key.includes('prol_01') ||
-      key.includes('prol_02') ||
-      key.includes('prol_03') ||
-      key.includes('prol_06') ||
-      key.includes('m12_06')
-    ) {
-      return { pitch: 0.82, bassDb: 6.5 };
-    }
-    if (key.includes('enemy_') || key.includes('jangari') || key.includes('dushman')) {
-      return { pitch: 0.84, bassDb: 6.0 };
-    }
-    if (key.includes('fuqaro')) {
-      return { pitch: 0.90, bassDb: 3.5 };
-    }
-    return { pitch: 0.86, bassDb: 5.5 };
+  preloadVoiceFile() {
+    return Promise.resolve(null);
   }
 
-  /** Ovoz faylini oldindan RAM buferiga yuklab dekodlaydi (0ms kechikishsiz ijro uchun) */
-  preloadVoiceFile(id) {
-    const url = VOICE_FILES[id];
-    if (!url || typeof fetch === 'undefined') return Promise.resolve(null);
-    if (!this._voiceBufferCache) this._voiceBufferCache = new Map();
-    if (!this._voiceInFlight) this._voiceInFlight = new Map();
+  preloadVoiceIds() {}
 
-    if (this._voiceBufferCache.has(id)) {
-      return Promise.resolve(this._voiceBufferCache.get(id));
-    }
-    if (this._voiceInFlight.has(id)) {
-      return this._voiceInFlight.get(id);
-    }
+  preloadCoreTacticalVoices() {}
 
-    const p = fetch(url)
-      .then((res) => (res.ok ? res.arrayBuffer() : null))
-      .then((arr) => {
-        if (!arr || !this.ctx) return null;
-        return this.ctx.decodeAudioData(arr.slice(0));
-      })
-      .then((buf) => {
-        if (buf) this._voiceBufferCache.set(id, buf);
-        this._voiceInFlight.delete(id);
-        return buf || null;
-      })
-      .catch(() => {
-        this._voiceInFlight.delete(id);
-        return null;
-      });
-
-    this._voiceInFlight.set(id, p);
-    return p;
-  }
-
-  preloadVoiceIds(ids = []) {
-    if (!this.ctx) return;
-    const seen = new Set();
-    for (const id of ids) {
-      if (!id || seen.has(id) || !VOICE_FILES[id]) continue;
-      seen.add(id);
-      this.preloadVoiceFile(id);
-    }
-  }
-
-  preloadCoreTacticalVoices() {
-    this.preloadVoiceIds([
-      'tac_tarpeda_attack',
-      'tac_tarpeda_cover',
-      'tac_tarpeda_burgut_atk',
-      'tac_tarpeda_reload',
-      'tac_tarpeda_stim',
-      'tac_tarpeda_ammo',
-      'tac_tarpeda_airstrike',
-      'tac_ali_ack_attack',
-      'tac_ali_clear',
-      'tac_siroj_ack_cover',
-      'tac_siroj_focus',
-      'enemy_spot_1',
-      'enemy_spot_2',
-      'enemy_grenade',
-      'enemy_surrender',
-      'prol_roar',
-      'prol_01_chronicle',
-      'prol_02_gen_speech',
-      'm01_siroj_open',
-      'm01_tarpeda_yes',
-    ]);
-  }
-
-  _stopActiveVoiceNode(isCombat = false) {
-    const key = isCombat ? '_combatVoiceSource' : '_voiceSource';
-    const src = this[key];
-    if (src) {
-      try {
-        src.onended = null;
-        src.stop();
-      } catch {}
-      this[key] = null;
-    }
-    const htmlKey = isCombat ? '_combatVoiceAudio' : '_voiceAudio';
-    if (this[htmlKey]) {
-      try {
-        this[htmlKey].pause();
-        this[htmlKey].currentTime = 0;
-      } catch {}
-      this[htmlKey] = null;
-    }
-  }
+  _stopActiveVoiceNode() {}
 
   _isStoryVoicePlaying() {
-    if (this._voiceSource) return true;
-    if (this._voiceAudio && !this._voiceAudio.paused && !this._voiceAudio.ended) return true;
     return false;
   }
 
-  _playVoiceBuffer(buf, { pitch = 0.86, bassDb = 5.5, gainMul = 1.12, isCombat = false } = {}) {
-    if (!this.ctx || !buf) return null;
-    if (this.ctx.state === 'suspended') {
-      try { this.ctx.resume(); } catch {}
-    }
-    this._stopActiveVoiceNode(isCombat);
-    if (!isCombat) this._stopActiveVoiceNode(true);
-
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    src.playbackRate.value = pitch;
-
-    // Chuqur erkakcha harbiy ko'krak rezonansi + ingichka yuqori chastotalarni yumshatish
-    const bass = this.ctx.createBiquadFilter();
-    bass.type = 'lowshelf';
-    bass.frequency.value = 175;
-    bass.gain.value = bassDb;
-
-    const presence = this.ctx.createBiquadFilter();
-    presence.type = 'peaking';
-    presence.frequency.value = 2100;
-    presence.Q.value = 1.05;
-    presence.gain.value = 2.0;
-
-    const deHarsh = this.ctx.createBiquadFilter();
-    deHarsh.type = 'highshelf';
-    deHarsh.frequency.value = 5400;
-    deHarsh.gain.value = -5.5;
-
-    const g = this.ctx.createGain();
-    g.gain.value = gainMul;
-
-    src.connect(bass);
-    bass.connect(presence);
-    presence.connect(deHarsh);
-    deHarsh.connect(g);
-    g.connect(this.buses.voice || this.master);
-
-    const slot = isCombat ? '_combatVoiceSource' : '_voiceSource';
-    this[slot] = src;
-    src.onended = () => {
-      if (this[slot] === src) this[slot] = null;
-    };
-    src.start(0);
-    return src;
+  _playVoiceBuffer() {
+    return null;
   }
 
-  /** Statik ElevenLabs o'zbekcha ovoz faylini chuqur harbiy tembrda kechikishsiz ijro etadi */
-  playVoiceFile(id, speakerName = '') {
-    const url = VOICE_FILES[id];
-    if (!url) return null;
-    const profile = this._getVoicePitchProfile(id, speakerName);
-    this._voicePlayToken = (this._voicePlayToken || 0) + 1;
-    const myToken = this._voicePlayToken;
-
-    if (this.ctx) {
-      if (!this._voiceBufferCache) this._voiceBufferCache = new Map();
-      const cached = this._voiceBufferCache.get(id);
-      if (cached) {
-        return this._playVoiceBuffer(cached, { ...profile, gainMul: 1.15, isCombat: false });
-      }
-      this._stopActiveVoiceNode(false);
-      this._stopActiveVoiceNode(true);
-      this.preloadVoiceFile(id).then((buf) => {
-        if (!buf || myToken !== this._voicePlayToken) return;
-        this._playVoiceBuffer(buf, { ...profile, gainMul: 1.15, isCombat: false });
-      });
-      return true;
-    }
-
-    if (typeof Audio === 'undefined') return null;
-    try {
-      this._stopActiveVoiceNode(false);
-      this._stopActiveVoiceNode(true);
-      const a = new Audio(url);
-      if ('preservesPitch' in a) a.preservesPitch = false;
-      if ('mozPreservesPitch' in a) a.mozPreservesPitch = false;
-      if ('webkitPreservesPitch' in a) a.webkitPreservesPitch = false;
-      a.playbackRate = profile.pitch;
-      const mv = this.volumes.masterVolume ?? 0.85;
-      const vv = this.volumes.voiceVolume ?? 0.95;
-      a.volume = Math.max(0, Math.min(1, mv * vv));
-      this._voiceAudio = a;
-      a.play().catch(() => {});
-      return a;
-    } catch {
-      return null;
-    }
+  playVoiceFile() {
+    return null;
   }
 
-  /**
-   * Jangovar qichqiriqlar va taktik ovozlar (o'qlash, ukol, granata ogohlantirishi, dushman aniqlanishi):
-   *  - Asosiy syujet/ratsiya dialogini HECH QACHON uzib qo'ymaydi!
-   *  - Oldindan keshlangan Web Audio buferi orqali 0ms kechikish bilan chuqur harbiy ovozda chalinadi.
-   */
-  playCombatCallout(id, worldPos = null, cooldownMs = 6000) {
-    const url = VOICE_FILES[id];
-    if (!url) return null;
-    if (this._isStoryVoicePlaying()) return null;
-
-    let att = 1.0;
-    if (worldPos) {
-      const dist = this.listenerPos.distanceTo(worldPos);
-      if (dist > 58) return null;
-      att = 1 / (1 + dist * dist * 0.0018);
-    }
-
-    if (!this._canTrigger(`combat_vo_${id}`, cooldownMs)) return null;
-    if (!this._canTrigger('combat_vo_any', 1650)) return null;
-
-    const profile = this._getVoicePitchProfile(id, '');
-    if (this.ctx) {
-      if (!this._voiceBufferCache) this._voiceBufferCache = new Map();
-      const cached = this._voiceBufferCache.get(id);
-      if (cached) {
-        return this._playVoiceBuffer(cached, { ...profile, gainMul: Math.max(0.18, att * 1.05), isCombat: true });
-      }
-      this.preloadVoiceFile(id).then((buf) => {
-        if (!buf || this._isStoryVoicePlaying()) return;
-        this._playVoiceBuffer(buf, { ...profile, gainMul: Math.max(0.18, att * 1.05), isCombat: true });
-      });
-      return true;
-    }
-
-    if (typeof Audio === 'undefined') return null;
-    try {
-      this._stopActiveVoiceNode(true);
-      const a = new Audio(url);
-      if ('preservesPitch' in a) a.preservesPitch = false;
-      a.playbackRate = profile.pitch;
-      const mv = this.volumes.masterVolume ?? 0.85;
-      const vv = this.volumes.voiceVolume ?? 0.95;
-      a.volume = Math.max(0.05, Math.min(1, mv * vv * att * 0.92));
-      this._combatVoiceAudio = a;
-      a.play().catch(() => {});
-      return a;
-    } catch {
-      return null;
-    }
+  playCombatCallout() {
+    return null;
   }
 
-  playTacticalVoice(id) {
-    return this.playCombatCallout(id, null, 2500);
+  playTacticalVoice() {
+    return null;
   }
 
-  /** Prolog 1-sahna: 60 nafar askarning tog' bazasida gumburlagan "O'ZBEKISTON BUYUK!" hayqirig'i */
-  platoonRoar() {
-    this.playVoiceFile('prol_roar');
-    if (!this.ctx) return;
-    const out = this._spatialOut(null, 0.92, 'voice');
-    // Ko'krak rezonansli ko'p ovozli xor qatlamlari ("O'-ZBE-KIS-TON — BU-YUK!")
-    const freqs = [108, 122, 136, 162, 184];
-    for (const f of freqs) {
-      this._tone(out, f * 0.96, f * 1.06, 0.48, 0.22, 'sawtooth', 0.0);
-      this._tone(out, f * 1.12, f * 0.92, 0.56, 0.26, 'sawtooth', 0.52);
-    }
-    this._burstNoise(out, 780, 1.4, 0.45, 0.42, 'bandpass', 0.02, 420);
-    this._burstNoise(out, 860, 1.3, 0.54, 0.48, 'bandpass', 0.52, 480);
-    // Tog' darasi aks-sadosi
-    this._burstNoise(out, 520, 1.1, 0.65, 0.20, 'bandpass', 1.02, 310);
-  }
+  platoonRoar() {}
 
   /** Vertolyotdan arqon (fast-rope) orqali pastga sirg'alib tushish tovushi */
   ropeRappel() {
@@ -1555,7 +1257,7 @@ export class SoundEngine {
     tinGain.gain.linearRampToValueAtTime(0.095, now + 0.08);
     tinGain.gain.exponentialRampToValueAtTime(0.0008, now + durationSec * 0.95);
     tinOsc.connect(tinGain);
-    tinGain.connect(this.ctx.destination);
+    tinGain.connect(this.buses.sfx || this.master);
     tinOsc.start(now);
     tinOsc.stop(now + durationSec);
 
@@ -1656,7 +1358,7 @@ export class SoundEngine {
       this.waleronThemeEndCb = onEnded;
 
       const mVol = this.volumes.masterVolume ?? 0.85;
-      const musVol = Math.max(0.68, this.volumes.musicVolume ?? 0.78);
+      const musVol = this.volumes.musicVolume ?? 0.55;
       const targetVol = Math.max(0, Math.min(1, mVol * musVol));
 
       const handleEnd = () => {

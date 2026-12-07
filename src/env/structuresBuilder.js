@@ -651,7 +651,9 @@ export function buildCargoContainer(root, colliders, x, z, {
       const cd = Math.abs(sinR) * wallT + Math.abs(cosR) * L;
       colliders.push(makeBoxCollider(wx, y + H * 0.5, wz, cw, H, cd, 'metal'));
     }
-    colliders.push(makeBoxCollider(x, y + H - 0.07, z, W, 0.16, L, 'metal'));
+    const roofW = Math.abs(cosR) * W + Math.abs(sinR) * L;
+    const roofD = Math.abs(sinR) * W + Math.abs(cosR) * L;
+    colliders.push(makeBoxCollider(x, y + H - 0.07, z, roofW, 0.16, roofD, 'metal'));
   }
 
   root.add(g);
@@ -1256,7 +1258,7 @@ export function attachChapterBiomeDirector(mission, quality = 'HIGH') {
 
       // Osmonda balandda aylanib uchuvchi harbiy vertolyot (parrak aylanishi + qizil/yashil navigatsiya chiroqlari)
       if (ambientHeli) {
-        spinHeliRotors(ambientHeli, dt, 1.0);
+        spinHeliRotors(ambientHeli, dt, 32);
         const orbitAng = time * 0.085;
         const centerZ = playerPos ? playerPos.z - 55 : -140;
         const hx = Math.cos(orbitAng) * 92;

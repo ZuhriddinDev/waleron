@@ -124,6 +124,9 @@ export class Oper707Mission11 extends Oper707MissionBase {
   _onEnterSector(sector) {
     this.interactables = [];
     this.vehicles.dispose();
+    this._c1Added = false;
+    this._c2Added = false;
+    this._c3Added = false;
 
     if (sector === 1) {
       const sx = getCanyonCenterX(10);

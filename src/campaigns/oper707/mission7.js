@@ -156,6 +156,9 @@ export class Oper707Mission7 extends Oper707MissionBase {
   _onEnterSector(sector) {
     this.interactables = [];
     this.vehicles.dispose();
+    this._evac1Ready = false;
+    this._evac2Ready = false;
+    this._doorReady = false;
 
     // Bizning OPER 707 MRAP mashinamiz kirish postida turadi
     this.vehicles.addMRAP({ x: 0, z: 22, ry: 0, faction: 'ally', holdPosition: true });

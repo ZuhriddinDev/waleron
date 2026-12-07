@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { moveBody, rayAABB, hasLineOfSight, getTerrainHeight } from '../engine/physics.js';
+import { moveBody, rayAABB, hasLineOfSight, traceBallisticRay, getTerrainHeight } from '../engine/physics.js';
 import { sound } from '../audio/sound.js';
-import { buildAnatomicalSoldier, updateSoldierAnimation } from '../entities/characterRig.js';
+import { buildAnatomicalSoldier, updateSoldierAnimation, recycleSoldier } from '../entities/characterRig.js';
 
 /** Maxsus kuchlar ("OPER 707" va "Burgut") safdoshi anatomik 3D modeli */
 function buildAllyModel(memberId = 'temur', role = 'leader', suppressed = false) {
@@ -37,6 +37,13 @@ export class SquadSystem {
     this.chatterCooldown = 6;
     this.hadEnemiesVisible = false;
     this.customTargets = null; // 4-qism Vodiy kuzatuvi uchun maxsus marshrut
+    this._timers = [];
+  }
+
+  _schedule(fn, ms) {
+    const id = setTimeout(fn, ms);
+    this._timers.push(id);
+    return id;
   }
 
   deploy(startPos, { onlyTwoStealth = false, rosterType = 'burgut', includeAli = true } = {}) {
@@ -99,14 +106,16 @@ export class SquadSystem {
     if (this.members.some((m) => m.id === id)) return;
     const p = worldPos.clone();
     p.y = getTerrainHeight(p.x, p.z);
-    const mesh = buildAllyModel(id, 'leader', false);
+    const role = id === 'siroj' ? 'sniper' : 'leader';
+    const name = id === 'siroj' ? "Siroj Po'latov" : 'Kapitan Ali';
+    const mesh = buildAllyModel(id, role, false);
     mesh.position.copy(p);
     this.scene.add(mesh);
     this.members.unshift({
-      id: 'ali',
-      name: 'Kapitan Ali',
-      role: 'leader',
-      offset: new THREE.Vector3(-2.5, 0, -2.4),
+      id,
+      name,
+      role,
+      offset: id === 'siroj' ? new THREE.Vector3(3.6, 0, -1.5) : new THREE.Vector3(-2.5, 0, -2.4),
       pos: p,
       vel: new THREE.Vector3(),
       yaw: 0,
@@ -168,12 +177,12 @@ export class SquadSystem {
     this.stealthHoldFire = false;
     if (this.rosterType === 'oper707') {
       this.hud.showRadio('Tarpeda', '"OPER 707, oldinga bosamiz!"', 2.4);
-      setTimeout(() => {
+      this._schedule(() => {
         if (this.members.length > 0) this.hud.showRadio('Kapitan Ali', '"Qabul! Siroj, qanotdan o\'t ochib bor!"', 3.5);
       }, 1150);
     } else {
       this.hud.showRadio('Siz', '"Burgut guruhi, oldinga!"', 2.4);
-      setTimeout(() => {
+      this._schedule(() => {
         if (this.members.length > 0) this.hud.showRadio('Kapitan Temur', '"Qabul qilindi, hujumga!"', 3.5);
       }, 1200);
     }
@@ -184,24 +193,25 @@ export class SquadSystem {
     this.order = 'COVER';
     if (this.rosterType === 'oper707') {
       this.hud.showRadio('Tarpeda', '"Meni yopib turinglar!"', 2.4);
-      setTimeout(() => {
+      this._schedule(() => {
         if (this.members.length > 0) this.hud.showRadio("Siroj Po'latov", '"Orqangdaman, Tarpeda! Harakat qilaver!"', 3.5);
       }, 1150);
     } else {
       this.hud.showRadio('Siz', '"Meni yopib turing!"', 2.4);
-      setTimeout(() => {
+      this._schedule(() => {
         if (this.members.length > 0) this.hud.showRadio('Sardor', '"Xavotir olma, orqangdaman!"', 3.5);
       }, 1200);
     }
   }
 
   /** [F3] — Siroj Po'latovga nishondagi xavfli dushmanni darhol snayper bilan olish buyrug'i */
-  commandSniperFocus(player, enemies, onAllyKilledEnemy = null) {
+  commandSniperFocus(player, enemies, onAllyKilledEnemy = null, colliders = null) {
     if (this.members.length === 0 || !enemies || enemies.length === 0) return;
     const sniper = this.members.find((m) => m.id === 'siroj' || m.role === 'sniper') || this.members[0];
     if (!sniper || sniper.wounded) return;
 
     const aimDir = player.getAimDirection(new THREE.Vector3());
+    _aEye.set(sniper.pos.x, sniper.pos.y + 1.48, sniper.pos.z);
     let best = null;
     let bestScore = -Infinity;
     for (const e of enemies) {
@@ -209,6 +219,10 @@ export class SquadSystem {
       const toE = e.pos.clone().sub(player.camera.position);
       const dist = toE.length();
       if (dist > 175) continue;
+      if (colliders) {
+        e.eyePos(_eEye);
+        if (!hasLineOfSight(_aEye, _eEye, colliders) && !hasLineOfSight(player.camera.position, _eEye, colliders)) continue;
+      }
       const dot = toE.normalize().dot(aimDir);
       const roleBonus = e.role === 'sniper' || e.role === 'rpg' ? 0.35 : 0;
       const score = dot + roleBonus;
@@ -225,10 +239,10 @@ export class SquadSystem {
 
     this.stealthHoldFire = false;
     this.hud.showRadio('Tarpeda', '"Siroj! Oldindagi nishonni ol!"', 2.2);
-    setTimeout(() => {
-      if (!best.alive) return;
-      this.hud.showRadio("Siroj Po'latov", '"Nishon olindi — o‘q uzildi!"', 2.6, 'tac_siroj_focus');
-      this._allyShoot(sniper, best, onAllyKilledEnemy);
+    this._schedule(() => {
+      if (!best.alive || this.members.length === 0) return;
+      this.hud.showRadio("Siroj Po'latov", '"Nishon olindi — o‘q uzildi!"', 2.6);
+      this._allyShoot(sniper, best, onAllyKilledEnemy, colliders);
     }, 450);
   }
 
@@ -466,7 +480,7 @@ export class SquadSystem {
         if (m.burstLeft <= 0) {
           m.burstLeft = m.role === 'sniper' ? 1 : m.role === 'heavy' ? 5 : 3;
         }
-        this._allyShoot(m, targetEnemy, onAllyKilledEnemy);
+        this._allyShoot(m, targetEnemy, onAllyKilledEnemy, colliders);
         m.burstLeft--;
         m.roundsFired++;
         const magCap = m.role === 'sniper' ? 10 : 26;
@@ -537,7 +551,7 @@ export class SquadSystem {
     }
   }
 
-  _allyShoot(m, enemy, onAllyKilledEnemy) {
+  _allyShoot(m, enemy, onAllyKilledEnemy, colliders = null) {
     m.mesh.userData.flash.visible = true;
     m.flashTimer = 0.045;
     if (this.stealthHoldFire) sound.suppressedShot(m.pos, true);
@@ -557,22 +571,34 @@ export class SquadSystem {
         .add(m.pos);
     }
 
-    const spread = m.role === 'sniper' ? 0.16 : 0.52;
+    const spread = m.role === 'sniper' ? 0.16 : 0.48;
     const hitPos = new THREE.Vector3(
       enemy.pos.x + (Math.random() - 0.5) * spread,
-      enemy.pos.y + (m.role === 'sniper' ? 1.38 : 1.15) + (Math.random() - 0.5) * (spread * 0.8),
+      enemy.pos.y + (m.role === 'sniper' ? 1.38 : 1.18) + (Math.random() - 0.5) * (spread * 0.8),
       enemy.pos.z + (Math.random() - 0.5) * spread
     );
 
+    const shotVec = hitPos.clone().sub(muzzle);
+    const dist = Math.max(0.5, shotVec.length());
+    shotVec.divideScalar(dist);
+
+    if (colliders) {
+      const bal = traceBallisticRay(muzzle, shotVec, dist - 0.25, colliders, { weaponPower: m.role === 'sniper' ? 3 : 2 });
+      if (bal.blocked && bal.stopPoint) {
+        this.particles.spawnTracer(muzzle, bal.stopPoint, m.role === 'sniper' ? 0xffe599 : 0x9eff66, m.role === 'sniper' ? 320 : 225, 0.03);
+        this.particles.spawnImpact(bal.stopPoint, bal.stopTag || 'rock');
+        return;
+      }
+    }
+
     const trColor = m.role === 'sniper' ? 0xffe599 : 0x9eff66;
-    const trSpeed = m.role === 'sniper' ? 320 : 215;
+    const trSpeed = m.role === 'sniper' ? 320 : 225;
     this.particles.spawnTracer(muzzle, hitPos, trColor, trSpeed, m.role === 'sniper' ? 0.036 : 0.030);
 
-    // Siroj snayper miltig'ida kamroq lekin og'ir va aniq zarba beradi; boshqa safdoshlar muvozanatli ko'mak beradi
-    const hitChance = m.role === 'sniper' ? 0.62 : 0.36;
-    const dmg = m.role === 'sniper' ? 48 : 16;
+    const hitChance = m.role === 'sniper' ? 0.68 : 0.40;
+    const dmg = m.role === 'sniper' ? 52 : 18;
     if (Math.random() < hitChance) {
-      const killed = enemy.takeDamage(dmg);
+      const killed = enemy.takeDamage(dmg, shotVec, m.role === 'sniper' ? 'thorax' : 'thorax', m.role === 'sniper' ? 3.2 : 2.0);
       this.particles.spawnBlood(hitPos, m.role === 'sniper');
       if (killed) {
         if (m.id === 'siroj' && this.chatterCooldown <= 0 && Math.random() < 0.35) {
@@ -585,7 +611,14 @@ export class SquadSystem {
   }
 
   dispose() {
-    for (const m of this.members) this.scene.remove(m.mesh);
+    if (this._timers) {
+      for (const t of this._timers) clearTimeout(t);
+      this._timers = [];
+    }
+    for (const m of this.members) {
+      this.scene.remove(m.mesh);
+      recycleSoldier(m.mesh);
+    }
     this.members = [];
     this.customTargets = null;
   }

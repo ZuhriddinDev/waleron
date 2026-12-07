@@ -261,22 +261,24 @@ export class HUD {
     }
   }
 
-  showRadio(speaker, text, duration = 5.2, voiceId = null, worldPos = null) {
+  showRadio(speaker, text, duration = 5.2) {
+    if (!text) return;
     this.activeSpeaker = speaker || '';
-    const resolvedVoice = voiceId || sound.resolveVoiceId(text);
-    sound.radioSquelch(speaker, resolvedVoice, worldPos);
-    if (resolvedVoice) {
-      sound.playVoiceFile(resolvedVoice, speaker);
-      // Haqiqiy ovozli dialog ijro etilganda ekranda ortiqcha matn (subtitr) qutisi chiqmaydi!
-      this.el.radio.classList.add('hidden');
-      this.radioTimer = 0;
-      return;
+    const sp = String(speaker || '').toUpperCase();
+    let tone = 'ally';
+    if (sp.includes('KARTEL') || sp.includes('DUSHMAN') || sp.includes('JANGARI') || sp.includes('SNAYPER')) {
+      tone = 'enemy';
+    } else if (sp.includes('GENERAL') || sp.includes('POLKOVNIK') || sp.includes('MAYOR') || sp.includes('SHTAB')) {
+      tone = 'command';
+    } else if (sp.includes('XRONIKA') || sp.includes('ALOQA') || sp.includes('POST')) {
+      tone = 'chronicle';
     }
-    if (settings.current.gameplay.subtitles === false) return;
-    this.el.radioSpeaker.textContent = `[${speaker}]:`;
-    this.el.radioText.textContent = text;
+    this.el.radio.dataset.tone = tone;
+    const cleanText = String(text).replace(/^[«"“]+|[»"”]+$/g, '').trim();
+    this.el.radioSpeaker.textContent = speaker ? `${speaker}:` : '';
+    this.el.radioText.textContent = cleanText;
     this.el.radio.classList.remove('hidden');
-    this.radioTimer = duration;
+    this.radioTimer = Math.max(2.6, duration);
   }
 
   showToast(msg) {

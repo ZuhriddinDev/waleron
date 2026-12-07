@@ -433,8 +433,11 @@ export function buildAnatomicalSoldier({
     }
 
     let weaponMesh = null;
-    const flashGeo = getSharedRigMat('flash_geo_holder', () => null) || new THREE.SphereGeometry(0.10, 6, 6);
-    pbr.geoCache?.set('rig_shared_flash_geo', flashGeo);
+    let flashGeo = pbr.geoCache?.get('rig_shared_flash_geo');
+    if (!flashGeo) {
+      flashGeo = new THREE.SphereGeometry(0.10, 6, 6);
+      pbr.geoCache?.set('rig_shared_flash_geo', flashGeo);
+    }
     const flashMat = getSharedRigMat('flash_mat_std', () => new THREE.MeshBasicMaterial({
       color: 0xffb84d,
       transparent: true,
@@ -1199,6 +1202,10 @@ export function updateSoldierAnimation(rigOrUd, {
   shootKick = 0,
   talking = false,
   surrendered = false,
+  kneeling = false,
+  woundedSit = false,
+  supineDown = false,
+  headBow = 0,
   idleSeed = 0,
 } = {}) {
   const ud = rigOrUd?.isObject3D ? rigOrUd.userData : rigOrUd;
@@ -1208,18 +1215,68 @@ export function updateSoldierAnimation(rigOrUd, {
   const t = (typeof performance !== 'undefined' ? performance.now() : 0) * 0.001 + idleSeed;
   const cadence = ud.strideStyle || 1.0;
 
+  if (supineDown) {
+    if (ud.body) {
+      ud.body.rotation.x = THREE.MathUtils.lerp(ud.body.rotation.x, -1.46, blend);
+      ud.body.position.y = THREE.MathUtils.lerp(ud.body.position.y, 0.21, blend);
+    }
+    ud.head.rotation.x = THREE.MathUtils.lerp(ud.head.rotation.x, 0.36 + headBow, blend);
+    if (ud.weapon) ud.weapon.visible = false;
+    syncGlbSkeleton(ud, { supineDown: true });
+    return;
+  }
+
+  if (woundedSit) {
+    if (ud.body) {
+      ud.body.rotation.x = THREE.MathUtils.lerp(ud.body.rotation.x, 0, blend);
+      ud.body.position.y = THREE.MathUtils.lerp(ud.body.position.y, 0.02, blend);
+    }
+    const weakBreath = headBow > 0.25 ? 0 : Math.sin(t * 2.6) * 0.014;
+    ud.torso.rotation.x = THREE.MathUtils.lerp(ud.torso.rotation.x, -0.26 + weakBreath, blend);
+    ud.torso.rotation.z = THREE.MathUtils.lerp(ud.torso.rotation.z, 0.08, blend);
+    ud.head.rotation.x = THREE.MathUtils.lerp(ud.head.rotation.x, headBow + (talking ? Math.sin(t * 6.5) * 0.045 : 0.08), blend);
+    ud.head.rotation.y = THREE.MathUtils.lerp(ud.head.rotation.y, talking ? Math.cos(t * 2.8) * 0.10 : -0.14, blend);
+    if (ud.weapon) ud.weapon.visible = false;
+    syncGlbSkeleton(ud, { woundedSit: true, talking });
+    return;
+  }
+
+  if (ud.body) {
+    ud.body.rotation.x = THREE.MathUtils.lerp(ud.body.rotation.x, 0, blend);
+    ud.body.rotation.z = THREE.MathUtils.lerp(ud.body.rotation.z, 0, blend);
+    ud.body.position.y = THREE.MathUtils.lerp(ud.body.position.y, 0, blend);
+  }
+
   if (surrendered) {
     ud.torso.position.y = THREE.MathUtils.lerp(ud.torso.position.y, 0.56, blend);
     ud.torso.rotation.x = THREE.MathUtils.lerp(ud.torso.rotation.x, 0.14, blend);
-    ud.lLeg.rotation.x = THREE.MathUtils.lerp(ud.lLeg.rotation.x, -1.25, blend);
-    ud.rLeg.rotation.x = THREE.MathUtils.lerp(ud.rLeg.rotation.x, -1.20, blend);
-    if (ud.lLeg.userData.knee) ud.lLeg.userData.knee.rotation.x = THREE.MathUtils.lerp(ud.lLeg.userData.knee.rotation.x, 1.85, blend);
-    if (ud.rLeg.userData.knee) ud.rLeg.userData.knee.rotation.x = THREE.MathUtils.lerp(ud.rLeg.userData.knee.rotation.x, 1.85, blend);
+    ud.lLeg.rotation.x = THREE.MathUtils.lerp(ud.lLeg.rotation.x, -1.35, blend);
+    ud.rLeg.rotation.x = THREE.MathUtils.lerp(ud.rLeg.rotation.x, -0.14, blend);
+    if (ud.lLeg.userData.knee) ud.lLeg.userData.knee.rotation.x = THREE.MathUtils.lerp(ud.lLeg.userData.knee.rotation.x, 1.52, blend);
+    if (ud.rLeg.userData.knee) ud.rLeg.userData.knee.rotation.x = THREE.MathUtils.lerp(ud.rLeg.userData.knee.rotation.x, 1.62, blend);
     ud.rArm.rotation.set(THREE.MathUtils.lerp(ud.rArm.rotation.x, 2.75, blend), 0, -0.25);
     ud.lArm.rotation.set(THREE.MathUtils.lerp(ud.lArm.rotation.x, 2.75, blend), 0, 0.25);
     ud.head.rotation.x = THREE.MathUtils.lerp(ud.head.rotation.x, 0.25, blend);
     if (ud.weapon) ud.weapon.visible = false;
     syncGlbSkeleton(ud, { surrendered: true });
+    return;
+  }
+
+  if (kneeling) {
+    const breathK = Math.sin(t * 2.0) * 0.010;
+    ud.torso.position.y = THREE.MathUtils.lerp(ud.torso.position.y, 0.57 + breathK, blend);
+    ud.torso.rotation.x = THREE.MathUtils.lerp(ud.torso.rotation.x, 0.22 - hitFlinch * 0.25, blend);
+    ud.torso.rotation.z = THREE.MathUtils.lerp(ud.torso.rotation.z, 0, blend);
+    ud.lLeg.rotation.x = THREE.MathUtils.lerp(ud.lLeg.rotation.x, -1.42, blend);
+    ud.rLeg.rotation.x = THREE.MathUtils.lerp(ud.rLeg.rotation.x, -0.08, blend);
+    if (ud.lLeg.userData.knee) ud.lLeg.userData.knee.rotation.x = THREE.MathUtils.lerp(ud.lLeg.userData.knee.rotation.x, 1.54, blend);
+    if (ud.rLeg.userData.knee) ud.rLeg.userData.knee.rotation.x = THREE.MathUtils.lerp(ud.rLeg.userData.knee.rotation.x, 1.62, blend);
+    ud.head.rotation.x = THREE.MathUtils.lerp(ud.head.rotation.x, headBow + (talking ? Math.sin(t * 7.2) * 0.05 : 0.14), blend);
+    ud.head.rotation.y = THREE.MathUtils.lerp(ud.head.rotation.y, talking ? Math.cos(t * 3.1) * 0.10 : 0, blend);
+    if (ud.weapon && ud.weapon.visible) {
+      poseHeldWeapon(ud, blend, { aiming: false, sprint: false, shootKick });
+    }
+    syncGlbSkeleton(ud, { kneeling: true, talking });
     return;
   }
 
@@ -1229,26 +1286,26 @@ export function updateSoldierAnimation(rigOrUd, {
     ud.torso.rotation.x = THREE.MathUtils.lerp(ud.torso.rotation.x, 0.28, blend);
     ud.lLeg.rotation.x = THREE.MathUtils.lerp(ud.lLeg.rotation.x, -0.65 + Math.sin(cPhase) * 0.55, blend);
     ud.rLeg.rotation.x = THREE.MathUtils.lerp(ud.rLeg.rotation.x, -0.65 - Math.sin(cPhase) * 0.55, blend);
-    ud.rArm.rotation.x = THREE.MathUtils.lerp(ud.rArm.rotation.x, 2.1 + Math.cos(cPhase) * 0.55, blend);
-    ud.lArm.rotation.x = THREE.MathUtils.lerp(ud.lArm.rotation.x, 2.1 - Math.cos(cPhase) * 0.55, blend);
-    syncGlbSkeleton(ud);
+    ud.rArm.rotation.x = THREE.MathUtils.lerp(ud.rArm.rotation.x, -1.85 + Math.cos(cPhase) * 0.45, blend);
+    ud.lArm.rotation.x = THREE.MathUtils.lerp(ud.lArm.rotation.x, -1.85 - Math.cos(cPhase) * 0.45, blend);
+    syncGlbSkeleton(ud, { climbing: true });
     return;
   }
 
   const isLow = crouched || inCover;
   const moveFactor = Math.min(1.35, (speed / 3.2) * cadence);
-  const stride = Math.sin(walkPhase) * moveFactor * 0.62;
-  const kneeL = Math.max(0, -Math.cos(walkPhase)) * moveFactor * 0.85 + (isLow ? 0.72 : 0.06);
-  const kneeR = Math.max(0, Math.cos(walkPhase)) * moveFactor * 0.85 + (isLow ? 0.62 : 0.06);
+  const stride = Math.sin(walkPhase) * moveFactor * (isLow ? 0.36 : 0.62);
+  const kneeL = Math.max(0, -Math.cos(walkPhase)) * moveFactor * (isLow ? 0.45 : 0.85) + (isLow ? 1.66 : 0.06);
+  const kneeR = Math.max(0, Math.cos(walkPhase)) * moveFactor * (isLow ? 0.45 : 0.85) + (isLow ? 1.52 : 0.06);
   const breath = Math.sin(t * 2.1) * 0.012;
 
   const pitchAimOffset = aiming ? THREE.MathUtils.clamp(-aimPitch * 0.78, -0.45, 0.45) : 0;
-  const targetTorsoY = (isLow ? 0.64 : 0.94) + breath + Math.abs(Math.cos(walkPhase)) * moveFactor * 0.032;
-  const targetTorsoX = (inCover ? 0.24 : speed > 4.4 ? 0.22 : speed > 1.5 ? 0.09 : 0) + pitchAimOffset - hitFlinch * 0.34 - shootKick * 0.09;
+  const targetTorsoY = (isLow ? 0.68 : 0.94) + breath + Math.abs(Math.cos(walkPhase)) * moveFactor * 0.028;
+  const targetTorsoX = (inCover ? 0.22 : isLow ? 0.14 : speed > 4.4 ? 0.22 : speed > 1.5 ? 0.09 : 0) + pitchAimOffset - hitFlinch * 0.34 - shootKick * 0.09;
   const targetTorsoZ = (inCover ? 0.10 : 0) + Math.sin(hitFlinch * Math.PI) * 0.16;
 
-  ud.lLeg.rotation.x = THREE.MathUtils.lerp(ud.lLeg.rotation.x, stride + (isLow ? -0.52 : 0), blend);
-  ud.rLeg.rotation.x = THREE.MathUtils.lerp(ud.rLeg.rotation.x, -stride + (isLow ? -0.36 : 0), blend);
+  ud.lLeg.rotation.x = THREE.MathUtils.lerp(ud.lLeg.rotation.x, stride + (isLow ? -0.96 : 0), blend);
+  ud.rLeg.rotation.x = THREE.MathUtils.lerp(ud.rLeg.rotation.x, -stride + (isLow ? -0.82 : 0), blend);
   if (ud.lLeg.userData.knee) ud.lLeg.userData.knee.rotation.x = THREE.MathUtils.lerp(ud.lLeg.userData.knee.rotation.x, kneeL, blend);
   if (ud.rLeg.userData.knee) ud.rLeg.userData.knee.rotation.x = THREE.MathUtils.lerp(ud.rLeg.userData.knee.rotation.x, kneeR, blend);
 

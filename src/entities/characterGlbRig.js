@@ -437,6 +437,9 @@ function buildSkinnedData(rawScene, spec) {
     rigMeta: {
       height: H,
       hipsBaseY: hipsY,
+      legLocalY,
+      thighLen: -kneeLocalY,
+      shinFootLen: Math.max(0.18 * H, hipsY + legLocalY + kneeLocalY),
       torsoBindY: torsoWorldY,
       hasBuiltInWeapon: !!spec.hasBuiltInWeapon,
       isJuggernautPolat: !!spec.isJuggernautPolat,
@@ -527,10 +530,16 @@ function mountTemplateOnSoldier(ud, tplData, variant = 0) {
 
   // Juggernaut «PO‘LAT» uchun tuman ichida ko'zga tashlanuvchi qizil zirh vizor cho'g'i
   if (tplData.rigMeta.isJuggernautPolat) {
-    const visorMat = new THREE.MeshBasicMaterial({ color: 0xff2424 });
-    protectInSharedCache(null, visorMat);
-    const visorGeo = new THREE.BoxGeometry(0.11, 0.022, 0.025);
-    protectInSharedCache(visorGeo, null);
+    let visorMat = pbr.matCache?.get('char_glb_jugg_visor_mat');
+    if (!visorMat) {
+      visorMat = new THREE.MeshBasicMaterial({ color: 0xff2424 });
+      pbr.matCache?.set('char_glb_jugg_visor_mat', visorMat);
+    }
+    let visorGeo = pbr.geoCache?.get('char_glb_jugg_visor_geo');
+    if (!visorGeo) {
+      visorGeo = new THREE.BoxGeometry(0.11, 0.022, 0.025);
+      pbr.geoCache?.set('char_glb_jugg_visor_geo', visorGeo);
+    }
     const visorGlow = new THREE.Mesh(visorGeo, visorMat);
     visorGlow.position.set(0, 0.11, -0.125);
     bHead.add(visorGlow);
@@ -623,6 +632,8 @@ const _ikLower = new THREE.Vector3();
 const _invSh = new THREE.Quaternion();
 const _localBindLow = new THREE.Vector3();
 
+const _ikUpperScaled = new THREE.Vector3();
+
 function solveGlbArmIK(armBone, elbowBone, bindUpper, bindLower, upperLen, lowerLen, targetInTorso, side) {
   _ikTarget.copy(targetInTorso).sub(armBone.position);
   const maxReach = upperLen + lowerLen - 0.004;
@@ -635,7 +646,8 @@ function solveGlbArmIK(armBone, elbowBone, bindUpper, bindLower, upperLen, lower
   const along = (upperLen * upperLen - lowerLen * lowerLen + dist * dist) / (2 * dist);
   const perp = Math.sqrt(Math.max(0, upperLen * upperLen - along * along));
   _ikUpper.copy(_ikDir).multiplyScalar(along).addScaledVector(_ikBend, perp).normalize();
-  _ikLower.copy(_ikDir).multiplyScalar(dist).sub(_ikUpper.clone().multiplyScalar(upperLen)).normalize();
+  _ikUpperScaled.copy(_ikUpper).multiplyScalar(upperLen);
+  _ikLower.copy(_ikDir).multiplyScalar(dist).sub(_ikUpperScaled).normalize();
 
   armBone.quaternion.setFromUnitVectors(bindUpper, _ikUpper);
   _invSh.copy(armBone.quaternion).invert();
@@ -647,13 +659,76 @@ function solveGlbArmIK(armBone, elbowBone, bindUpper, bindLower, upperLen, lower
 const _rGripPt = new THREE.Vector3();
 const _lGripPt = new THREE.Vector3();
 
+function computeGroundedHipsY(meta, rawHipsY, lHipRx, lKneeRx, rHipRx, rKneeRx) {
+  const legOff = meta.legLocalY ?? (-0.02 * meta.height);
+  const L1 = meta.thighLen ?? (0.23 * meta.height);
+  const L2 = meta.shinFootLen ?? (0.25 * meta.height);
+  const toeLen = 0.052 * meta.height;
+
+  const lKneeDrop = L1 * Math.cos(lHipRx);
+  const rKneeDrop = L1 * Math.cos(rHipRx);
+  const lAnkleAng = lHipRx + lKneeRx;
+  const rAnkleAng = rHipRx + rKneeRx;
+
+  const lSoleRel = legOff - lKneeDrop - L2 * Math.cos(lAnkleAng) - toeLen * Math.max(0, Math.sin(lAnkleAng));
+  const rSoleRel = legOff - rKneeDrop - L2 * Math.cos(rAnkleAng) - toeLen * Math.max(0, Math.sin(rAnkleAng));
+  const lKneeRel = legOff - lKneeDrop - 0.035;
+  const rKneeRel = legOff - rKneeDrop - 0.035;
+
+  const minRel = Math.min(lSoleRel, rSoleRel, lKneeRel, rKneeRel);
+  const currentLowest = rawHipsY + minRel;
+  // Oyoq kafti va tizza HECH QACHON y=0.012 dan pastga (yer ichiga) kirmaydi va havoda ham muallaq osilib qolmaydi!
+  if (currentLowest < 0.012 || currentLowest > 0.045) {
+    return rawHipsY + (0.012 - currentLowest);
+  }
+  return rawHipsY;
+}
+
 export function syncGlbSkeleton(ud, opts = {}) {
   const rig = ud?.glbRig;
   if (!rig) return;
   const { bones, meta } = rig;
 
+  if (opts.supineDown) {
+    // Chalqancha yaralanib yotgan holat: yerga kirmasdan aynan pol ustida yotadi!
+    bones.hips.position.set(0, meta.hipsBaseY, 0);
+    bones.torso.rotation.set(0.18, 0, 0);
+    bones.head.rotation.copy(ud.head.rotation);
+    bones.lLeg.rotation.set(-0.22, 0, -0.08);
+    bones.lKnee.rotation.set(0.38, 0, 0);
+    bones.rLeg.rotation.set(-0.45, 0, 0.10);
+    bones.rKnee.rotation.set(0.82, 0, 0);
+    bones.rArm.rotation.set(-0.35, 0, 0.32);
+    bones.rElbow.rotation.set(-0.55, 0, 0);
+    bones.lArm.rotation.set(-0.55, 0, -0.24);
+    bones.lElbow.rotation.set(-0.95, 0, 0);
+    return;
+  }
+
+  if (opts.woundedSit) {
+    // Pol/zamin ustida orqaga suyanib o'tirgan yarador askar holati (0sm yerga botmasdan!)
+    bones.hips.position.set(0, 0.14 * meta.height, 0);
+    bones.torso.rotation.copy(ud.torso.rotation);
+    bones.head.rotation.copy(ud.head.rotation);
+    bones.lLeg.rotation.set(-1.38, 0, -0.10);
+    bones.lKnee.rotation.set(0.52, 0, 0);
+    bones.rLeg.rotation.set(-1.26, 0, 0.12);
+    bones.rKnee.rotation.set(0.76, 0, 0);
+    bones.rArm.rotation.set(-0.42, 0, 0.18);
+    bones.rElbow.rotation.set(-0.62, 0, 0);
+    bones.lArm.rotation.set(-0.78, 0.25, -0.15);
+    bones.lElbow.rotation.set(-1.15, 0, 0);
+    return;
+  }
+
+  const lLegRx = ud.lLeg.rotation.x;
+  const rLegRx = ud.rLeg.rotation.x;
+  const lKneeRx = ud.lLeg.userData?.knee ? ud.lLeg.userData.knee.rotation.x : 0;
+  const rKneeRx = ud.rLeg.userData?.knee ? ud.rLeg.userData.knee.rotation.x : 0;
+
   const torsoDeltaY = ud.torso.position.y - 0.94;
-  bones.hips.position.set(0, meta.hipsBaseY + torsoDeltaY, 0);
+  const groundedHipsY = computeGroundedHipsY(meta, meta.hipsBaseY + torsoDeltaY, lLegRx, lKneeRx, rLegRx, rKneeRx);
+  bones.hips.position.set(0, groundedHipsY, 0);
 
   bones.lLeg.rotation.copy(ud.lLeg.rotation);
   bones.rLeg.rotation.copy(ud.rLeg.rotation);
@@ -683,6 +758,22 @@ export function syncGlbSkeleton(ud, opts = {}) {
     bones.rElbow.rotation.set(-0.35, 0, 0);
     bones.lArm.rotation.set(-2.55, 0, 0.25);
     bones.lElbow.rotation.set(-0.35, 0, 0);
+    return;
+  }
+
+  if (opts.climbing) {
+    bones.rArm.rotation.copy(ud.rArm.rotation);
+    bones.rElbow.rotation.set(-0.55, 0, 0);
+    bones.lArm.rotation.copy(ud.lArm.rotation);
+    bones.lElbow.rotation.set(-0.55, 0, 0);
+    return;
+  }
+
+  if (opts.kneeling && (!ud.weapon || !ud.weapon.visible)) {
+    bones.rArm.rotation.set(-0.55, -0.15, 0.12);
+    bones.rElbow.rotation.set(-0.75, 0, 0);
+    bones.lArm.rotation.set(-0.62, 0.18, -0.12);
+    bones.lElbow.rotation.set(-0.82, 0, 0);
     return;
   }
 

@@ -198,6 +198,11 @@ const _toP = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
 const _yAxis = new THREE.Vector3(0, 1, 0);
 
+const ACTIVE_ENEMIES = new Set();
+const _leadVel = new THREE.Vector3();
+const _duckTest = new THREE.Vector3();
+const _peekTest = new THREE.Vector3();
+
 function lerpAngle(current, target, maxStep) {
   let diff = ((target - current + Math.PI) % (Math.PI * 2));
   if (diff < 0) diff += Math.PI * 2;
@@ -296,16 +301,24 @@ export class Enemy {
     this.idleSeed = Math.random() * 10;
 
     this.coverGoal = null;
-    this.coverSearchCd = Math.random() * 0.8;
+    this.coverPeekPos = null;
+    this.coverIsTall = false;
+    this.coverSearchCd = Math.random() * 0.6;
     this.radioAlertedSquad = false;
     this.flankSign = (vIdx % 2 === 0 ? 1 : -1);
     this._losTick = vIdx % 3;
     this._cachedSee = false;
+    this.impulseVel = new THREE.Vector3();
+    this.legHitSlowTimer = 0;
+    this.grenadeFleeTimer = 0;
+    this.aimFocus = 0.35;
+    this.suppressCornerShots = 0;
 
     this.mesh = buildEnemyModel(vIdx, role, this.weaponId);
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.y = yaw;
     scene.add(this.mesh);
+    ACTIVE_ENEMIES.add(this);
   }
 
   alert() {
@@ -317,21 +330,24 @@ export class Enemy {
     }
   }
 
-  /** Yaqin atrofdagi granatadan qochish va panaga sakrash reaksiyasi */
+  /** Yaqin atrofdagi granatadan darhol sprint-qochish va yangi panaga o'tish reaksiyasi */
   reactToGrenade(grenadePos) {
     if (!this.alive || this.disposed || this.fixedPos) return;
     const dx = this.pos.x - grenadePos.x;
     const dz = this.pos.z - grenadePos.z;
     const dist = Math.hypot(dx, dz);
-    if (dist > 7.5) return;
+    if (dist > 8.5) return;
     const len = Math.max(0.1, dist);
-    this.vel.x = (dx / len) * 5.2;
-    this.vel.z = (dz / len) * 5.2;
+    this.impulseVel.x = (dx / len) * 6.4;
+    this.impulseVel.z = (dz / len) * 6.4;
+    this.grenadeFleeTimer = 1.35;
+    this.coverGoal = null;
+    this.coverPeekPos = null;
+    this.inCover = false;
     this.state = 'COMBAT';
     this.combatSubState = 'RETREAT';
     this.crouched = false;
-    this.fireCooldown = Math.max(this.fireCooldown, 1.1);
-    sound.playCombatCallout?.('enemy_grenade', this.pos, 6500);
+    this.fireCooldown = Math.max(this.fireCooldown, 0.85);
   }
 
   eyePos(out) {
@@ -346,39 +362,67 @@ export class Enemy {
 
     const bodyTop = this.pos.y + (this.crouched ? 1.04 : 1.44);
     const box = {
-      minx: this.pos.x - 0.30, maxx: this.pos.x + 0.30,
-      miny: this.pos.y + 0.05, maxy: bodyTop,
-      minz: this.pos.z - 0.30, maxz: this.pos.z + 0.30,
+      minx: this.pos.x - 0.31, maxx: this.pos.x + 0.31,
+      miny: this.pos.y + 0.04, maxy: bodyTop,
+      minz: this.pos.z - 0.31, maxz: this.pos.z + 0.31,
     };
     const tBody = rayAABB(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, box, maxDist);
 
     if (tHead >= 0 && (tBody < 0 || tHead <= tBody + 0.12)) {
-      return { t: tHead, headshot: true };
+      return { t: tHead, headshot: true, zone: 'head' };
     }
     if (tBody >= 0) {
-      return { t: tBody, headshot: false };
+      const hitY = origin.y + dir.y * tBody;
+      const hitX = origin.x + dir.x * tBody;
+      const hitZ = origin.z + dir.z * tBody;
+      const bodyH = Math.max(0.5, bodyTop - this.pos.y);
+      const relY = (hitY - this.pos.y) / bodyH;
+      const latDist = Math.hypot(hitX - this.pos.x, hitZ - this.pos.z);
+      let zone = 'thorax';
+      if (relY < 0.46) zone = 'limb_leg';
+      else if (latDist > 0.20) zone = 'limb_arm';
+      return { t: tBody, headshot: false, zone };
     }
     return null;
   }
 
-  takeDamage(amount, hitDir = null) {
+  takeDamage(amount, hitDir = null, hitZone = 'thorax', weaponImpulse = 2.4) {
     if (!this.alive || this.disposed) return false;
     this.hp -= amount;
     this.hitFlinch = 1.0;
-    this.suppressedTimer = Math.max(this.suppressedTimer, 0.85);
-    this.fireCooldown = Math.max(this.fireCooldown, 0.26);
+    this.suppressedTimer = Math.max(this.suppressedTimer, 0.95);
+    this.fireCooldown = Math.max(this.fireCooldown, hitZone === 'limb_arm' ? 0.52 : 0.28);
+    if (hitZone === 'limb_arm') {
+      this.burstLeft = 0;
+      this.aimFocus = Math.max(0.25, this.aimFocus - 0.35);
+    } else if (hitZone === 'limb_leg') {
+      this.legHitSlowTimer = Math.max(this.legHitSlowTimer, 1.9);
+    }
     this.detectedOnMapTimer = 12.0;
 
     if (hitDir && !this.fixedPos) {
-      const impulse = THREE.MathUtils.clamp(amount / 28, 0.3, 2.1);
-      this.vel.x += hitDir.x * impulse;
-      this.vel.z += hitDir.z * impulse;
+      const massMul = this.role === 'heavy' ? 0.45 : 1.0;
+      const push = THREE.MathUtils.clamp((amount / 32) * (weaponImpulse * 0.55) * massMul, 0.45, 3.8);
+      this.impulseVel.x += hitDir.x * push;
+      this.impulseVel.z += hitDir.z * push;
+      if (this.inCover && !this.crouched && this.role !== 'heavy') {
+        this.isPeeking = false;
+        this.peekCycleTimer = 0.75 + Math.random() * 0.55;
+      } else if (!this.coverGoal && this.role !== 'rusher' && this.role !== 'heavy') {
+        this.coverSearchCd = 0;
+      }
     }
 
     if (this.hp <= 0) {
       this.hp = 0;
       this.alive = false;
       this.state = 'DEAD';
+      if (hitDir) {
+        const fwdDot = hitDir.x * -Math.sin(this.yaw) + hitDir.z * -Math.cos(this.yaw);
+        this.fallForward = fwdDot > 0.15;
+        this.vel.x = hitDir.x * Math.min(4.8, weaponImpulse * 0.85);
+        this.vel.z = hitDir.z * Math.min(4.8, weaponImpulse * 0.85);
+      }
       this.mesh.userData.flash.visible = false;
       this.mesh.userData.glint.visible = false;
       if (this.mesh.userData.sniperLaser) this.mesh.userData.sniperLaser.visible = false;
@@ -388,33 +432,30 @@ export class Enemy {
     if (this.state !== 'COMBAT') {
       this.state = 'COMBAT';
       this.isPeeking = true;
+      if (hitDir) {
+        this.lastKnownTarget.set(this.pos.x - hitDir.x * 24, this.pos.y, this.pos.z - hitDir.z * 24);
+      }
     }
     return false;
   }
 
-  /**
-   * Portlash zarba to'lqiniga jismoniy reaksiya (masofa va kuchga qarab):
-   *  - Halokatli portlashda: askar zarba yo'nalishiga realistik yoyi bilan yiqiladi (xarita bo'ylab uchib ketmaydi!).
-   *  - Tirik qolganda: kuchli kontuziya silkinishi (stagger), muvozanat yo'qotish va panaga cho'kkalash.
-   */
   applyExplosionForce(pushDir, falloff = 0.5, fatal = false) {
     const clamped = Math.max(0.1, Math.min(1.0, falloff));
     if (fatal) {
       if (!this.fixedPos) {
-        const hForce = 3.2 + clamped * 5.4; // Maksimum ~8.6 m/s (ishonchli zarba siljishi)
+        const hForce = 3.2 + clamped * 5.4;
         this.vel.x = pushDir.x * hForce;
         this.vel.z = pushDir.z * hForce;
         this.vel.y = Math.min(4.2, 1.4 + clamped * 2.8);
       }
-      // Portlash o'qidan qarama-qarshi tomonga yiqilish
       const fwdDot = pushDir.x * -Math.sin(this.yaw) + pushDir.z * -Math.cos(this.yaw);
       this.fallForward = fwdDot > 0;
       this.deathSide = (Math.random() - 0.5) * 1.15;
     } else if (this.alive && !this.disposed) {
       if (!this.fixedPos) {
-        const staggerPush = 1.5 + clamped * 3.2;
-        this.vel.x += pushDir.x * staggerPush;
-        this.vel.z += pushDir.z * staggerPush;
+        const staggerPush = 2.4 + clamped * 4.2;
+        this.impulseVel.x += pushDir.x * staggerPush;
+        this.impulseVel.z += pushDir.z * staggerPush;
       }
       this.hitFlinch = 1.0;
       this.suppressedTimer = Math.max(this.suppressedTimer, 1.6 + clamped * 1.2);
@@ -424,36 +465,105 @@ export class Enemy {
     }
   }
 
-  _findTacticalCover(targetPos, colliders) {
+  _findTacticalCover(targetPos, colliders, teammates = null) {
     let best = null;
+    let bestPeek = null;
+    let bestTall = false;
     let bestScore = Infinity;
+    const preferRange = (this.role === 'cqb' || this.role === 'rusher') ? 11 : this.role === 'commander' ? 24 : 18;
+    const pEye = _pEye.set(targetPos.x, targetPos.y + 1.45, targetPos.z);
+
     for (let i = 0; i < colliders.length; i++) {
       const c = colliders[i];
-      if (!c || c.noSolid || c.broken) continue;
+      if (!c || c.noSolid || c.broken || c.tag === 'barrel' || c.tag === 'glass') continue;
       const cw = c.maxx - c.minx;
       const cd = c.maxz - c.minz;
       const ch = c.maxy - c.miny;
-      if (cw > 12 || cd > 12 || ch < 0.7 || ch > 4.2) continue;
-      if (Math.abs(c.miny - this.pos.y) > 1.5) continue;
+      if (cw > 14 || cd > 14 || ch < 0.75 || ch > 4.6) continue;
+      if (Math.abs(c.miny - this.pos.y) > 1.6) continue;
 
       const cx = (c.minx + c.maxx) * 0.5;
       const cz = (c.minz + c.maxz) * 0.5;
       const dSelf = Math.hypot(cx - this.pos.x, cz - this.pos.z);
-      if (dSelf > 15) continue;
+      if (dSelf > 18) continue;
 
       const awayX = cx - targetPos.x;
       const awayZ = cz - targetPos.z;
       const len = Math.hypot(awayX, awayZ) || 1;
-      const offset = Math.max(cw, cd) * 0.5 + 0.85;
-      const gx = cx + (awayX / len) * offset;
-      const gz = cz + (awayZ / len) * offset;
+      const dirX = awayX / len;
+      const dirZ = awayZ / len;
+      const halfSpan = (Math.abs(dirX) * cw + Math.abs(dirZ) * cd) * 0.5;
+      const offset = halfSpan + 0.68;
+      const gx = cx + dirX * offset;
+      const gz = cz + dirZ * offset;
+      const gy = getTerrainHeight(gx, gz);
 
-      const score = dSelf + Math.abs(Math.hypot(gx - targetPos.x, gz - targetPos.z) - 20) * 0.35;
+      let occupied = false;
+      const mates = teammates || ACTIVE_ENEMIES;
+      for (const other of mates) {
+        if (!other || other === this || !other.alive || other.disposed) continue;
+        const ox = other.coverGoal ? other.coverGoal.x : other.pos.x;
+        const oz = other.coverGoal ? other.coverGoal.z : other.pos.z;
+        if (Math.hypot(gx - ox, gz - oz) < 1.85) {
+          occupied = true;
+          break;
+        }
+      }
+      if (occupied) continue;
+
+      let barrelPenalty = 0;
+      for (let j = 0; j < colliders.length; j++) {
+        const bj = colliders[j];
+        if (bj && !bj.broken && bj.tag === 'barrel') {
+          const bx = (bj.minx + bj.maxx) * 0.5;
+          const bz = (bj.minz + bj.maxz) * 0.5;
+          if (Math.hypot(gx - bx, gz - bz) < 4.2) {
+            barrelPenalty = 18;
+            break;
+          }
+        }
+      }
+
+      _duckTest.set(gx, gy + 0.92, gz);
+      const hidesBody = !hasLineOfSight(_duckTest, pEye, colliders);
+      if (!hidesBody) continue;
+
+      const isTall = (c.maxy - gy) > 1.38;
+      let peekVec = null;
+      if (isTall) {
+        const perpX = -dirZ * this.flankSign;
+        const perpZ = dirX * this.flankSign;
+        const sideStep = Math.min(2.2, Math.max(cw, cd) * 0.5 + 0.62);
+        const px1 = gx + perpX * sideStep;
+        const pz1 = gz + perpZ * sideStep;
+        _peekTest.set(px1, getTerrainHeight(px1, pz1) + 1.52, pz1);
+        if (hasLineOfSight(_peekTest, pEye, colliders)) {
+          peekVec = new THREE.Vector3(px1, getTerrainHeight(px1, pz1), pz1);
+        } else {
+          const px2 = gx - perpX * sideStep;
+          const pz2 = gz - perpZ * sideStep;
+          _peekTest.set(px2, getTerrainHeight(px2, pz2) + 1.52, pz2);
+          if (hasLineOfSight(_peekTest, pEye, colliders)) {
+            peekVec = new THREE.Vector3(px2, getTerrainHeight(px2, pz2), pz2);
+          }
+        }
+      }
+
+      const dToTarget = Math.hypot(gx - targetPos.x, gz - targetPos.z);
+      const score = dSelf * 0.85
+        + Math.abs(dToTarget - preferRange) * 0.42
+        + barrelPenalty
+        + (isTall && !peekVec ? 8.0 : 0);
+
       if (score < bestScore) {
         bestScore = score;
-        best = new THREE.Vector3(gx, this.pos.y, gz);
+        best = new THREE.Vector3(gx, gy, gz);
+        bestPeek = peekVec;
+        bestTall = isTall;
       }
     }
+    this.coverPeekPos = bestPeek;
+    this.coverIsTall = bestTall;
     return best;
   }
 
@@ -484,9 +594,9 @@ export class Enemy {
       this.deathProgress = Math.min(1, this.deathProgress + dt * 3.2);
       const ease = 1 - Math.pow(1 - this.deathProgress, 3);
       const dirSign = this.fallForward ? 1 : -1;
-      ud.body.rotation.x = dirSign * ease * 1.48;
+      ud.body.rotation.x = dirSign * ease * 1.46;
       ud.body.rotation.z = this.deathSide * ease;
-      ud.body.position.y = ease * 0.14;
+      ud.body.position.y = ease * (this.fallForward ? 0.27 : 0.23);
       if (ud.lLeg.userData.knee) ud.lLeg.userData.knee.rotation.x = ease * 0.55;
       if (ud.rLeg.userData.knee) ud.rLeg.userData.knee.rotation.x = ease * 0.32;
       ud.rArm.rotation.x = THREE.MathUtils.lerp(ud.rArm.rotation.x, 0.35, dt * 8);
@@ -585,14 +695,37 @@ export class Enemy {
     if (canSeeFromPeek) {
       this.detectedOnMapTimer = Math.max(this.detectedOnMapTimer, 5.0);
       this.lastKnownTarget.copy(targetPos);
+      if (this.lostSightTimer > 0.6) {
+        this.suppressCornerShots = 2;
+      }
       this.lostSightTimer = 0;
+      this.aimFocus = Math.min(1.0, this.aimFocus + dt * 1.15);
+      // Safdoshlarga ham nishonning oxirgi ko'ringan koordinatasini uzatish (Squad Blackboard!)
+      const mates = callbacks?.enemies || ACTIVE_ENEMIES;
+      for (const other of mates) {
+        if (other && other !== this && other.alive && other.state === 'COMBAT' && other.lostSightTimer > 0.8) {
+          if (other.pos.distanceToSquared(this.pos) < 34 * 34) {
+            other.lastKnownTarget.copy(targetPos);
+          }
+        }
+      }
     } else if (this.state === 'COMBAT') {
       this.lostSightTimer += dt;
+      this.aimFocus = Math.max(0.35, this.aimFocus - dt * 0.45);
     }
+
+    if (this.legHitSlowTimer > 0) this.legHitSlowTimer = Math.max(0, this.legHitSlowTimer - dt);
+    if (this.grenadeFleeTimer > 0) this.grenadeFleeTimer = Math.max(0, this.grenadeFleeTimer - dt);
 
     let moveX = 0;
     let moveZ = 0;
-    const turnSpeed = (this.role === 'heavy' ? 4.8 : 6.8) * dt;
+    const focusTarget = (!canSeeFromPeek && this.state === 'COMBAT' && this.lostSightTimer < 6.0)
+      ? this.lastKnownTarget
+      : targetPos;
+    const fdx = focusTarget.x - this.pos.x;
+    const fdz = focusTarget.z - this.pos.z;
+    const focusYaw = Math.atan2(-fdx, -fdz);
+    const turnSpeed = (this.role === 'heavy' ? 5.2 : 7.8) * dt;
 
     if (this.state === 'PATROL' || this.state === 'IDLE' || this.state === 'SUSPICIOUS') {
       ud.glint.visible = false;
@@ -656,8 +789,8 @@ export class Enemy {
         callbacks?.onEnemyRadioAlert?.(this.pos, this.role === 'commander');
       }
 
-      // Silliq insoniy burilish (nishon tomonga)
-      this.yaw = lerpAngle(this.yaw, desiredYaw, turnSpeed * 1.3);
+      // Silliq insoniy burilish (ko'rinib turgan nishon yoki u yashiringan burchakka oldindan mo'ljal olib turish — Pre-Aim!)
+      this.yaw = lerpAngle(this.yaw, canSeeFromPeek ? desiredYaw : focusYaw, turnSpeed * 1.35);
       const isAimAligned = angleDiffAbs(this.yaw, desiredYaw) < 0.28;
 
       if (this.role === 'sniper') {
@@ -696,44 +829,62 @@ export class Enemy {
           }
         }
       } else {
-        // Cover Peek-and-Shoot sikli (panada abadiy o'tirib qolmaydi!)
+        // Real o'yinchi kabi o'zgaruvchan ritmda bosh ko'tarish / yonboshdan chiqib otish (Slice-Peek & Jiggle-Peek!)
         this.peekCycleTimer -= dt;
         if (this.peekCycleTimer <= 0) {
           this.isPeeking = !this.isPeeking;
           this.peekCycleTimer = this.isPeeking
-            ? (1.9 + Math.random() * 1.2) // 1.9..3.1s tik turib nishonga olib otadi!
-            : (0.9 + Math.random() * 0.8); // 0.9..1.7s panaga boshini egadi
+            ? (1.65 + Math.random() * 1.35)
+            : (0.75 + Math.random() * 0.75);
         }
 
         if (!this.fixedPos) {
+          // Agar dushman panada cho'kkalab o'tirgan bo'lsa-yu, o'yinchi uni qanotdan aylanib o'tgan bo'lsa (Compromised Cover!),
+          // real o'yinchi kabi darhol fosh bo'lgan panani tark etib yangi panaga yuguradi!
+          if (this.inCover && this.crouched && canSeeFromPeek && !this.coverIsTall) {
+            _duckTest.set(this.pos.x, this.pos.y + 0.92, this.pos.z);
+            if (hasLineOfSight(_duckTest, _pEye, colliders)) {
+              this.coverGoal = null;
+              this.coverPeekPos = null;
+              this.inCover = false;
+              this.coverSearchCd = 0;
+            }
+          }
+
           this.coverSearchCd -= dt;
-          if (this.coverSearchCd <= 0 && this.role !== 'rusher') {
-            this.coverSearchCd = 2.6 + Math.random() * 1.4;
+          if (this.coverSearchCd <= 0 && this.role !== 'rusher' && this.grenadeFleeTimer <= 0) {
+            this.coverSearchCd = 2.2 + Math.random() * 1.2;
             if (!this.coverGoal || this.hp < 65 || this.reloadTimer > 0) {
-              this.coverGoal = this._findTacticalCover(targetPos, colliders);
+              this.coverGoal = this._findTacticalCover(targetPos, colliders, callbacks?.enemies);
             }
           }
 
           this.strafeTimer -= dt;
           if (this.strafeTimer <= 0) {
-            this.strafeDir = Math.random() < 0.22 ? 0 : (Math.random() < 0.5 ? 1 : -1);
-            this.strafeTimer = 1.1 + Math.random() * 1.3;
+            this.strafeDir = Math.random() < 0.16 ? 0 : (Math.random() < 0.5 ? 1 : -1);
+            this.strafeTimer = 0.85 + Math.random() * 1.15;
           }
 
           const hDist = Math.hypot(dx, dz) || 1;
-          const runSpd = this.role === 'recon' ? 4.7 : (this.role === 'rusher' || this.role === 'cqb') ? 4.35 : (this.role === 'heavy' ? 2.35 : 3.25);
+          const legMul = this.legHitSlowTimer > 0 ? 0.58 : 1.0;
+          const runSpd = (this.role === 'recon' ? 4.85 : (this.role === 'rusher' || this.role === 'cqb') ? 4.55 : (this.role === 'heavy' ? 2.4 : 3.45)) * legMul;
 
-          // Juda kam jon qolsa yoki o'qlayotgan bo'lsa — RETREAT / TAKE_COVER
-          if ((this.hp < 35 || this.reloadTimer > 0) && this.coverGoal) {
-            this.combatSubState = this.hp < 35 ? 'RETREAT' : 'TAKE_COVER';
+          if (this.grenadeFleeTimer > 0) {
+            this.inCover = false;
+            this.crouched = false;
+            this.combatSubState = 'RETREAT';
+            moveX = (-dx / hDist) * runSpd * 0.7;
+            moveZ = (-dz / hDist) * runSpd * 0.7;
+          } else if ((this.hp < 38 || this.reloadTimer > 0) && this.coverGoal) {
+            this.combatSubState = this.hp < 38 ? 'RETREAT' : 'TAKE_COVER';
             const cdx = this.coverGoal.x - this.pos.x;
             const cdz = this.coverGoal.z - this.pos.z;
             const cDist = Math.hypot(cdx, cdz);
-            if (cDist > 0.85) {
+            if (cDist > 0.75) {
               this.inCover = false;
               this.crouched = false;
-              moveX = (cdx / cDist) * 3.5;
-              moveZ = (cdz / cDist) * 3.5;
+              moveX = (cdx / cDist) * (3.7 * legMul);
+              moveZ = (cdz / cDist) * (3.7 * legMul);
             } else {
               this.inCover = true;
               this.crouched = true;
@@ -744,53 +895,74 @@ export class Enemy {
             this.combatSubState = 'FLANK_SEARCH';
             const idealClose = this.weaponId === 'shotgun' ? 8.5 : 13.5;
             if (dist > idealClose) {
-              const flankPush = this.flankSign * (this.role === 'recon' ? 2.3 : 1.65);
+              const flankPush = this.flankSign * (this.role === 'recon' ? 2.45 : 1.85);
               moveX = (dx / hDist) * runSpd - (dz / hDist) * flankPush;
               moveZ = (dz / hDist) * runSpd + (dx / hDist) * flankPush;
             } else {
-              moveX = (-dz / hDist) * this.strafeDir * 2.1;
-              moveZ = (dx / hDist) * this.strafeDir * 2.1;
+              // Yaqin jangda A/D strafe + kutilmagan cho'kkalab otish (Crouch-strafe, real player uslubi!)
+              moveX = (-dz / hDist) * this.strafeDir * 2.35 * legMul;
+              moveZ = (dx / hDist) * this.strafeDir * 2.35 * legMul;
+              this.crouched = this.strafeDir === 0 && this.burstLeft > 0;
             }
-          } else if (this.coverGoal && this.role !== 'heavy' && canSeeFromPeek) {
-            const cdx = this.coverGoal.x - this.pos.x;
-            const cdz = this.coverGoal.z - this.pos.z;
+          } else if (this.coverGoal && this.role !== 'heavy' && (canSeeFromPeek || this.lostSightTimer < 2.8)) {
+            // Baland ustun/tosh ortida bo'lsa, isPeeking paytida coverPeekPos (yon burchak) ga chiqib otadi,
+            // o'q almashtirish va yashirinishda esa coverGoal ortiga qaytib kiradi!
+            const activeSpot = (this.coverIsTall && this.coverPeekPos && this.isPeeking && this.suppressedTimer <= 0.45)
+              ? this.coverPeekPos
+              : this.coverGoal;
+            const cdx = activeSpot.x - this.pos.x;
+            const cdz = activeSpot.z - this.pos.z;
             const cDist = Math.hypot(cdx, cdz);
-            if (cDist > 0.9) {
-              this.combatSubState = 'TAKE_COVER';
+            if (cDist > 0.65) {
+              this.combatSubState = this.isPeeking && activeSpot === this.coverPeekPos ? 'PEEK_AIM' : 'TAKE_COVER';
               this.inCover = false;
               this.crouched = false;
-              moveX = (cdx / cDist) * 3.15;
-              moveZ = (cdz / cDist) * 3.15;
+              moveX = (cdx / cDist) * (3.35 * legMul);
+              moveZ = (cdz / cDist) * (3.35 * legMul);
             } else {
-              this.inCover = true;
-              // MUHIM: isPeeking bo'lganda TIK TURADI va to'siq ustidan aniq o't ochadi!
-              this.crouched = !this.isPeeking || this.suppressedTimer > 0.45;
-              this.combatSubState = this.crouched ? 'DUCKED' : 'PEEK_AIM';
+              this.inCover = activeSpot === this.coverGoal;
+              this.crouched = this.coverIsTall
+                ? false
+                : (!this.isPeeking || this.suppressedTimer > 0.45);
+              this.combatSubState = (this.crouched || (this.coverIsTall && !this.isPeeking)) ? 'DUCKED' : 'PEEK_AIM';
             }
           } else {
             this.inCover = false;
-            const preferDist = this.role === 'heavy' ? 22 : this.role === 'commander' ? 24 : 18;
-            if (!canSeeFromPeek && dist < 56) {
-              // O'yinchi ko'rinmay qolsa, devorga qarab turib qolmasdan qanotdan qidirib chiqadi!
+            const preferDist = this.role === 'heavy' ? 21 : this.role === 'commander' ? 24 : 17.5;
+            if (!canSeeFromPeek && dist < 62) {
+              // O'yinchi yashirinsa, oxirgi ko'ringan nuqtani 2 qanotdan (chap va o'ng pincer!) qurshab qidiradi
               this.combatSubState = 'FLANK_SEARCH';
-              moveX = (dx / hDist) * 2.35 - (dz / hDist) * this.flankSign * 2.25;
-              moveZ = (dz / hDist) * 2.35 + (dx / hDist) * this.flankSign * 2.25;
+              const kdx = this.lastKnownTarget.x - this.pos.x;
+              const kdz = this.lastKnownTarget.z - this.pos.z;
+              const kh = Math.hypot(kdx, kdz) || hDist;
+              moveX = ((kdx / kh) * 2.45 - (kdz / kh) * this.flankSign * 2.35) * legMul;
+              moveZ = ((kdz / kh) * 2.45 + (kdx / kh) * this.flankSign * 2.35) * legMul;
               this.crouched = false;
-            } else if (dist > preferDist + 8) {
-              const spdMul = (this.role === 'heavy' && this.burstLeft > 0) ? 0.55 : 1.0;
-              moveX = ((dx / hDist) * 2.6 - (dz / hDist) * this.flankSign * 1.25) * spdMul;
-              moveZ = ((dz / hDist) * 2.6 + (dx / hDist) * this.flankSign * 1.25) * spdMul;
+            } else if (dist > preferDist + 7) {
+              const spdMul = ((this.role === 'heavy' && this.burstLeft > 0) ? 0.58 : 1.0) * legMul;
+              moveX = ((dx / hDist) * 2.75 - (dz / hDist) * this.flankSign * 1.45) * spdMul;
+              moveZ = ((dz / hDist) * 2.75 + (dx / hDist) * this.flankSign * 1.45) * spdMul;
+              this.crouched = false;
+            } else if (dist < 7.0 && this.role !== 'heavy') {
+              // O'yinchi ustiga bostirib kelsa, orqaga qadam tashlab o't ochishda davom etadi (Kiting/Backpedal!)
+              moveX = ((-dx / hDist) * 2.1 + (-dz / hDist) * this.strafeDir * 1.65) * legMul;
+              moveZ = ((-dz / hDist) * 2.1 + (dx / hDist) * this.strafeDir * 1.65) * legMul;
               this.crouched = false;
             } else {
-              moveX = (-dz / hDist) * this.strafeDir * (this.role === 'heavy' ? 0.95 : 1.7);
-              moveZ = (dx / hDist) * this.strafeDir * (this.role === 'heavy' ? 0.95 : 1.7);
+              moveX = (-dz / hDist) * this.strafeDir * (this.role === 'heavy' ? 1.0 : 1.95) * legMul;
+              moveZ = (dx / hDist) * this.strafeDir * (this.role === 'heavy' ? 1.0 : 1.95) * legMul;
               this.crouched = false;
             }
           }
         }
 
-        // HAQIQIY OTISHMA: ko'rish chizig'i ochiq + bosh ko'targan (yoki ochiq joyda) + stvol nishonga burilgan + o'q bor!
-        const readyToShoot = canSeeFromPeek && !this.crouched && this.reloadTimer <= 0 && dist <= this.wepSpec.range && isAimAligned;
+        // HAQIQIY OTISHMA + O'yinchi yashiringan burchakka bosim beruvchi (Suppressive Pre-Fire) o't ochish!
+        const hideBehindTall = this.coverIsTall && this.inCover && !this.isPeeking;
+        const readyToShoot = canSeeFromPeek && !this.crouched && !hideBehindTall && this.reloadTimer <= 0 && dist <= this.wepSpec.range && isAimAligned;
+        const canSuppressCorner = !canSeeFromPeek && this.lostSightTimer > 0.15 && this.lostSightTimer < 1.35
+          && this.suppressCornerShots > 0 && !this.crouched && !hideBehindTall && this.reloadTimer <= 0
+          && angleDiffAbs(this.yaw, focusYaw) < 0.30;
+
         if (readyToShoot) {
           this.fireCooldown -= dt;
           if (this.fireCooldown <= 0 && this.burstLeft <= 0) {
@@ -811,30 +983,46 @@ export class Enemy {
                 : (this.wepSpec.burstPauseMin + Math.random() * (this.wepSpec.burstPauseMax - this.wepSpec.burstPauseMin));
             }
           }
-        } else if (!canSeeFromPeek || this.crouched) {
+        } else if (canSuppressCorner) {
+          this.fireCooldown -= dt;
+          if (this.fireCooldown <= 0) {
+            this.suppressCornerShots--;
+            this.roundsInMag = Math.max(0, this.roundsInMag - 1);
+            this.fireCooldown = 0.24;
+            this._fireAt(player, this.lastKnownTarget, true, false, dist, colliders, particles, callbacks);
+            if (this.roundsInMag <= 0) this.reloadTimer = this.wepSpec.reloadSec;
+          }
+        } else if (!canSeeFromPeek || this.crouched || hideBehindTall) {
           this.burstLeft = 0;
         }
       }
     }
 
-    // To'siqqa tiqilib qolmaslik: agar yurmoqchi bo'lsa-yu siljimasa, qanot yo'nalishini almashtiradi
+    // Jismoniy zarba impulsi (o'q zarbi, portlash to'lqini, granatadan qochish) + AI harakat tezligi uyg'unlashuvi!
+    const impDecay = Math.exp(-7.5 * dt);
+    this.impulseVel.x *= impDecay;
+    this.impulseVel.z *= impDecay;
+    if (Math.abs(this.impulseVel.x) < 0.02) this.impulseVel.x = 0;
+    if (Math.abs(this.impulseVel.z) < 0.02) this.impulseVel.z = 0;
+
     if (!this.fixedPos) {
       const prevX = this.pos.x;
       const prevZ = this.pos.z;
       const prevY = this.pos.y;
-      this.vel.x = moveX;
-      this.vel.z = moveZ;
+      this.vel.x = moveX + this.impulseVel.x;
+      this.vel.z = moveZ + this.impulseVel.z;
       moveBody(this.pos, this.vel, dt, 0.34, 1.72, colliders);
       if (this.pos.y - prevY > 0.18) this.climbingTimer = 0.35;
       const wantedSpd = Math.hypot(moveX, moveZ);
       const actualSpd = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ) / Math.max(0.004, dt);
       if (wantedSpd > 1.5 && actualSpd < 0.25) {
         this._stuckTime = (this._stuckTime || 0) + dt;
-        if (this._stuckTime > 0.45) {
+        if (this._stuckTime > 0.38) {
           this._stuckTime = 0;
           this.flankSign *= -1;
-          this.strafeDir *= -1;
+          this.strafeDir = this.strafeDir === 0 ? 1 : -this.strafeDir;
           this.coverGoal = null;
+          this.coverPeekPos = null;
         }
       } else {
         this._stuckTime = 0;
@@ -914,7 +1102,7 @@ export class Enemy {
     else if (this.weaponId === 'vityaz') (sound.vityazShot ? sound.vityazShot(this.pos, true) : sound.m4Shot(this.pos, true));
     else if (this.weaponId === 'sr3m') (sound.sr3mShot ? sound.sr3mShot(this.pos, true) : sound.m4Shot(this.pos, true));
     else if (this.weaponId === 'aksu') (sound.aksuShot ? sound.aksuShot(this.pos, true) : sound.ak74Shot(this.pos, true));
-    else if (this.weaponId === 'pm') sound.pistolShot(false);
+    else if (this.weaponId === 'pm') sound.aksuShot ? sound.aksuShot(this.pos, true) : sound.m4Shot(this.pos, true);
     else if (this.weaponId === 'akm') sound.akmShot(this.pos, true);
     else if (this.weaponId === 'm4') sound.m4Shot(this.pos, true);
     else if (this.weaponId === 'shotgun') sound.shotgunShot(this.pos, true);
@@ -945,12 +1133,20 @@ export class Enemy {
     this._getMuzzleWorldPos(_muzzle);
     _muzzle.y = Math.max(_muzzle.y, this.pos.y + (this.crouched ? 0.95 : 1.32));
 
-    _aim.set(targetPos.x, targetPos.y + (targetCrouched ? 0.90 : 1.34), targetPos.z);
+    // Harakatdagi nishonni oldindan hisobga olish (Predictive Target Leading) + insoniy mo'ljal aniqlash (aimFocus)!
+    const leadT = targetIsPlayer ? Math.min(0.16, (dist / Math.max(180, this.wepSpec.tracerSpeed)) * 0.55 * this.aimFocus) : 0;
+    _leadVel.set(targetIsPlayer ? (player.vel?.x || 0) : 0, 0, targetIsPlayer ? (player.vel?.z || 0) : 0);
+    _aim.set(
+      targetPos.x + _leadVel.x * leadT,
+      targetPos.y + (targetCrouched ? 0.90 : 1.34),
+      targetPos.z + _leadVel.z * leadT
+    );
     const diff = player.difficulty || 'NORMAL';
     const diffSpread = diff === 'EASY' ? 1.38 : diff === 'HARD' ? 0.82 : diff === 'VETERAN' ? 0.72 : 1.0;
-    const suppPenalty = this.suppressedTimer > 0.2 ? 1.45 : 1.0;
+    const suppPenalty = this.suppressedTimer > 0.2 ? 1.48 : 1.0;
+    const focusMul = 1.45 - this.aimFocus * 0.52;
     const distSpread = Math.min(0.032, dist * 0.00045);
-    const spread = (this.wepSpec.spread + distSpread) * diffSpread * suppPenalty;
+    const spread = (this.wepSpec.spread + distSpread) * diffSpread * suppPenalty * focusMul;
 
     const pellets = this.wepSpec.pellets || 1;
     for (let p = 0; p < pellets; p++) {
@@ -1069,6 +1265,7 @@ export class Enemy {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    ACTIVE_ENEMIES.delete(this);
     this.scene.remove(this.mesh);
     recycleSoldier(this.mesh);
   }

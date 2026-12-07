@@ -42,7 +42,10 @@ export class CheckpointManager {
       weaponsSnap: player.weapons.snapshot(),
       grenades: player.grenades.count,
       flashes: player.grenades.flashCount,
+      smokes: typeof player.grenades.smokeCount === 'number' ? player.grenades.smokeCount : 2,
       stims: typeof player.stims === 'number' ? player.stims : 3,
+      armor: typeof player.armor === 'number' ? player.armor : 50,
+      armorPlates: typeof player.armorPlates === 'number' ? player.armorPlates : 2,
       stats: { ...player.stats },
       extra: JSON.parse(JSON.stringify(extra || {})),
       savedAt: Date.now(),
@@ -63,12 +66,20 @@ export class CheckpointManager {
     player.pitch = 0;
     player.recoilPitch = 0;
     player.recoilYaw = 0;
+    player.recoilPitchVel = 0;
+    player.recoilYawVel = 0;
+    player.burstBloom = 0;
+    player.sliding = false;
+    player.slideTimer = 0;
+    player.invulnTimer = 0;
     player.hp = 100;
+    player.armor = typeof d.armor === 'number' ? d.armor : 50;
+    player.armorPlates = typeof d.armorPlates === 'number' ? d.armorPlates : 2;
     player.alive = true;
     player.timeSinceHit = 10;
     player.camera.rotation.z = 0;
     if (d.weaponsSnap) player.weapons.restoreSnapshot(d.weaponsSnap);
-    player.grenades.reset(d.grenades ?? 3, d.flashes ?? 2);
+    player.grenades.reset(d.grenades ?? 3, d.flashes ?? 2, d.smokes ?? 2);
     player.stims = typeof d.stims === 'number' ? d.stims : 3;
     if (d.stats) player.stats = { ...player.stats, ...d.stats };
 

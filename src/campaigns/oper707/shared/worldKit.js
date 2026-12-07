@@ -135,10 +135,12 @@ export function buildUrbanBoulevard(root, colliders, { zStart = 28, zEnd = -260,
   root.add(road);
 
   for (const side of [-1, 1]) {
-    const walk = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.18, len), curbMat);
-    walk.position.set(side * (roadWidth * 0.5 + 2.75), 0.09, zMid);
+    const walk = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.14, len), curbMat);
+    const walkX = side * (roadWidth * 0.5 + 2.75);
+    walk.position.set(walkX, 0.07, zMid);
     walk.receiveShadow = true;
     root.add(walk);
+    colliders.push(makeBoxCollider(walkX, 0.07, zMid, 5.5, 0.14, len, 'concrete'));
   }
 
   const paint = [];
@@ -228,7 +230,11 @@ export function addUrbanVehicle(root, colliders, x, z, ry = 0, kind = 'sedan') {
   }
 
   root.add(g);
-  colliders.push(makeBoxCollider(x, y + 0.95, z, 2.1, isTall ? 1.95 : 1.45, len, 'metal'));
+  const cosR = Math.abs(Math.cos(ry));
+  const sinR = Math.abs(Math.sin(ry));
+  const aw = 2.1 * cosR + len * sinR;
+  const ad = 2.1 * sinR + len * cosR;
+  colliders.push(makeBoxCollider(x, y + 0.95, z, aw, isTall ? 1.95 : 1.45, ad, 'metal'));
   return g;
 }
 
@@ -551,7 +557,7 @@ export function buildBarracksAndCommandHQ(root, colliders, baseZ = 52) {
   };
 
   // Kazarma xonasi (x = -12..0, z = baseZ - 6 .. baseZ + 6)
-  addBox(-6, 0.06, 0, 12.5, 0.12, 12.0, floorMat, 'rock', false);
+  addBox(-6, -0.045, 0, 12.5, 0.12, 12.0, floorMat, 'rock', false);
   addBox(-6, 3.8, 0, 12.6, 0.3, 12.2, wallMat, 'rock', false);
   addBox(-6, 1.9, 6.0, 12.4, 3.8, 0.5, wallMat);   // Orqa devor
   addBox(-12.1, 1.9, 0, 0.5, 3.8, 12.0, wallMat);  // Chap devor
@@ -568,7 +574,7 @@ export function buildBarracksAndCommandHQ(root, colliders, baseZ = 52) {
   }
 
   // Shtab xonasi (x = 0..+13, z = baseZ - 6 .. baseZ + 6; old tomonida vertolyot maydonchasiga chiqish eshigi ochiq!)
-  addBox(6.5, 0.06, 0, 13.2, 0.12, 12.0, floorMat, 'rock', false);
+  addBox(6.5, -0.045, 0, 13.2, 0.12, 12.0, floorMat, 'rock', false);
   addBox(6.5, 3.8, 0, 13.4, 0.3, 12.2, wallMat, 'rock', false);
   addBox(6.5, 1.9, 6.0, 13.0, 3.8, 0.5, wallMat);  // Orqa devor
   addBox(13.0, 1.9, 0, 0.5, 3.8, 12.0, wallMat);  // O'ng devor
@@ -995,7 +1001,7 @@ export function buildCompanyHQBuilding(root, colliders, cz = -195, { closedBreac
     return { mesh: m, col };
   };
 
-  addPart(0, 0.05, 0, W, 0.1, D, darkFloor, 'rock', false);
+  addPart(0, -0.035, 0, W, 0.1, D, darkFloor, 'rock', false);
   addPart(0, H + 0.25, 0, W + 0.8, 0.5, D + 0.8, wallMat, 'rock', false);
   // Tashqi devorlar (old kirish z = +D/2, kengligi 3.8m)
   addPart(-7.55, H / 2, D / 2, 10.9, H, 0.75, wallMat);
@@ -1057,7 +1063,9 @@ export function addVillageHouse(root, colliders, x, z, w = 8.5, d = 7.5, ry = 0)
   roof.position.y = 3.8;
   g.add(body, roof);
   root.add(g);
-  colliders.push(makeBoxCollider(x, y + 1.8, z, w, 3.6, d, 'rock'));
+  const cosH = Math.abs(Math.cos(ry));
+  const sinH = Math.abs(Math.sin(ry));
+  colliders.push(makeBoxCollider(x, y + 1.8, z, w * cosH + d * sinH, 3.6, w * sinH + d * cosH, 'rock'));
 }
 
 export function buildKartelResidence(root, colliders, cx = 0, cz = -265) {
@@ -1086,8 +1094,8 @@ export function buildKartelResidence(root, colliders, cx = 0, cz = -265) {
   addBox(-8.5, 1.5, 22, 9.0, 3.0, 0.7, stoneMat);
   addBox(8.5, 1.5, 22, 9.0, 3.0, 0.7, stoneMat);
 
-  // Asosiy Qarorgoh binosi
-  addBox(0, 0.06, 0, W, 0.12, D, carpetMat, 'rock', false);
+  // Asosiy Qarorgoh binosi (gilam/pol ustki yuzasi y = by + 0.015, etiklar pol ichiga botmaydi!)
+  addBox(0, -0.045, 0, W, 0.12, D, carpetMat, 'rock', false);
   addBox(0, H + 0.25, 0, W + 1.0, 0.55, D + 1.0, woodMat, 'wood', false);
   addBox(-7.2, H / 2, D / 2, 9.6, H, 0.75, stoneMat);
   addBox(7.2, H / 2, D / 2, 9.6, H, 0.75, stoneMat);

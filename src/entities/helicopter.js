@@ -81,7 +81,9 @@ function attachMi35GLB(root, airframe, mainRotor, tailRotor, redNav, greenNav, {
       glb.name = isTransport ? 'glb_mi35m_transport' : 'glb_mi35m';
       glb.position.y = yOffset;
       airframe.add(glb);
-      airframe.updateMatrixWorld(true);
+      let topNode = root;
+      while (topNode.parent) topNode = topNode.parent;
+      topNode.updateMatrixWorld(true);
 
       if (faction === 'enemy' || isTransport) {
         glb.traverse((n) => {
@@ -465,7 +467,7 @@ export function buildMi8TransportMesh(faction = 'ally') {
   root.userData = { airframe, mainRotor, tailRotor, glbMainRotorPivot: null, glbTailRotorPivot: null };
   attachMi35GLB(root, airframe, mainRotor, tailRotor, redNav, greenNav, {
     faction,
-    yOffset: -1.35,
+    yOffset: -1.19,
     isTransport: true,
   });
   return root;
@@ -761,7 +763,7 @@ export class TacticalHelicopterSystem {
 
         // Orbitaga tabiiy ichki qiyshayish (banking roll) va hujum burchagi
         const target = u.faction === 'enemy'
-          ? null
+          ? (player?.alive ? player.pos : null)
           : (enemyVehicles.find((v) => v.alive)?.pos || enemies.find((e) => e.alive)?.pos);
         const wantPitch = target ? -0.14 : -0.07;
         const wantRoll = -0.28;

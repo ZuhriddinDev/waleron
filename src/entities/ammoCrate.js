@@ -21,10 +21,11 @@ export function createAmmoCrateVisual(targetLength = 1.16) {
     roughness: 0.78,
     metalness: 0.14,
   }));
-  const fbGeo = pbr.geoCache?.get('ammo_crate_fb_geo') || (() => {
+  const geoKey = `ammo_crate_fb_geo_${Math.round(targetLength * 100)}`;
+  const fbGeo = pbr.geoCache?.get(geoKey) || (() => {
     const bg = new THREE.BoxGeometry(targetLength, targetLength * 0.52, targetLength * 0.72);
     bg.translate(0, targetLength * 0.26, 0);
-    pbr.geoCache?.set('ammo_crate_fb_geo', bg);
+    pbr.geoCache?.set(geoKey, bg);
     return bg;
   })();
 
@@ -107,6 +108,9 @@ export class AmmoCrateManager {
         player.weapons.refillAllReserve();
         player.grenades.count = Math.max(player.grenades.count, 3);
         player.grenades.flashCount = Math.max(player.grenades.flashCount, 2);
+        if (typeof player.grenades.smokeCount === 'number') {
+          player.grenades.smokeCount = Math.max(player.grenades.smokeCount, 2);
+        }
         if (typeof player.stims === 'number') {
           player.stims = Math.max(player.stims, player.maxStims || 3);
         }

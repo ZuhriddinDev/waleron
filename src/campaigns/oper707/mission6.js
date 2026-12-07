@@ -180,6 +180,9 @@ export class Oper707Mission6 extends Oper707MissionBase {
 
   _onEnterSector(sector) {
     this.interactables = [];
+    this._toS2 = false;
+    this._toS3 = false;
+    sound.stopBaseSiren();
     this._spawnPolygonVehicles();
 
     if (sector === 1) {

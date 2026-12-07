@@ -151,6 +151,9 @@ export class Oper707Mission4 extends Oper707MissionBase {
   _onEnterSector(sector) {
     this.interactables = [];
     this.vehicles.dispose();
+    this._argPromptAdded = false;
+    sound.stopBaseSiren();
+    sound.stopGeneratorHum();
 
     if (sector === 1) {
       // 1-BOSQICH: Qalin o'rmon va tashqi zirhli qo'riqlovdan bunker darvozasigacha kirish

@@ -225,10 +225,10 @@ export function buildCinematicMenuScene(scene) {
       patrolHeli.position.set(hx, 15.8 + Math.sin(time * 0.85) * 0.65, -62 + Math.cos(time * 0.4) * 5.0);
       patrolHeli.rotation.set(0.08, -Math.PI / 2, -0.06);
 
-      // Orqa plandagi T-72B minorasining sekin patrul burilishi
-      if (bgTank.userData?.turret) {
-        bgTank.userData.turret.rotation.y = Math.sin(time * 0.25) * 0.34;
-      }
+      // Orqa plandagi tank minorasining sekin patrul burilishi (protsedural + GLB minora!)
+      const patrolTurretYaw = Math.sin(time * 0.25) * 0.34;
+      if (bgTank.userData?.turret) bgTank.userData.turret.rotation.y = patrolTurretYaw;
+      if (bgTank.userData?.glbTurretPivot) bgTank.userData.glbTurretPivot.rotation.y = patrolTurretYaw;
 
       // Aerodrom qizil mayoq chirog'i miltillashi
       beaconRed.visible = Math.sin(time * 3.4) > -0.2;

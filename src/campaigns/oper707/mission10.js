@@ -132,6 +132,7 @@ export class Oper707Mission10 extends Oper707MissionBase {
 
   _onEnterSector(sector) {
     this.interactables = [];
+    this._officeReady = false;
 
     if (sector === 1) {
       // 1-BOSQICH: Eshikka Shturm Zaryadini O'rnatish (Breaching Entry) va 1-Zalni Tozalash!

@@ -259,6 +259,9 @@ class AssetRegistry {
     }
 
     wrapper.updateMatrixWorld(true);
+    wrapper.traverse((o) => {
+      if (o.isSkinnedMesh && o.skeleton) o.skeleton.update();
+    });
     box = new THREE.Box3().setFromObject(pivot);
     box.getSize(size);
     const center = new THREE.Vector3();
@@ -271,11 +274,17 @@ class AssetRegistry {
     } else if (mode === 'weapon' || mode === 'vehicle') {
       const horizMax = Math.max(size.x, size.z, size.y * 0.5);
       scale = horizMax > 1e-4 ? (targetLength / horizMax) : 1;
+    } else if (targetLength && targetLength !== 1.0) {
+      const maxDim = Math.max(size.x, size.y, size.z);
+      scale = maxDim > 1e-4 ? (targetLength / maxDim) : 1;
     }
     pivot.scale.setScalar(scale);
 
     // 3. Markazlash va y=0 ga o'rnatish
     wrapper.updateMatrixWorld(true);
+    wrapper.traverse((o) => {
+      if (o.isSkinnedMesh && o.skeleton) o.skeleton.update();
+    });
     box = new THREE.Box3().setFromObject(pivot);
     box.getCenter(center);
 
