@@ -670,9 +670,29 @@ export class HUD {
         : `[${formatKeyCode(kb.sprint)}] — NAFASNI USHLAB TURISH (${bPct}%)`;
     }
 
-    // Crosshair (Dinamik / Statik / Nuqta / O'chiq + Rang tanlovi) va Holo Red-Dot ADS
+    // AAA Call of Duty Markaziy Nishonlagich (Dinamik / Statik / Nuqta / O'chiq + Harakat va tepki kengayishi!)
     const ads = player.weapons.adsT;
-    this.el.crosshair.style.visibility = ads > 0.35 ? 'hidden' : '';
+    const gp = settings.current.gameplay || {};
+    const chStyle = gp.crosshairStyle || 'DYNAMIC';
+    const chColor = gp.crosshairColor || '#ffffff';
+    const hideCh = chStyle === 'OFF' || scoped || ads > 0.35 || !!optic || !player.alive;
+    this.el.crosshair.style.opacity = hideCh ? '0' : String(Math.max(0, 1 - ads * 2.6).toFixed(2));
+    this.el.crosshair.style.visibility = hideCh ? 'hidden' : 'visible';
+    this.el.crosshair.style.setProperty('--ch-color', chColor);
+    this.el.crosshair.classList.toggle('dot-only', chStyle === 'DOT');
+    this.el.crosshair.classList.toggle('is-shotgun', w.id === 'shotgun');
+    if (!hideCh && chStyle !== 'DOT') {
+      const baseGap = w.id === 'shotgun' ? 18 : (w.id === 'svd' || w.id === 'orsis' || w.id === 'sniper') ? 13 : (w.id === 'pm' ? 7.5 : 8.5);
+      let gap = baseGap;
+      if (chStyle === 'DYNAMIC') {
+        const moveSpd = Math.hypot(player.vel?.x || 0, player.vel?.z || 0);
+        const crouchTight = player.crouched ? -3.0 : 0;
+        const airSpread = player.onGround === false ? 9.5 : 0;
+        const bloomSpread = (player.burstBloom || 0) * 340 + (player.weapons.kickZ || 0) * 135;
+        gap = Math.max(5, Math.min(34, baseGap + moveSpd * 1.45 + crouchTight + airSpread + bloomSpread));
+      }
+      this.el.crosshair.style.setProperty('--gap', `${gap.toFixed(1)}px`);
+    }
     const holoEl = this.root.querySelector('#hud-holo-sight');
     if (holoEl) {
       const showHolo = !scoped && ads > 0.55;
