@@ -1228,6 +1228,7 @@ function gameLoop(now) {
     const activeCam = activeMission.getActiveCamera();
     sound.updateListener(activeCam.position, player.yaw);
     sound.updateGeneratorHum();
+    sound.updateCriticalAudio(dt, player.hp, player.alive && !inCutscene);
     hud.update(dt, player, activeCam === activeMission.sightCamera ? activeMission.vehicles.controlled : null);
     const nearEnemyFrag = activeMission.enemyRockets?.getNearestLiveFrag?.(player.pos, 11.5);
     const nearOwnFrag = grenades.getNearestLiveFrag(player.pos, 11.5);

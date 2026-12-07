@@ -811,14 +811,67 @@ export class SoundEngine {
   }
 
   tickHeartbeat(dt, hp) {
-    if (!this.ctx || hp >= 48 || hp <= 0) { this.hbTimer = 0; return; }
+    if (!this.ctx || hp >= 42 || hp <= 0) { this.hbTimer = 0; return; }
+    const isCritical = hp <= 15;
     this.hbTimer -= dt;
     if (this.hbTimer <= 0) {
-      this.hbTimer = 0.72 + (hp / 50) * 0.35;
-      const out = this._spatialOut(null, 0.55 * (1 - hp / 55));
-      this._tone(out, 68, 36, 0.12, 0.85, 'sine', 0);
-      this._tone(out, 62, 32, 0.14, 0.65, 'sine', 0.18);
+      this.hbTimer = isCritical ? (0.48 + (hp / 15) * 0.16) : (0.72 + (hp / 45) * 0.34);
+      const gain = isCritical ? (0.85 + (1 - hp / 15) * 0.35) : (0.50 * (1 - hp / 48));
+      const out = this._spatialOut(null, gain);
+      // Chuqur lub-dub yurak urishi (15% dan pastda qon bosimi pulsatsiyasi bilan!)
+      this._tone(out, isCritical ? 74 : 68, 34, 0.14, 0.92, 'sine', 0);
+      this._tone(out, isCritical ? 64 : 60, 30, 0.16, 0.72, 'sine', isCritical ? 0.14 : 0.18);
+      if (isCritical) {
+        this._tone(out, 46, 26, 0.24, 0.55, 'triangle', 0.02);
+      }
     }
+  }
+
+  /** HP <= 15% bo'lganda ovozlarni realistik bo'g'ish (low-pass) va yurak urishini boshqarish */
+  updateCriticalAudio(dt, hp, active = true) {
+    if (!this.ctx || !this.masterFilter) return;
+    const now = this.ctx.currentTime;
+    if (active && hp > 0) {
+      this.tickHeartbeat(dt, hp);
+    } else {
+      this.hbTimer = 0;
+    }
+
+    // Agar portlash shellShock faol bo'lsa unga xalaqit bermaymiz
+    if (this._shellShockUntil && now < this._shellShockUntil) return;
+
+    const isCritical = active && hp > 0 && hp <= 15;
+    if (isCritical) {
+      this._criticalMuffled = true;
+      const severity = 1 - Math.max(0, hp) / 15; // 0..1
+      const targetFreq = 660 - severity * 260; // 660Hz -> 400Hz (og'ir bo'g'ilgan ovoz!)
+      try {
+        this.masterFilter.frequency.setTargetAtTime(targetFreq, now, 0.18);
+      } catch {}
+    } else if (this._criticalMuffled) {
+      this._criticalMuffled = false;
+      try {
+        this.masterFilter.frequency.setTargetAtTime(20000, now, 0.22);
+      } catch {}
+    }
+  }
+
+  /** [L] Adrenalin ukoli sanchilganda ovozlar keskin tiniqlashishi (Clarity Snap!) */
+  adrenalineClaritySnap() {
+    if (!this.ctx || !this.masterFilter) return;
+    const now = this.ctx.currentTime;
+    this._criticalMuffled = false;
+    this._shellShockUntil = 0;
+    try {
+      const f = this.masterFilter.frequency;
+      f.cancelScheduledValues(now);
+      f.setValueAtTime(Math.max(400, f.value || 600), now);
+      f.exponentialRampToValueAtTime(20000, now + 0.28);
+    } catch {}
+    // Tiniqlashuvchi adrenalin shamol/impuls ovozi
+    const out = this._spatialOut(null, 0.55);
+    this._burstNoise(out, 4600, 1.4, 0.26, 0.38, 'highpass', 0.04);
+    this._tone(out, 280, 960, 0.32, 0.26, 'sine', 0.02);
   }
 
   ammoResupply() {
@@ -832,6 +885,7 @@ export class SoundEngine {
   /** [L] Taktik Avto-Injektor ("Ukol") ovozi: qopqoq ochilishi + pnevmatik "pssht" + tibbiy tiklanish impulsi */
   stimInject() {
     if (!this.ctx) return;
+    this.adrenalineClaritySnap();
     const out = this._spatialOut(null, 0.72);
     // 1. Qopqoq chiqillashi
     this._tone(out, 1450, 2200, 0.045, 0.42, 'triangle', 0.02);
@@ -1240,6 +1294,7 @@ export class SoundEngine {
   shellShock(durationSec = 3.5) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
+    this._shellShockUntil = now + durationSec + 0.15;
     if (this.masterFilter) {
       const f = this.masterFilter.frequency;
       f.cancelScheduledValues(now);
@@ -1459,6 +1514,11 @@ export class SoundEngine {
     this.stopGeneratorHum();
     this.stopVehicleEngine();
     this.stopWaleronTheme(Math.min(0.6, fadeSec));
+    this._criticalMuffled = false;
+    this._shellShockUntil = 0;
+    if (this.ctx && this.masterFilter) {
+      try { this.masterFilter.frequency.setValueAtTime(20000, this.ctx.currentTime); } catch {}
+    }
 
     this._voicePlayToken = (this._voicePlayToken || 0) + 1;
     this._stopActiveVoiceNode(false);

@@ -31,7 +31,9 @@ export class HUD {
     this.root.innerHTML = `
       <div id="nvg-overlay" class="nvg-overlay hidden"></div>
       <div id="blood-vignette" class="blood-vignette"></div>
+      <div id="critical-tunnel" class="critical-tunnel"></div>
       <div id="stim-vignette" class="stim-vignette"></div>
+      <div id="adrenaline-clarity" class="adrenaline-clarity"></div>
 
       <!-- SVD PSO-1 Snayper Optik Pritseli -->
       <div id="pso-scope" class="pso-scope hidden">
@@ -114,6 +116,7 @@ export class HUD {
 
         <!-- Interaktiv [E] tugmasi ko'rsatmasi -->
         <div id="hud-interact" class="interact-prompt hidden"></div>
+        <div id="hud-critical-prompt" class="critical-prompt hidden">[L] ADRENALIN UKOLI — OG‘IR AHVOL!</div>
 
         <div id="hud-toast" class="hud-toast hidden"></div>
 
@@ -217,7 +220,10 @@ export class HUD {
       mainGroup: q('#hud-main-group'),
       nvg: q('#nvg-overlay'),
       blood: q('#blood-vignette'),
+      criticalTunnel: q('#critical-tunnel'),
       stimVignette: q('#stim-vignette'),
+      adrenalineClarity: q('#adrenaline-clarity'),
+      criticalPrompt: q('#hud-critical-prompt'),
       psoScope: q('#pso-scope'),
       psoBreath: q('#pso-breath'),
       allyMarkers: q('#ally-markers'),
@@ -523,15 +529,42 @@ export class HUD {
       if (this.dmgArcTimer <= 0) this.el.damageArc.classList.add('hidden');
     }
 
-    // Qon vinyetkasi va [L] Taktik Ukol yashil tibbiy vinyetkasi
+    // Qon vinyetkasi, HP <= 15% Tunnel-Ko'rish (Qon bosimi) va [L] Adrenalin keskin tiniqlashuvi!
     const missingHp = (100 - player.hp) / 100;
     const hitFlash = player.timeSinceHit < 0.45 ? (1 - player.timeSinceHit / 0.45) * 0.45 : 0;
     const pulse = player.hp < 45 ? (Math.sin(performance.now() * 0.009) * 0.12 + 0.12) : 0;
     this.el.blood.style.opacity = Math.min(0.95, missingHp * 0.78 + hitFlash + pulse).toFixed(2);
+
+    const isCritical = player.alive && player.hp > 0 && player.hp <= 15 && player.stimActiveTimer <= 0;
+    if (this.el.criticalTunnel) {
+      if (isCritical) {
+        const sev = 1 - Math.max(0, player.hp) / 15;
+        const hbWave = Math.pow(Math.max(0, Math.sin(performance.now() * 0.0062)), 3);
+        const op = Math.min(1, 0.56 + sev * 0.34 + hbWave * 0.14);
+        this.el.criticalTunnel.style.opacity = op.toFixed(3);
+      } else {
+        this.el.criticalTunnel.style.opacity = '0';
+      }
+    }
+    if (this.el.criticalPrompt) {
+      const showCritPrompt = isCritical && (player.stims ?? 0) > 0;
+      this.el.criticalPrompt.classList.toggle('hidden', !showCritPrompt);
+      if (showCritPrompt) {
+        const sKey = formatKeyCode(settings.current.controls.stim || 'KeyL');
+        const txt = `[${sKey}] ADRENALIN UKOLI — OG‘IR AHVOL!`;
+        if (this.el.criticalPrompt.textContent !== txt) this.el.criticalPrompt.textContent = txt;
+      }
+    }
     if (this.el.stimVignette) {
-      const sBurst = player.stimActiveTimer > 0 ? Math.sin((player.stimActiveTimer / 0.78) * Math.PI) * 0.55 : 0;
-      const sAdr = player.adrenalineTimer > 0 ? Math.min(0.22, player.adrenalineTimer * 0.06) : 0;
-      this.el.stimVignette.style.opacity = Math.min(0.7, sBurst + sAdr).toFixed(2);
+      const sBurst = player.stimActiveTimer > 0 ? Math.sin((player.stimActiveTimer / 0.78) * Math.PI) * 0.58 : 0;
+      const sAdr = player.adrenalineTimer > 0 ? Math.min(0.24, player.adrenalineTimer * 0.06) : 0;
+      this.el.stimVignette.style.opacity = Math.min(0.72, sBurst + sAdr).toFixed(2);
+    }
+    if (this.el.adrenalineClarity) {
+      const clarityFlash = player.stimActiveTimer > 0
+        ? Math.sin((player.stimActiveTimer / 0.78) * Math.PI) * 0.65
+        : (player.adrenalineTimer > 0 ? Math.min(0.18, player.adrenalineTimer * 0.04) : 0);
+      this.el.adrenalineClarity.style.opacity = clarityFlash.toFixed(3);
     }
 
     const kb = settings.current.controls;

@@ -499,7 +499,12 @@ export class Player {
     const baseFov = this.baseFov || 75;
     const adsFov = curWep.scoped ? curWep.adsFov : Math.min(baseFov - 15, curWep.adsFov || 50);
     const moveFovBoost = this.sliding ? 9.5 : (this.sprinting ? 6.5 : 0);
-    const targetFov = baseFov - this.weapons.adsT * (baseFov - adsFov) + moveFovBoost;
+    const isCriticalState = this.alive && this.hp > 0 && this.hp <= 15 && this.stimActiveTimer <= 0;
+    const adrenalineFov = this.stimActiveTimer > 0
+      ? Math.sin((this.stimActiveTimer / 0.78) * Math.PI) * 4.5
+      : (this.adrenalineTimer > 0 ? 1.8 : 0);
+    const criticalFov = isCriticalState ? -3.2 : 0;
+    const targetFov = baseFov - this.weapons.adsT * (baseFov - adsFov) + moveFovBoost + adrenalineFov + criticalFov;
     this.currentFov += (targetFov - this.currentFov) * (1 - Math.exp(-14 * dt));
     if (Math.abs(this.camera.fov - this.currentFov) > 0.02) {
       this.camera.fov = this.currentFov;
@@ -509,7 +514,8 @@ export class Player {
     this.shake = Math.max(0, this.shake - dt * 2.8);
     const sx = (Math.random() - 0.5) * this.shake * 0.045;
     const sy = (Math.random() - 0.5) * this.shake * 0.045;
-    const targetRoll = (this.sliding ? -0.068 : -str * 0.016);
+    const critSway = isCriticalState ? Math.sin(performance.now() * 0.0024) * 0.018 : 0;
+    const targetRoll = (this.sliding ? -0.068 : -str * 0.016) + critSway;
     this.slideRoll = (this.slideRoll || 0) + (targetRoll - (this.slideRoll || 0)) * (1 - Math.exp(-12 * dt));
 
     this.camera.position.set(this.pos.x, this.pos.y + this.eyeHeight + headBobOffset, this.pos.z);
