@@ -3799,32 +3799,375 @@ body.reduced-motion *::after {
   .gs-tool-btn { padding-inline: 7px; font-size: 10px; }
 }
 
-/* Combat HUD: persistent compass and event-driven feedback. */
+/* Combat HUD: persistent compass, bottom-right tactical weapon dock, and event-driven feedback. */
 #hud-root .hud-top-left,
 #hud-root .hud-bottom-left,
 #hud-root .ally-markers,
-#hud-root .crosshair,
-#hud-root .hud-reload-panel,
-#hud-root .hud-reload-panel .grenade-badge,
-#hud-root .hud-reload-panel .slot-hint {
+#hud-root .crosshair {
   display: none;
 }
-#hud-root .hud-reload-panel.is-reloading {
+
+/* ============================================================================
+   AAA BATTLEFIELD / CALL OF DUTY — TACTICAL BOTTOM-RIGHT WEAPON & EQUIPMENT HUD
+   ============================================================================ */
+#hud-root .tac-weapon-dock {
+  position: fixed;
+  right: 26px;
+  bottom: 24px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  width: 286px;
+  pointer-events: none;
+  user-select: none;
+  font-family: 'Rajdhani', 'Bahnschrift', var(--font-mono), sans-serif;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+/* 1. TOP EQUIPMENT ROW (Frag Grenade & Smoke Bomb) */
+.tac-eq-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0 4px 6px 2px;
+  gap: 12px;
+}
+
+.tac-eq-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(255, 255, 255, 0.96);
+  transition: opacity 0.2s ease, transform 0.18s ease;
+}
+
+.tac-eq-item.is-empty {
+  opacity: 0.40;
+}
+
+.tac-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.5px;
+  color: #ffffff;
+  background: rgba(18, 20, 17, 0.72);
+  border: 1.5px solid rgba(255, 255, 255, 0.82);
+  border-radius: 2px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+}
+
+.tac-eq-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 22px;
+  color: #ffffff;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.88));
+}
+
+.tac-eq-icon svg {
+  width: 100%;
+  height: 100%;
   display: block;
-  min-width: min(245px, 82vw);
-  padding: 11px 14px;
 }
-.hud-reload-progress {
+
+.tac-eq-count {
+  font-family: var(--font-mono);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffffff;
+  letter-spacing: 0.5px;
+}
+
+/* 2. PRIMARY ACTIVE WEAPON PANEL (Dark Olive-Charcoal Glass + White L-Brackets) */
+.tac-primary-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 76px;
+  padding: 10px 14px 11px 13px;
+  background: rgba(18, 20, 17, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.42);
+  overflow: hidden;
+}
+
+.tac-corner {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+}
+.tac-corner.tl { top: 0; left: 0; border-top: 2px solid rgba(255, 255, 255, 0.94); border-left: 2px solid rgba(255, 255, 255, 0.94); }
+.tac-corner.tr { top: 0; right: 0; border-top: 2px solid rgba(255, 255, 255, 0.94); border-right: 2px solid rgba(255, 255, 255, 0.94); }
+.tac-corner.bl { bottom: 0; left: 0; border-bottom: 2px solid rgba(255, 255, 255, 0.94); border-left: 2px solid rgba(255, 255, 255, 0.94); }
+.tac-corner.br { bottom: 0; right: 0; border-bottom: 2px solid rgba(255, 255, 255, 0.94); border-right: 2px solid rgba(255, 255, 255, 0.94); }
+
+.tac-primary-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 3px;
+}
+
+.tac-weapon-svg {
+  width: 132px;
+  height: 38px;
+  color: rgba(248, 250, 252, 0.95);
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.85));
+}
+
+.tac-weapon-svg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.tac-weapon-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.9px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tac-slot-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.tac-wep-name {
+  color: rgba(255, 255, 255, 0.86);
+  font-weight: 700;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tac-fire-mode {
+  padding: 1px 4px;
+  font-size: 9px;
+  font-weight: 700;
+  color: rgba(226, 232, 240, 0.9);
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 2px;
+}
+
+.tac-fire-mode.is-warn {
+  color: #fde68a;
+  background: rgba(234, 179, 8, 0.22);
+}
+
+.tac-primary-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tac-ammo-readout {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  line-height: 0.92;
+}
+
+.tac-ammo-mag {
+  font-family: var(--font-mono);
+  font-size: 42px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -1px;
+  display: inline-block;
+  transform-origin: center right;
+  transition: color 0.14s ease;
+}
+
+.tac-ammo-mag.shot-kick {
+  animation: tacShotKick 0.12s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tac-ammo-mag.is-low {
+  color: #ef4444;
+  animation: tacLowPulse 0.85s ease-in-out infinite;
+}
+
+.tac-ammo-res-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 600;
+  color: rgba(215, 222, 228, 0.86);
+  letter-spacing: 0.2px;
+}
+
+.tac-ammo-slash {
+  margin-right: 1px;
+  opacity: 0.72;
+}
+
+.tac-reload-hint {
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #f87171;
+  animation: tacLowPulse 0.85s ease-in-out infinite;
+}
+
+.tac-reload-bar {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 0;
   height: 3px;
-  margin-top: 8px;
-  background: #e4edff35;
+  background: rgba(255, 255, 255, 0.14);
+  opacity: 0;
+  transition: opacity 0.15s ease;
 }
-.hud-reload-progress i {
+
+#hud-root .tac-weapon-dock.is-reloading .tac-reload-bar {
+  opacity: 1;
+}
+
+.tac-reload-bar i {
   display: block;
   height: 100%;
   background: #f5e4b7;
   transform: scaleX(var(--reload-progress, 0));
   transform-origin: left;
+}
+
+/* 3. SECONDARY COMPACT WEAPON PANEL (Slot 2 — Pistol / Holstered Weapon) */
+.tac-secondary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 84%;
+  height: 34px;
+  margin-top: 4px;
+  padding: 4px 12px 4px 10px;
+  background: rgba(15, 17, 14, 0.72);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  border-right: 1px solid rgba(255, 255, 255, 0.14);
+  opacity: 0.78;
+  transition: opacity 0.18s ease, transform 0.2s ease;
+}
+
+.tac-sec-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.tac-sec-svg {
+  width: 78px;
+  height: 22px;
+  color: rgba(242, 246, 250, 0.92);
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.82));
+}
+
+.tac-sec-svg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.tac-sec-ammo {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: rgba(235, 240, 245, 0.92);
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+}
+
+/* 4. DYNAMIC SWAP & COMBAT FEEDBACK ANIMATIONS */
+.tac-primary-box.swap-in {
+  animation: tacSwapIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tac-secondary-bar.swap-shift {
+  animation: tacSwapShift 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes tacShotKick {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.13) translateY(-1px); }
+  100% { transform: scale(1); }
+}
+
+@keyframes tacLowPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.52; }
+}
+
+@keyframes tacSwapIn {
+  0% { opacity: 0.55; transform: translateY(10px) scale(0.97); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes tacSwapShift {
+  0% { opacity: 0.35; transform: translateY(-6px); }
+  100% { opacity: 0.78; transform: translateY(0); }
+}
+
+@media (max-width: 1180px) {
+  #hud-root .tac-weapon-dock {
+    right: 18px;
+    bottom: 18px;
+    width: 258px;
+  }
+  .tac-weapon-svg { width: 116px; height: 34px; }
+  .tac-ammo-mag { font-size: 36px; }
+  .tac-ammo-res-wrap { font-size: 16px; }
+}
+
+@media (max-width: 680px) {
+  #hud-root .tac-weapon-dock {
+    right: 10px;
+    bottom: 10px;
+    width: 224px;
+  }
+  .tac-primary-box { min-height: 64px; padding: 8px 10px; }
+  .tac-weapon-svg { width: 92px; height: 28px; }
+  .tac-ammo-mag { font-size: 30px; }
+  .tac-ammo-res-wrap { font-size: 14px; }
+  .tac-secondary-bar { height: 28px; padding: 3px 9px; }
+  .tac-sec-svg { width: 60px; height: 18px; }
+  .tac-sec-ammo { font-size: 12px; }
 }
 
 .waleron-title-lockup {

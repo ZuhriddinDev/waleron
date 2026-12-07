@@ -1,6 +1,7 @@
 import './vehicleSight.css';
 import { sound } from '../audio/sound.js';
 import { settings, formatKeyCode } from '../settings/settings.js';
+import { EQUIPMENT_SVGS, getWeaponSilhouetteSVG } from './weaponIcons.js';
 
 const COMPASS_POINTS = [
   { deg: 0, label: 'SH' },
@@ -129,21 +130,61 @@ export class HUD {
           </div>
         </div>
 
-        <!-- Pastki o'ng: Qurol, Kalibr, O'q-dori va Granata -->
-        <div class="hud-bottom-right hud-reload-panel">
-          <div class="wep-head-row">
-            <span id="hud-wep-cal" class="wep-cal">5.45×39MM</span>
-            <span id="hud-wep-name" class="wep-name">AK-74</span>
+        <!-- Pastki o'ng: AAA Battlefield / Call of Duty Taktik Qurol va Jihozlar HUD -->
+        <div id="hud-tac-weapon-dock" class="tac-weapon-dock hud-reload-panel">
+          <!-- 1. YUQORI JIHOZLAR QATORI: Frag Granata + Tutun Bombasi -->
+          <div class="tac-eq-row">
+            <div id="hud-eq-frag" class="tac-eq-item">
+              <span id="hud-eq-frag-key" class="tac-keycap">G</span>
+              <span class="tac-eq-icon">${EQUIPMENT_SVGS.frag}</span>
+              <span id="hud-eq-frag-count" class="tac-eq-count">3</span>
+            </div>
+            <div id="hud-eq-smoke" class="tac-eq-item">
+              <span id="hud-eq-smoke-key" class="tac-keycap">V</span>
+              <span class="tac-eq-icon">${EQUIPMENT_SVGS.smoke}</span>
+              <span id="hud-eq-smoke-count" class="tac-eq-count">2</span>
+            </div>
           </div>
-          <div class="ammo-row">
-            <span id="hud-ammo-mag" class="ammo-mag">30</span>
-            <span class="ammo-sep">/</span>
-            <span id="hud-ammo-res" class="ammo-res">120</span>
+
+          <!-- 2. ASOSIY FAOL QUROL PANELI (Oq L-shaklli taktik burchaklar bilan) -->
+          <div id="hud-primary-box" class="tac-primary-box">
+            <i class="tac-corner tl" aria-hidden="true"></i>
+            <i class="tac-corner tr" aria-hidden="true"></i>
+            <i class="tac-corner bl" aria-hidden="true"></i>
+            <i class="tac-corner br" aria-hidden="true"></i>
+
+            <div class="tac-primary-left">
+              <div id="hud-primary-svg" class="tac-weapon-svg">${getWeaponSilhouetteSVG('ak74')}</div>
+              <div class="tac-weapon-meta">
+                <span id="hud-primary-slot" class="tac-slot-tag">[1]</span>
+                <span id="hud-wep-name" class="tac-wep-name">AK-74</span>
+                <span id="hud-wep-cal" class="tac-fire-mode">AVTO</span>
+              </div>
+            </div>
+
+            <div class="tac-primary-right">
+              <div class="tac-ammo-readout">
+                <span id="hud-ammo-mag" class="tac-ammo-mag">30</span>
+                <span class="tac-ammo-res-wrap"><span class="tac-ammo-slash">/</span><span id="hud-ammo-res" class="tac-ammo-res">150</span></span>
+              </div>
+              <div id="hud-reload-hint" class="tac-reload-hint hidden">[R] O‘QLASH</div>
+            </div>
+
+            <div class="tac-reload-bar" aria-hidden="true"><i></i></div>
           </div>
-          <div id="hud-grenades" class="grenade-badge">[G] GRANATA · [Q] FLESH</div>
-          <div id="hud-reload-msg" class="reload-msg">O‘QLANMOQDA</div>
-          <div class="hud-reload-progress" aria-hidden="true"><i></i></div>
-          <div id="hud-slot-hint" class="slot-hint">[1] ASOSIY · [2] QO'SHIMCHA</div>
+
+          <!-- 3. QO'SHIMCHA IXCHAM QUROL PANELI (Pistolet / Zaxira slot) -->
+          <div id="hud-secondary-bar" class="tac-secondary-bar">
+            <div class="tac-sec-left">
+              <span id="hud-sec-slot" class="tac-slot-tag">[2]</span>
+              <div id="hud-sec-svg" class="tac-sec-svg">${getWeaponSilhouetteSVG('pm')}</div>
+            </div>
+            <div id="hud-sec-ammo" class="tac-sec-ammo">14 / 56</div>
+          </div>
+
+          <!-- Eski moslik uchun yashirin elementlar -->
+          <div id="hud-grenades" class="hidden"></div>
+          <div id="hud-slot-hint" class="hidden"></div>
         </div>
       </div>
 
@@ -204,7 +245,25 @@ export class HUD {
       ammoRes: q('#hud-ammo-res'),
       reloadPanel: q('.hud-reload-panel'),
       slotHint: q('#hud-slot-hint'),
+      eqFrag: q('#hud-eq-frag'),
+      eqFragKey: q('#hud-eq-frag-key'),
+      eqFragCount: q('#hud-eq-frag-count'),
+      eqSmoke: q('#hud-eq-smoke'),
+      eqSmokeKey: q('#hud-eq-smoke-key'),
+      eqSmokeCount: q('#hud-eq-smoke-count'),
+      primaryBox: q('#hud-primary-box'),
+      primarySvg: q('#hud-primary-svg'),
+      primarySlot: q('#hud-primary-slot'),
+      reloadHint: q('#hud-reload-hint'),
+      secondaryBar: q('#hud-secondary-bar'),
+      secSlot: q('#hud-sec-slot'),
+      secSvg: q('#hud-sec-svg'),
+      secAmmo: q('#hud-sec-ammo'),
     };
+    this._lastWeaponIdx = -1;
+    this._lastPrimaryId = null;
+    this._lastSecId = null;
+    this._lastMagValue = null;
   }
 
   show(visible) {
@@ -366,9 +425,15 @@ export class HUD {
       this.el.flash.style.opacity = (this.flashStrength * fade ** 1.6).toFixed(3);
       if (this.flashRemaining === 0) this.clearFlash();
     }
-    const { grenade, flash } = settings.current.controls;
-    const badge = `[${formatKeyCode(grenade)}] GRANATA: ${player.grenades.count} · [${formatKeyCode(flash)}] FLESH: ${player.grenades.flashCount} · [V] TUTUN: ${player.grenades.smokeCount ?? 0}`;
-    if (this.el.grenades.textContent !== badge) this.el.grenades.textContent = badge;
+    const { grenade } = settings.current.controls;
+    const fragCnt = player.grenades.count ?? 0;
+    const smokeCnt = player.grenades.smokeCount ?? 0;
+    const fragKey = formatKeyCode(grenade);
+    if (this.el.eqFragKey && this.el.eqFragKey.textContent !== fragKey) this.el.eqFragKey.textContent = fragKey;
+    if (this.el.eqFragCount && this.el.eqFragCount.textContent !== String(fragCnt)) this.el.eqFragCount.textContent = String(fragCnt);
+    if (this.el.eqFrag) this.el.eqFrag.classList.toggle('is-empty', fragCnt <= 0);
+    if (this.el.eqSmokeCount && this.el.eqSmokeCount.textContent !== String(smokeCnt)) this.el.eqSmokeCount.textContent = String(smokeCnt);
+    if (this.el.eqSmoke) this.el.eqSmoke.classList.toggle('is-empty', smokeCnt <= 0);
     if (this.el.armorText) {
       const aTxt = `[T] ZIRH: ${Math.ceil(player.armor ?? 0)} (${player.armorPlates ?? 0}/${player.maxArmorPlates ?? 3})`;
       if (this.el.armorText.textContent !== aTxt) this.el.armorText.textContent = aTxt;
@@ -420,18 +485,96 @@ export class HUD {
     }
 
     const kb = settings.current.controls;
+    const weapons = player.weapons.weapons || [];
+    const activeIdx = player.weapons.activeIdx || 0;
     const w = player.weapons.current;
     const reloading = player.weapons.isReloading;
+
+    // Qurol almashganda silliq dinamik animatsiya (Slot 1 <-> Slot 2/3/4)
+    if (this._lastWeaponIdx !== activeIdx) {
+      if (this._lastWeaponIdx !== -1 && this.el.primaryBox && this.el.secondaryBar) {
+        this.el.primaryBox.classList.remove('swap-in');
+        this.el.secondaryBar.classList.remove('swap-shift');
+        void this.el.primaryBox.offsetWidth;
+        this.el.primaryBox.classList.add('swap-in');
+        this.el.secondaryBar.classList.add('swap-shift');
+      }
+      this._lastWeaponIdx = activeIdx;
+      this._lastMagValue = w.mag;
+    }
+
+    // Har o'q uzilganda raqamda qisqa taktik puls (shot-kick)
+    if (this._lastMagValue !== null && w.mag < this._lastMagValue && this.el.ammoMag) {
+      this.el.ammoMag.classList.remove('shot-kick');
+      void this.el.ammoMag.offsetWidth;
+      this.el.ammoMag.classList.add('shot-kick');
+    }
+    this._lastMagValue = w.mag;
+
+    // 1. Asosiy faol qurol paneli yangilanishi
     this.el.reloadPanel.classList.toggle('is-reloading', reloading);
-    const modeTag = w.overheated ? 'QIZIB KETDI!' : (w.canToggleFireMode ? (w.fireMode === 'SINGLE' ? 'YAKKA' : 'AVTO') : '');
-    const calFull = modeTag ? `${w.caliber || ''} · ${modeTag}` : (w.caliber || '');
-    if (this.el.wepCal.textContent !== calFull) this.el.wepCal.textContent = calFull;
+    if (this._lastPrimaryId !== w.id && this.el.primarySvg) {
+      this._lastPrimaryId = w.id;
+      this.el.primarySvg.innerHTML = getWeaponSilhouetteSVG(w.id);
+    }
+    const slotTag = `[${activeIdx + 1}]`;
+    if (this.el.primarySlot && this.el.primarySlot.textContent !== slotTag) this.el.primarySlot.textContent = slotTag;
+    if (this.el.wepName.textContent !== w.name) this.el.wepName.textContent = w.name;
+    const modeTag = w.overheated
+      ? 'QIZIB KETDI!'
+      : reloading
+        ? 'O‘QLANMOQDA'
+        : (w.canToggleFireMode ? (w.fireMode === 'SINGLE' ? 'YAKKA' : 'AVTO') : 'YAKKA');
+    if (this.el.wepCal.textContent !== modeTag) this.el.wepCal.textContent = modeTag;
+    this.el.wepCal.classList.toggle('is-warn', !!w.overheated || reloading);
+
+    const magStr = String(w.mag);
+    const resStr = String(w.reserve);
+    if (this.el.ammoMag.textContent !== magStr) this.el.ammoMag.textContent = magStr;
+    if (this.el.ammoRes.textContent !== resStr) this.el.ammoRes.textContent = resStr;
+
+    const isLowAmmo = w.magMax > 0 && (w.mag / w.magMax) <= 0.25;
+    this.el.ammoMag.classList.toggle('is-low', isLowAmmo);
+
+    if (this.el.reloadHint) {
+      const showReloadHint = !reloading && w.mag === 0 && w.reserve > 0;
+      this.el.reloadHint.classList.toggle('hidden', !showReloadHint);
+      if (showReloadHint) {
+        const rKey = formatKeyCode(kb.reload || 'KeyR');
+        const hintTxt = `[${rKey}] O‘QLASH`;
+        if (this.el.reloadHint.textContent !== hintTxt) this.el.reloadHint.textContent = hintTxt;
+      }
+    }
+
     if (reloading) {
-      this.el.wepName.textContent = w.name;
-      this.el.ammoMag.textContent = w.mag;
-      this.el.ammoRes.textContent = w.reserve;
-      this.el.reloadPanel.style.setProperty('--reload-progress',
-        String(Math.max(0, Math.min(1, 1 - player.weapons.reloadLeft / (player.weapons.activeReloadDuration || w.reloadTime)))));
+      this.el.reloadPanel.style.setProperty(
+        '--reload-progress',
+        String(Math.max(0, Math.min(1, 1 - player.weapons.reloadLeft / (player.weapons.activeReloadDuration || w.reloadTime))))
+      );
+    }
+
+    // 2. Qo'shimcha ixcham panel (Pistolet / keyingi qurol sloti)
+    if (this.el.secondaryBar) {
+      let secIdx = -1;
+      if (weapons.length > 1) {
+        // Agar pistolet (pm) bo'lsa va faol bo'lmasa uni birinchi navbatda ko'rsatamiz, aks holda keyingi slotni
+        const pmIdx = weapons.findIndex((item, idx) => idx !== activeIdx && item.id === 'pm');
+        secIdx = pmIdx !== -1 ? pmIdx : (activeIdx === 0 ? 1 : 0);
+      }
+      if (secIdx !== -1 && weapons[secIdx]) {
+        const sw = weapons[secIdx];
+        this.el.secondaryBar.classList.remove('hidden');
+        const sTag = `[${secIdx + 1}]`;
+        if (this.el.secSlot.textContent !== sTag) this.el.secSlot.textContent = sTag;
+        if (this._lastSecId !== sw.id) {
+          this._lastSecId = sw.id;
+          this.el.secSvg.innerHTML = getWeaponSilhouetteSVG(sw.id);
+        }
+        const secAmmoTxt = `${sw.mag} / ${sw.reserve}`;
+        if (this.el.secAmmo.textContent !== secAmmoTxt) this.el.secAmmo.textContent = secAmmoTxt;
+      } else {
+        this.el.secondaryBar.classList.add('hidden');
+      }
     }
 
     const scoped = player.weapons.isScopeOverlayActive;
