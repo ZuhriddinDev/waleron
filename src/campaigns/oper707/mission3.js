@@ -42,11 +42,12 @@ export class Oper707Mission3 extends Oper707MissionBase {
       maxZ: 28,
       freeBounds: null,
       centerX(z) {
-        return Math.sin(z * 0.024) * 7.2;
+        // Qorli Chimyon dovoni — keskin L va S burilishli tog' yo'lagi
+        return Math.sin(z * 0.024) * 17.5 + Math.cos(z * 0.052) * 4.8;
       },
       halfWidth(z) {
-        if (z < -195) return 22;
-        return 16;
+        if (z < -195) return 30;
+        return 24;
       },
       height(x, z) {
         const climb = Math.max(0, -z) * 0.042;

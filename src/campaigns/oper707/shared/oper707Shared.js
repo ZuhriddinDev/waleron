@@ -1,5 +1,6 @@
 import { buildChapterGroundDetail } from './ChapterGroundDetail.js';
 import { buildChapterArchitecture, markRoutePoint } from './ChapterArchitecture.js';
+import { buildAaaTacticalArena } from './AaaTacticalArenaKit.js';
 import { addMissionAtmosphere } from './MissionAtmosphere.js';
 import { buildVolumetricAtmosphere } from './VolumetricAtmosphere.js';
 import { buildTacticalLevelProps } from './TacticalLevelProps.js';
@@ -184,6 +185,7 @@ export class Oper707MissionBase {
     if (this.atmosphere || this.biomeDirector) return;
     const gfxQuality = settings.current?.graphics?.effectsQuality || 'HIGH';
     buildChapterArchitecture(this.root, this.colliders, this.partNum);
+    buildAaaTacticalArena(this.root, this.colliders, this.partNum);
     buildChapterGroundDetail(this.root, this.partNum);
     buildTacticalLevelProps(this);
     this.biomeDirector = attachChapterBiomeDirector(this, gfxQuality);

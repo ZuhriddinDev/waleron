@@ -42,12 +42,14 @@ export class Oper707Mission5 extends Oper707MissionBase {
       freeBounds: null,
       centerX(z) {
         if (z < -310) return 0; // Mayor Akrom bazasi tekisligi
-        return Math.sin(z * 0.022) * 8.5;
+        // Keng S-shaklli o'rmon trassasi (BTR bilan keskin burilishlarda quvish!)
+        const blend = Math.min(1, Math.max(0, (z + 310) / 45));
+        return blend * (Math.sin(z * 0.020) * 19.5 + Math.sin(z * 0.044) * 4.5);
       },
       halfWidth(z) {
-        if (z < -305) return 32;
+        if (z < -305) return 38;
         const branch = chapterTrack(5, z);
-        return branch ? Math.max(17.5, branch.offset + branch.width + 3) : 17.5;
+        return branch ? Math.max(23.5, Math.abs(branch.offset) + branch.width + 4) : 23.5;
       },
       height(x, z) {
         if (z < -310) return 4.0;

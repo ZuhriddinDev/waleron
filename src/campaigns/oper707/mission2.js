@@ -37,12 +37,13 @@ export class Oper707Mission2 extends Oper707MissionBase {
       maxZ: 28,
       freeBounds: null,
       centerX(z) {
-        return Math.cos(z * 0.022) * 8.2;
+        // Keskin S va L burilishli chegara istehkom darasi (chap -> o'ng -> chap shturm!)
+        return Math.cos(z * 0.021) * 18.5 + Math.sin(z * 0.043) * 6.0;
       },
       halfWidth(z) {
-        if (z > -95) return 16.5;
-        if (z > -225) return 15.0;
-        return 21.0;
+        if (z > -95) return 24.5;
+        if (z > -225) return 23.0;
+        return 30.0;
       },
       height(x, z) {
         // 3 pog'onali tog' istehkomi terrasalari (1-bobdan butunlay boshqacha vertikal relyef!)

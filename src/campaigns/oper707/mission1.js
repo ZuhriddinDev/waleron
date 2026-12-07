@@ -43,15 +43,17 @@ export class Oper707Mission1 extends Oper707MissionBase {
     setActiveTerrain({
       minZ: -345,
       maxZ: 72,
-      freeBounds: { minX: -36, maxX: 36, minZ: -340, maxZ: 68 },
+      freeBounds: { minX: -54, maxX: 54, minZ: -340, maxZ: 68 },
       centerX(z) {
         if (z > 12) return 0; // Kazarma va vertolyot maydonchasi
-        return Math.sin(z * 0.025) * 6.5;
+        // Keng S-shaklli buriluvchi tog' darasi (to'g'ri koridor o'rniga real burilishlar!)
+        const t = Math.min(1, (12 - z) / 55);
+        return t * (Math.sin((z - 12) * 0.022) * 16.5 + Math.sin((z - 12) * 0.048) * 5.2);
       },
       halfWidth(z) {
-        if (z > 12) return 32;
-        if (z > -190) return 15;
-        return 19;
+        if (z > 12) return 38;
+        if (z > -190) return 24;
+        return 28;
       },
       height(x, z) {
         if (z > 12) return 0;
