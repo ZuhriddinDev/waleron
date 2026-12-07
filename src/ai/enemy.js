@@ -285,7 +285,16 @@ export class Enemy {
       : (role === 'rifle' || role === 'assault' || role === 'rusher') ? (Math.random() < 0.65 ? 1 : 0) : 0;
     this.smokeCount = (role === 'commander' || role === 'medic' || role === 'recon') ? 1
       : (role === 'rifle' && Math.random() < 0.35 ? 1 : 0);
+    this.flashCount = (role === 'cqb' || role === 'commander' || role === 'leader' || role === 'rusher') ? 1 : 0;
     this.grenadeCd = 4.5 + Math.random() * 5.0;
+    this.flashRushTimer = 0;
+
+    // Yarador dushmanning oxirgi qarshiligi (Last Stand) va Komandir zaxira signali (Flare)
+    this.lastStand = false;
+    this.lastStandTimer = 0;
+    this.lastStandShotCd = 0;
+    this.flareAvailable = (role === 'commander' || role === 'leader');
+    this.combatElapsed = 0;
 
     this.state = ambush ? 'COMBAT' : 'PATROL';
     this.combatSubState = 'PEEK_AIM'; // 'TAKE_COVER' | 'DUCKED' | 'PEEK_AIM' | 'FIRING' | 'RELOADING' | 'FLANK_SEARCH' | 'RETREAT'
@@ -458,8 +467,24 @@ export class Enemy {
     }
 
     if (this.hp <= 0) {
+      // Yarador dushmanning oxirgi qarshiligi (Last Stand — bosh yoki portlash bo'lmasa 28% ehtimol bilan yerda pistoletdan otishadi!)
+      const canLastStand = !this.lastStand && !this.isJuggernaut && !this.fixedPos &&
+        hitZone !== 'head' && hitZone !== 'blast' &&
+        (this.role === 'rifle' || this.role === 'assault' || this.role === 'cqb' || this.role === 'commander' || this.role === 'leader');
+      if (canLastStand && Math.random() < 0.28) {
+        this.lastStand = true;
+        this.hp = 24;
+        this.lastStandTimer = 4.6;
+        this.lastStandShotCd = 0.72;
+        this.crouched = true;
+        this.burstLeft = 0;
+        this.vel.set(0, 0, 0);
+        return false;
+      }
+
       this.hp = 0;
       this.alive = false;
+      this.lastStand = false;
       this.state = 'DEAD';
       this.deathZone = hitZone || 'thorax';
       if (hitDir) {
@@ -674,6 +699,61 @@ export class Enemy {
       return;
     }
 
+    if (this.lastStand && this.alive) {
+      // Yarador dushman yerda suyanib o'tirgan holda oxirgi pistolet o'qlarini uzadi!
+      this.lastStandTimer -= dt;
+      this.lastStandShotCd -= dt;
+      const dxL = player.pos.x - this.pos.x;
+      const dzL = player.pos.z - this.pos.z;
+      const distL = Math.hypot(dxL, dzL);
+      this.yaw = lerpAngle(this.yaw, Math.atan2(-dxL, -dzL), 5.0 * dt);
+      this.mesh.rotation.y = this.yaw;
+      this.mesh.position.copy(this.pos);
+      updateSoldierAnimation(ud, {
+        dt,
+        speed: 0,
+        woundedSit: true,
+        aiming: true,
+        shootKick: this.flashTimer > 0 ? 0.7 : 0,
+        idleSeed: this.idleSeed,
+      });
+      if (this.flashTimer > 0) {
+        this.flashTimer -= dt;
+        if (this.flashTimer <= 0) ud.flash.visible = false;
+      }
+      if (this.lastStandShotCd <= 0 && player.alive && distL < 34) {
+        this.lastStandShotCd = 0.92 + Math.random() * 0.45;
+        _peekEye.set(this.pos.x, this.pos.y + 0.72, this.pos.z);
+        _pEye.set(player.pos.x, player.pos.y + (player.crouched ? 0.95 : 1.45), player.pos.z);
+        if (hasLineOfSight(_peekEye, _pEye, colliders)) {
+          ud.flash.visible = true;
+          this.flashTimer = 0.05;
+          sound.aksuShot ? sound.aksuShot(this.pos, true) : sound.m4Shot(this.pos, true);
+          _shotDir.subVectors(_pEye, _peekEye).normalize();
+          _shotDir.x += (Math.random() - 0.5) * 0.09;
+          _shotDir.y += (Math.random() - 0.5) * 0.07;
+          _shotDir.z += (Math.random() - 0.5) * 0.09;
+          _shotDir.normalize();
+          const tHit = raySphere(_peekEye.x, _peekEye.y, _peekEye.z, _shotDir.x, _shotDir.y, _shotDir.z, _pEye.x, _pEye.y, _pEye.z, 0.40, distL + 4);
+          _endPt.copy(_peekEye).addScaledVector(_shotDir, tHit >= 0 ? tHit : Math.min(34, distL + 4));
+          particles?.spawnTracer?.(_peekEye, _endPt, 0xffaa55, 210, 0.026);
+          if (tHit >= 0) callbacks?.onHitPlayer?.(7, this.pos);
+          else sound.bulletWhizSnap?.(player.camera.position, false);
+        }
+      }
+      if (this.lastStandTimer <= 0) {
+        this.hp = 0;
+        this.alive = false;
+        this.lastStand = false;
+        this.state = 'DEAD';
+        this.deathZone = 'thorax';
+        ud.flash.visible = false;
+        if (ud.weapon) ud.weapon.visible = false;
+        callbacks?.onEnemyBledOut?.(this);
+      }
+      return;
+    }
+
     if (this.holdFire) {
       updateSoldierAnimation(ud, { dt, speed: 0, idleSeed: this.idleSeed });
       return;
@@ -863,10 +943,32 @@ export class Enemy {
         callbacks?.onJuggernautSpotted?.(this);
       }
 
-      // Taktik granata (frag) va tutun bombasi (smoke) otish — haqiqiy o'yinchidek panadan chiqarish va qanotdan bosish!
+      this.combatElapsed += dt;
+      if (this.flashRushTimer > 0) this.flashRushTimer = Math.max(0, this.flashRushTimer - dt);
+
+      // Komandir / Aloqachi — Qizil signal raketasi (Reinforcement Flare) bilan zaxira chaqirish!
+      if (
+        this.flareAvailable &&
+        this.combatElapsed > 5.5 &&
+        (this.hp < this.maxHp * 0.85 || this.combatElapsed > 10.5) &&
+        callbacks?.onCommanderCallReinforcements
+      ) {
+        this.flareAvailable = false;
+        this.fireCooldown = Math.max(this.fireCooldown, 1.0);
+        callbacks.onCommanderCallReinforcements(this.pos.clone());
+      }
+
+      // Taktik granata (frag), ko'zni qamashtiruvchi Flashbang + Shturm va tutun bombasi (smoke)!
       if (this.grenadeCd > 0) this.grenadeCd -= dt;
       if (this.grenadeCd <= 0 && this.reloadTimer <= 0 && !this.isJuggernaut && callbacks?.onEnemyThrowGrenade) {
-        if (this.fragCount > 0 && !canSeeFromPeek && this.lostSightTimer > 1.6 && this.lostSightTimer < 6.0 && dist > 9.5 && dist < 34) {
+        if (this.flashCount > 0 && dist > 6.5 && dist < 24) {
+          this.flashCount--;
+          this.grenadeCd = 9.5 + Math.random() * 4.5;
+          this.flashRushTimer = 3.8; // Flashbang ortidan darhol shturmga o'tish!
+          this.fireCooldown = Math.max(this.fireCooldown, 0.75);
+          const throwFrom = new THREE.Vector3(this.pos.x, this.pos.y + 1.55, this.pos.z);
+          callbacks.onEnemyThrowGrenade('flash', throwFrom, (canSeeFromPeek ? targetPos : this.lastKnownTarget).clone());
+        } else if (this.fragCount > 0 && !canSeeFromPeek && this.lostSightTimer > 1.6 && this.lostSightTimer < 6.0 && dist > 9.5 && dist < 34) {
           this.fragCount--;
           this.grenadeCd = 9.5 + Math.random() * 5.0;
           this.fireCooldown = Math.max(this.fireCooldown, 0.9);
@@ -960,7 +1062,7 @@ export class Enemy {
 
           const hDist = Math.hypot(dx, dz) || 1;
           const legMul = this.legHitSlowTimer > 0 ? 0.58 : 1.0;
-          const runSpd = (this.isJuggernaut ? 1.95 : this.role === 'recon' ? 4.85 : (this.role === 'rusher' || this.role === 'cqb') ? 4.55 : (this.role === 'heavy' ? 2.4 : 3.45)) * legMul;
+          const runSpd = (this.isJuggernaut ? 1.95 : this.flashRushTimer > 0 ? 4.85 : this.role === 'recon' ? 4.85 : (this.role === 'rusher' || this.role === 'cqb') ? 4.55 : (this.role === 'heavy' ? 2.4 : 3.45)) * legMul;
 
           if (this.grenadeFleeTimer > 0) {
             this.inCover = false;

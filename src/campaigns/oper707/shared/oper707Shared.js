@@ -516,7 +516,21 @@ export class Oper707MissionBase {
         this.vehicles.controlled.takeDamage(95, true);
         this.player.addShake(0.65);
       }
-    }, this.colliders, null);
+    }, this.colliders, null, null, (flashPos) => {
+      // Dushman otgan Flashbang portlasa: o'yinchi qarab turgan bo'lsa ko'zini qamashtiradi!
+      if (!this.player?.alive || this.vehicles.controlled) return;
+      const cam = this.getActiveCamera();
+      const distF = cam.position.distanceTo(flashPos);
+      if (distF < 15.5) {
+        const toFlash = flashPos.clone().sub(cam.position).normalize();
+        const camDir = new THREE.Vector3();
+        cam.getWorldDirection(camDir);
+        const facing = THREE.MathUtils.smoothstep(camDir.dot(toFlash), -0.15, 0.80);
+        const strength = (1 - distF / 15.5) * (0.22 + 0.78 * facing);
+        this.hud.showFlash(strength);
+        this.player.addShake(0.45 * strength);
+      }
+    });
 
     this.helis.update(dt, this.enemies, this.vehicles.aliveEnemyVehicles(), this.player);
 
@@ -541,7 +555,27 @@ export class Oper707MissionBase {
         this.enemyRockets.throwEnemyGrenade(from, targetPos, kind, this.colliders);
         if (kind === 'frag') {
           this.hud.showToast('⚠ DIQQAT: DUSHMAN GRANATA OTDI — QOCHING!');
+        } else if (kind === 'flash') {
+          this.hud.showToast('⚡ DIQQAT: DUSHMAN FLASHBANG OTDI — YUZINGIZNI BURING!');
         }
+      },
+      onEnemyBledOut: (enemy) => {
+        this.onEnemyKilled(enemy, { headshot: false, byPlayer: true });
+      },
+      onCommanderCallReinforcements: (flarePos) => {
+        const flareKey = `${this.sector}`;
+        if (this._sectorFlareUsed === flareKey) return;
+        this._sectorFlareUsed = flareKey;
+        sound.flareLaunch?.(flarePos);
+        this.particles.spawnReinforcementFlare?.(flarePos);
+        this.hud.showToast('⚠ DUSHMAN KOMANDIRI QIZIL SIGNAL OTDI — ZAXIRA KELMOQDA!');
+        this.radio.after(2600, () => {
+          if (this.sector !== Number(flareKey)) return;
+          this.spawner.spawnWave([
+            { x: flarePos.x - 4.5, z: flarePos.z - 6.0, role: 'rusher', ambush: true },
+            { x: flarePos.x + 4.5, z: flarePos.z - 7.0, role: 'assault', ambush: true },
+          ]);
+        });
       },
       isBlockedBySmoke: (a, b) => {
         return this.enemyRockets.isLineBlockedBySmoke(a, b) ||

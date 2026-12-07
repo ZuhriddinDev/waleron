@@ -208,7 +208,7 @@ export class GrenadeSystem {
       mesh,
       kind,
       vel,
-      fuse: kind === 'smoke' ? 1.55 : 2.85,
+      fuse: kind === 'frag' ? 2.85 : 1.55,
       fromEnemy: true,
     });
   }

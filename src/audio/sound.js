@@ -1539,6 +1539,17 @@ export class SoundEngine {
     }
   }
 
+  /** Dushman komandiri qizil signal raketasi (Reinforcement Flare) otish ovozi */
+  flareLaunch(pos = null) {
+    if (!this.ctx || !this.master) return;
+    const out = this._spatialOut(pos, 0.78);
+    // 1. Signal to'pponchasi "pux!" zarbasi
+    this._tone(out, 280, 95, 0.12, 0.65, 'triangle', 0);
+    // 2. Osmonga ko'tariluvchi olovli vishillash (hiss)
+    this._burstNoise(out, 3600, 1.4, 1.35, 0.42, 'bandpass', 0.05);
+    this._tone(out, 520, 1480, 0.85, 0.22, 'sine', 0.04);
+  }
+
   /** O'q o'yinchi boshi yonidan uchib o'tganda supersonic "Snap / Whiz" ovozi */
   bulletWhizSnap(pos = null, isHeavy = false) {
     if (!this.ctx || !this.master) return;

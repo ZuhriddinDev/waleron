@@ -227,6 +227,37 @@ export class ParticleSystem {
     });
   }
 
+  /** Osmonga ko'tariluvchi qizil harbiy signal raketasi (Reinforcement Flare) */
+  spawnReinforcementFlare(origin) {
+    const start = origin.clone().add(new THREE.Vector3(0, 1.8, 0));
+    // Yorqin qizil signal yulduzi (yuqoriga otiladi!)
+    this.spawnOne({
+      pos: start,
+      vel: new THREE.Vector3((Math.random() - 0.5) * 1.2, 16.5, (Math.random() - 0.5) * 1.2),
+      life: 2.2,
+      size: 0.28,
+      grow: 0.4,
+      grav: 4.2,
+      color: 0xff1e2d,
+    });
+    // Qizil tutun ustuni
+    for (let i = 0; i < 16; i++) {
+      this.spawnOne({
+        pos: start.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.4, i * 0.85, (Math.random() - 0.5) * 0.4)),
+        vel: new THREE.Vector3((Math.random() - 0.5) * 1.1, 2.2 + Math.random() * 2.5, (Math.random() - 0.5) * 1.1),
+        life: 1.8 + Math.random() * 1.2,
+        size: 0.24,
+        grow: 2.4,
+        grav: -0.4,
+        color: i % 3 === 0 ? 0xff453a : 0xd9383a,
+      });
+    }
+    this.flashLight.color.setHex(0xff2233);
+    this.flashLight.position.copy(start).y += 3.0;
+    this.flashLight.intensity = 18;
+    this.flashTimer = 0.45;
+  }
+
   /** Po'lat Odam (Juggernaut) zirhiga o'q tekkanda ko'k-olovrang uchqun va zirh sinish parchalari */
   spawnArmorSparks(pos, shattered = false) {
     const sparkCount = Math.max(4, Math.round((shattered ? 22 : 10) * this.effectsMul));
