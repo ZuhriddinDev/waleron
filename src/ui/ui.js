@@ -300,11 +300,6 @@ export class UIManager {
         </div>
         <div class="waleron-bottom-crimson-bar" aria-hidden="true"></div>
 
-        <div class="waleron-top-telemetry">
-          <div class="wtel-pill"><i class="wtel-dot"></i> TIZIM TAYYOR</div>
-          <div class="wtel-pill">REJIM: <b>YAKKAXON KAMPANIYA</b></div>
-        </div>
-
         <div class="waleron-menu-rail">
           <header class="waleron-hero-brand">
             <div class="waleron-overline">HARBIY TAKTIK FPS</div>
