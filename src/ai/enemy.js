@@ -249,9 +249,11 @@ export class Enemy {
     this.weaponDropped = false;
     this.fixedPos = fixedPos || role === 'sniper';
     this.stealthGuard = stealthGuard;
-    this.isBoss = role === 'commander' || role === 'heavy';
+    this.isBoss = role === 'commander' || role === 'heavy' || role === 'juggernaut';
+    this.isJuggernaut = role === 'juggernaut';
 
     const hpByRole = {
+      juggernaut: 440,
       heavy: 215,
       commander: 155,
       rpg: 110,
@@ -268,6 +270,17 @@ export class Enemy {
     this.surrendered = false;
     this.disposed = false;
     this.deadTimer = 0;
+    this.deathZone = 'thorax';
+    this.deathDustDone = false;
+    this.juggernautAlerted = false;
+    this.stompPhase = 0;
+
+    // Dushman granata va tutun (smoke) zaxirasi — haqiqiy taktik jangchilar kabi ishlatadi va o'lganda yerda qoladi!
+    this.fragCount = (role === 'commander' || role === 'heavy' || role === 'cqb') ? 2
+      : (role === 'rifle' || role === 'assault' || role === 'rusher') ? (Math.random() < 0.65 ? 1 : 0) : 0;
+    this.smokeCount = (role === 'commander' || role === 'medic' || role === 'recon') ? 1
+      : (role === 'rifle' && Math.random() < 0.35 ? 1 : 0);
+    this.grenadeCd = 4.5 + Math.random() * 5.0;
 
     this.state = ambush ? 'COMBAT' : 'PATROL';
     this.combatSubState = 'PEEK_AIM'; // 'TAKE_COVER' | 'DUCKED' | 'PEEK_AIM' | 'FIRING' | 'RELOADING' | 'FLANK_SEARCH' | 'RETREAT'
@@ -315,6 +328,7 @@ export class Enemy {
     this.suppressCornerShots = 0;
 
     this.mesh = buildEnemyModel(vIdx, role, this.weaponId);
+    if (this.isJuggernaut) this.mesh.scale.setScalar(1.09);
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.y = yaw;
     scene.add(this.mesh);
@@ -389,26 +403,31 @@ export class Enemy {
   takeDamage(amount, hitDir = null, hitZone = 'thorax', weaponImpulse = 2.4) {
     if (!this.alive || this.disposed) return false;
     this.hp -= amount;
-    this.hitFlinch = 1.0;
-    this.suppressedTimer = Math.max(this.suppressedTimer, 0.95);
-    this.fireCooldown = Math.max(this.fireCooldown, hitZone === 'limb_arm' ? 0.52 : 0.28);
-    if (hitZone === 'limb_arm') {
-      this.burstLeft = 0;
-      this.aimFocus = Math.max(0.25, this.aimFocus - 0.35);
-    } else if (hitZone === 'limb_leg') {
-      this.legHitSlowTimer = Math.max(this.legHitSlowTimer, 1.9);
+    if (!this.isJuggernaut) {
+      this.hitFlinch = 1.0;
+      this.suppressedTimer = Math.max(this.suppressedTimer, 0.95);
+      this.fireCooldown = Math.max(this.fireCooldown, hitZone === 'limb_arm' ? 0.52 : 0.28);
+      if (hitZone === 'limb_arm') {
+        this.burstLeft = 0;
+        this.aimFocus = Math.max(0.25, this.aimFocus - 0.35);
+      } else if (hitZone === 'limb_leg') {
+        this.legHitSlowTimer = Math.max(this.legHitSlowTimer, 1.9);
+      }
+    } else {
+      // Po'lat Odam (Juggernaut) zirhi oddiy o'qqa titramaydi, faqat boshiga tegsa biroz silkinadi
+      this.hitFlinch = hitZone === 'head' ? 0.55 : 0.14;
     }
     this.detectedOnMapTimer = 12.0;
 
     if (hitDir && !this.fixedPos) {
-      const massMul = this.role === 'heavy' ? 0.45 : 1.0;
-      const push = THREE.MathUtils.clamp((amount / 32) * (weaponImpulse * 0.55) * massMul, 0.45, 3.8);
+      const massMul = this.isJuggernaut ? 0.16 : this.role === 'heavy' ? 0.45 : 1.0;
+      const push = THREE.MathUtils.clamp((amount / 32) * (weaponImpulse * 0.55) * massMul, 0.35, 3.8);
       this.impulseVel.x += hitDir.x * push;
       this.impulseVel.z += hitDir.z * push;
-      if (this.inCover && !this.crouched && this.role !== 'heavy') {
+      if (this.inCover && !this.crouched && this.role !== 'heavy' && !this.isJuggernaut) {
         this.isPeeking = false;
         this.peekCycleTimer = 0.75 + Math.random() * 0.55;
-      } else if (!this.coverGoal && this.role !== 'rusher' && this.role !== 'heavy') {
+      } else if (!this.coverGoal && this.role !== 'rusher' && this.role !== 'heavy' && !this.isJuggernaut) {
         this.coverSearchCd = 0;
       }
     }
@@ -417,12 +436,16 @@ export class Enemy {
       this.hp = 0;
       this.alive = false;
       this.state = 'DEAD';
+      this.deathZone = hitZone || 'thorax';
       if (hitDir) {
         const fwdDot = hitDir.x * -Math.sin(this.yaw) + hitDir.z * -Math.cos(this.yaw);
-        this.fallForward = fwdDot > 0.15;
-        this.vel.x = hitDir.x * Math.min(4.8, weaponImpulse * 0.85);
-        this.vel.z = hitDir.z * Math.min(4.8, weaponImpulse * 0.85);
+        this.fallForward = hitZone === 'head' ? false : fwdDot > 0.15;
+        const knockMul = hitZone === 'head' ? 1.15 : 0.85;
+        this.vel.x = hitDir.x * Math.min(5.2, weaponImpulse * knockMul);
+        this.vel.z = hitDir.z * Math.min(5.2, weaponImpulse * knockMul);
+        this.vel.y = hitZone === 'head' ? 0.85 : 0.35;
       }
+      this.deathSide = (Math.random() - 0.5) * (hitZone === 'head' ? 0.45 : 0.95);
       this.mesh.userData.flash.visible = false;
       this.mesh.userData.glint.visible = false;
       if (this.mesh.userData.sniperLaser) this.mesh.userData.sniperLaser.visible = false;
@@ -442,6 +465,7 @@ export class Enemy {
   applyExplosionForce(pushDir, falloff = 0.5, fatal = false) {
     const clamped = Math.max(0.1, Math.min(1.0, falloff));
     if (fatal) {
+      this.deathZone = 'blast';
       if (!this.fixedPos) {
         const hForce = 3.2 + clamped * 5.4;
         this.vel.x = pushDir.x * hForce;
@@ -581,26 +605,46 @@ export class Enemy {
     }
 
     if (!this.alive) {
+      // Call of Duty uslubi: dushman jasadi sektor oxirigacha yerda qoladi (o'chib ketmaydi!)
       this.deadTimer += dt;
-      if (this.deadTimer >= 16) {
-        this.dispose();
-        return;
-      }
-      if (!this.fixedPos) {
-        this.vel.x *= 0.84;
-        this.vel.z *= 0.84;
+      if (!this.fixedPos && this.deadTimer < 2.2) {
+        this.vel.x *= Math.exp(-5.2 * dt);
+        this.vel.z *= Math.exp(-5.2 * dt);
         moveBody(this.pos, this.vel, dt, 0.32, 0.55, colliders);
       }
-      this.deathProgress = Math.min(1, this.deathProgress + dt * 3.2);
-      const ease = 1 - Math.pow(1 - this.deathProgress, 3);
+      const isHead = this.deathZone === 'head';
+      const isBlast = this.deathZone === 'blast';
+      const fallSpeed = isHead ? 4.4 : isBlast ? 2.8 : 3.0;
+      this.deathProgress = Math.min(1, this.deathProgress + dt * fallSpeed);
+
+      // Bosqichma-bosqich realistik qulash (ko'krakdan o'q yeganda qisqa chayqalish -> og'ir yiqilish -> yerga urilish changi!)
+      const p = this.deathProgress;
+      const collapse = isHead
+        ? 1 - Math.pow(1 - p, 2.6)
+        : p < 0.16
+          ? (p / 0.16) * 0.12
+          : 0.12 + 0.88 * (1 - Math.pow(1 - (p - 0.16) / 0.84, 3));
+
       const dirSign = this.fallForward ? 1 : -1;
-      ud.body.rotation.x = dirSign * ease * 1.46;
-      ud.body.rotation.z = this.deathSide * ease;
-      ud.body.position.y = ease * (this.fallForward ? 0.27 : 0.23);
-      if (ud.lLeg.userData.knee) ud.lLeg.userData.knee.rotation.x = ease * 0.55;
-      if (ud.rLeg.userData.knee) ud.rLeg.userData.knee.rotation.x = ease * 0.32;
-      ud.rArm.rotation.x = THREE.MathUtils.lerp(ud.rArm.rotation.x, 0.35, dt * 8);
-      ud.lArm.rotation.x = THREE.MathUtils.lerp(ud.lArm.rotation.x, 0.25, dt * 8);
+      ud.body.rotation.x = dirSign * collapse * 1.48;
+      ud.body.rotation.z = this.deathSide * collapse;
+      ud.body.position.y = collapse * (this.fallForward ? 0.25 : 0.21);
+      if (ud.head) {
+        ud.head.rotation.x = isHead ? -collapse * 0.55 : collapse * 0.22;
+        ud.head.rotation.z = this.deathSide * 0.4 * collapse;
+      }
+      if (ud.lLeg?.userData?.knee) ud.lLeg.userData.knee.rotation.x = collapse * (isHead ? 0.42 : 0.62);
+      if (ud.rLeg?.userData?.knee) ud.rLeg.userData.knee.rotation.x = collapse * (isHead ? 0.25 : 0.38);
+      if (ud.rArm) ud.rArm.rotation.x = THREE.MathUtils.lerp(ud.rArm.rotation.x, this.fallForward ? -0.45 : 0.38, dt * 7);
+      if (ud.lArm) ud.lArm.rotation.x = THREE.MathUtils.lerp(ud.lArm.rotation.x, this.fallForward ? -0.35 : 0.28, dt * 7);
+
+      if (!this.deathDustDone && p >= 0.82) {
+        this.deathDustDone = true;
+        particles?.spawnImpact?.(this.pos, 'dirt');
+      }
+      if (ud.glbRig && p >= 0.72) {
+        updateSoldierAnimation(ud, { dt, speed: 0, supineDown: true, idleSeed: this.idleSeed });
+      }
       this.mesh.position.copy(this.pos);
       return;
     }
@@ -683,7 +727,8 @@ export class Enemy {
       // Har 2-kadrda keshlangan LOS (yoki yaqin masofada darhol) — CPU yuklamasini 50% tejaydi!
       this._losTick = (this._losTick + 1) & 1;
       if (dist < 42 || this._losTick === 0 || this._losTarget !== targetPos || this._losCrouched !== targetCrouched) {
-        this._cachedSee = this._hasClearPeekLOS(_peekEye, _pEye, colliders);
+        this._cachedSee = this._hasClearPeekLOS(_peekEye, _pEye, colliders)
+          && !(callbacks?.isBlockedBySmoke?.(_peekEye, _pEye));
         this._losTarget = targetPos;
         this._losCrouched = targetCrouched;
       }
@@ -788,6 +833,29 @@ export class Enemy {
         sound.playCombatCallout?.(Math.random() < 0.5 ? 'enemy_spot_1' : 'enemy_spot_2', this.pos, 8000);
         callbacks?.onEnemyRadioAlert?.(this.pos, this.role === 'commander');
       }
+      if (this.isJuggernaut && !this.juggernautAlerted && canSeeFromPeek && dist < 58) {
+        this.juggernautAlerted = true;
+        callbacks?.onJuggernautSpotted?.(this);
+      }
+
+      // Taktik granata (frag) va tutun bombasi (smoke) otish — haqiqiy o'yinchidek panadan chiqarish va qanotdan bosish!
+      if (this.grenadeCd > 0) this.grenadeCd -= dt;
+      if (this.grenadeCd <= 0 && this.reloadTimer <= 0 && !this.isJuggernaut && callbacks?.onEnemyThrowGrenade) {
+        if (this.fragCount > 0 && !canSeeFromPeek && this.lostSightTimer > 1.6 && this.lostSightTimer < 6.0 && dist > 9.5 && dist < 34) {
+          this.fragCount--;
+          this.grenadeCd = 9.5 + Math.random() * 5.0;
+          this.fireCooldown = Math.max(this.fireCooldown, 0.9);
+          const throwFrom = new THREE.Vector3(this.pos.x, this.pos.y + 1.55, this.pos.z);
+          callbacks.onEnemyThrowGrenade('frag', throwFrom, this.lastKnownTarget.clone());
+        } else if (this.smokeCount > 0 && (this.hp < 55 || this.suppressedTimer > 0.25) && dist > 11 && dist < 42) {
+          this.smokeCount--;
+          this.grenadeCd = 11.0 + Math.random() * 5.0;
+          this.fireCooldown = Math.max(this.fireCooldown, 0.85);
+          const throwFrom = new THREE.Vector3(this.pos.x, this.pos.y + 1.55, this.pos.z);
+          const midSmoke = this.pos.clone().lerp(targetPos, 0.45);
+          callbacks.onEnemyThrowGrenade('smoke', throwFrom, midSmoke);
+        }
+      }
 
       // Silliq insoniy burilish (ko'rinib turgan nishon yoki u yashiringan burchakka oldindan mo'ljal olib turish — Pre-Aim!)
       this.yaw = lerpAngle(this.yaw, canSeeFromPeek ? desiredYaw : focusYaw, turnSpeed * 1.35);
@@ -867,7 +935,7 @@ export class Enemy {
 
           const hDist = Math.hypot(dx, dz) || 1;
           const legMul = this.legHitSlowTimer > 0 ? 0.58 : 1.0;
-          const runSpd = (this.role === 'recon' ? 4.85 : (this.role === 'rusher' || this.role === 'cqb') ? 4.55 : (this.role === 'heavy' ? 2.4 : 3.45)) * legMul;
+          const runSpd = (this.isJuggernaut ? 1.95 : this.role === 'recon' ? 4.85 : (this.role === 'rusher' || this.role === 'cqb') ? 4.55 : (this.role === 'heavy' ? 2.4 : 3.45)) * legMul;
 
           if (this.grenadeFleeTimer > 0) {
             this.inCover = false;

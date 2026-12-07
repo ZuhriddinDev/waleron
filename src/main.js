@@ -109,6 +109,19 @@ const scene = new THREE.Scene();
 let menuBackdrop = buildCinematicMenuScene(scene);
 const particles = new ParticleSystem(scene);
 const weapons = new FirstPersonWeapons(scene);
+weapons.onAmmoAutoSwitch = (nextName) => {
+  hud.showToast(`O‘Q TUGADI — ${nextName} QO‘LGA OLINDI!`);
+};
+weapons.onAllAmmoEmpty = () => {
+  // Barcha qurollarda o'q to'liq tugasa: zaxira PL-15 pistoleti beriladi yoki dushmandan qurol olish eslatiladi!
+  const hasPistol = weapons.weapons.some((w) => w.id === 'pm');
+  if (!hasPistol) {
+    weapons.pickupOrSwapWeapon('pm', 14, 14);
+    hud.showToast('⚠ O‘Q TUGADI! ZAXIRA PL-15 PISTOLET OLINDI — DUSHMANLARDAN QUROL OLING [E]!');
+  } else {
+    hud.showToast('⚠ BARCHA O‘QLAR TUGADI — YERDAGI DUSHMAN QUROLINI OLING [E] YOKI PICHOQ [V]!');
+  }
+};
 if (renderer.envMap) {
   scene.environment = renderer.envMap;
   weapons.vmScene.environment = renderer.envMap;
@@ -909,7 +922,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
       }
     }
   } else {
-    const farPoint = origin.clone().addScaledVector(effectiveDir, weapon.id === 'shotgun' ? 45 : 175);
+    const farPoint = origin.clone().addScaledVector(effectiveDir, maxRange);
     particles.spawnTracer(_muzzleWorld, farPoint, tracerColor, tracerSpeed, tracerWidth);
   }
 }

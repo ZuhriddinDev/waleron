@@ -1479,6 +1479,59 @@ export class SoundEngine {
     }
   }
 
+  /** MW3 uslubidagi dahshatli "Po'lat Odam" (Juggernaut) kirib kelish vahimali musiqa zarbasi */
+  juggernautSting() {
+    this.init();
+    if (!this.ctx || !this.master) return;
+    const nowMs = performance.now();
+    if (this._lastJugStingAt && nowMs - this._lastJugStingAt < 11000) return;
+    this._lastJugStingAt = nowMs;
+
+    const now = this.ctx.currentTime;
+    const bus = this.buses?.sfx || this.master;
+
+    // 1. Vahimali metall bramm (sub-bass + sawtooth dissonans akkord: D1 + Eb1 + A1)
+    const freqs = [36.71, 38.89, 55.0, 73.42, 110.0];
+    for (let i = 0; i < freqs.length; i++) {
+      const osc = this.ctx.createOscillator();
+      const flt = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = i < 2 ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(freqs[i], now);
+      osc.frequency.exponentialRampToValueAtTime(freqs[i] * 0.94, now + 2.8);
+
+      flt.type = 'lowpass';
+      flt.frequency.setValueAtTime(160, now);
+      flt.frequency.exponentialRampToValueAtTime(720, now + 0.35);
+      flt.frequency.exponentialRampToValueAtTime(130, now + 2.9);
+      flt.Q.value = 3.2;
+
+      const peak = i < 2 ? 0.24 : 0.14;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(peak, now + 0.12);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 3.1);
+
+      osc.connect(flt).connect(g).connect(bus);
+      osc.start(now);
+      osc.stop(now + 3.2);
+    }
+
+    // 2. Uchta og'ir po'lat qadam / zarba (MW3 Juggernaut industrial slam: 0.0s, 0.55s, 1.12s)
+    for (const offset of [0.0, 0.55, 1.12]) {
+      const t0 = now + offset;
+      const slam = this.ctx.createOscillator();
+      const sg = this.ctx.createGain();
+      slam.type = 'sine';
+      slam.frequency.setValueAtTime(105, t0);
+      slam.frequency.exponentialRampToValueAtTime(28, t0 + 0.42);
+      sg.gain.setValueAtTime(0.45, t0);
+      sg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.46);
+      slam.connect(sg).connect(bus);
+      slam.start(t0);
+      slam.stop(t0 + 0.48);
+    }
+  }
+
   /** Asosiy menyuga yoki yangi missiyaga qaytganda master ovozni tiklaydi */
   restoreMasterVolume() {
     if (!this.ctx || !this.master) return;

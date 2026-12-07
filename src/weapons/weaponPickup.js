@@ -3,7 +3,15 @@ import { moveBody } from '../engine/physics.js';
 import { createWorldWeaponMesh, WEAPON_CATALOG } from './ak74.js';
 import { settings, formatKeyCode } from '../settings/settings.js';
 
-const MAX_DROPPED_WEAPONS = 14;
+import { sound } from '../audio/sound.js';
+
+const MAX_DROPPED_WEAPONS = 36;
+const MAX_DROPPED_GRENADES = 24;
+
+let _fragDropGeo = null;
+let _fragDropMat = null;
+let _smokeDropGeo = null;
+let _smokeDropMat = null;
 
 /**
  * WALERON — Call of Duty Uslubidagi Yerdan 3D Qurol Olish (Weapon Pickup) Tizimi:
@@ -17,6 +25,45 @@ export class WeaponPickupManager {
   constructor(scene) {
     this.scene = scene;
     this.items = [];
+    this.grenadeDrops = [];
+  }
+
+  /** Dushman o'lganda uning zaxirasidagi F-1 yoki tutun granatasi jasad yoniga tushadi */
+  spawnDroppedGrenade({ kind = 'frag', pos }) {
+    if (this.grenadeDrops.length >= MAX_DROPPED_GRENADES) {
+      const oldest = this.grenadeDrops.shift();
+      this.scene.remove(oldest.root);
+    }
+    if (!_fragDropGeo) {
+      _fragDropGeo = new THREE.DodecahedronGeometry(0.068, 0);
+      _fragDropMat = new THREE.MeshStandardMaterial({ color: 0x3b4d2b, roughness: 0.58, metalness: 0.35 });
+      _smokeDropGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.14, 10);
+      _smokeDropMat = new THREE.MeshStandardMaterial({ color: 0x52606d, roughness: 0.48, metalness: 0.55 });
+    }
+    const root = new THREE.Group();
+    const mesh = new THREE.Mesh(
+      kind === 'smoke' ? _smokeDropGeo : _fragDropGeo,
+      kind === 'smoke' ? _smokeDropMat : _fragDropMat
+    );
+    mesh.position.y = 0.075;
+    if (kind === 'smoke') mesh.rotation.z = Math.PI * 0.45;
+    root.add(mesh);
+
+    const startPos = pos.clone();
+    startPos.x += (Math.random() - 0.5) * 0.7;
+    startPos.z += (Math.random() - 0.5) * 0.7;
+    startPos.y += 0.45;
+    root.position.copy(startPos);
+    this.scene.add(root);
+
+    this.grenadeDrops.push({
+      kind,
+      root,
+      pos: startPos,
+      vel: new THREE.Vector3((Math.random() - 0.5) * 1.8, 1.5 + Math.random() * 0.8, (Math.random() - 0.5) * 1.8),
+      settled: false,
+      age: 0,
+    });
   }
 
   spawnDroppedWeapon({ weaponId = 'ak74', pos, yaw = 0, mag = null, reserve = null, tossDir = null }) {
@@ -94,9 +141,57 @@ export class WeaponPickupManager {
       if (allowInteract && player.alive && it.age > 0.25) {
         const dy = Math.abs((player.pos.y + 0.4) - it.pos.y);
         const d = Math.hypot(player.pos.x - it.pos.x, player.pos.z - it.pos.z);
+
+        // Call of Duty Scavenger: o'yinchida bor qurol ustidan o'tganda avtomatik o'q yig'ish!
+        if (dy < 1.5 && d < 1.25) {
+          const sameWep = player.weapons.weapons.find((w) => w.id === it.weaponId);
+          if (sameWep && sameWep.reserve < sameWep.reserveMax) {
+            this.scene.remove(it.root);
+            this.items.splice(i, 1);
+            const res = player.weapons.pickupOrSwapWeapon(it.weaponId, it.mag, it.reserve);
+            hud?.showToast(`+${res.addedAmmo} ${res.weaponName} O‘Q YIG‘ILDI`);
+            continue;
+          }
+        }
+
         if (dy < 1.8 && d < bestDist) {
           bestDist = d;
           nearest = { item: it, index: i };
+        }
+      }
+    }
+
+    // Yerdagi dushman granatalari va tutun bombalari fizikasi + avtomatik yig'ib olish (Call of Duty Scavenger)
+    for (let i = this.grenadeDrops.length - 1; i >= 0; i--) {
+      const g = this.grenadeDrops[i];
+      g.age += dt;
+      if (!g.settled) {
+        g.vel.x *= Math.exp(-3.8 * dt);
+        g.vel.z *= Math.exp(-3.8 * dt);
+        const onG = moveBody(g.pos, g.vel, dt, 0.12, 0.12, colliders);
+        if (onG && Math.abs(g.vel.y) < 0.2 && Math.hypot(g.vel.x, g.vel.z) < 0.15) {
+          g.settled = true;
+          g.vel.set(0, 0, 0);
+        }
+        g.root.position.copy(g.pos);
+      }
+      if (player.alive && g.age > 0.35) {
+        const dy = Math.abs((player.pos.y + 0.4) - g.pos.y);
+        const d = Math.hypot(player.pos.x - g.pos.x, player.pos.z - g.pos.z);
+        if (dy < 1.5 && d < 1.35) {
+          if (g.kind === 'smoke' && player.grenades.smokeCount < 3) {
+            player.grenades.smokeCount++;
+            sound.ammoResupply?.();
+            hud?.showToast('+1 TUTUN GRANATASI (SMOKE) OLINDI');
+            this.scene.remove(g.root);
+            this.grenadeDrops.splice(i, 1);
+          } else if (g.kind === 'frag' && player.grenades.count < 4) {
+            player.grenades.count++;
+            sound.ammoResupply?.();
+            hud?.showToast('+1 F-1 GRANATA OLINDI');
+            this.scene.remove(g.root);
+            this.grenadeDrops.splice(i, 1);
+          }
         }
       }
     }
@@ -140,6 +235,8 @@ export class WeaponPickupManager {
   clear() {
     for (const it of this.items) this.scene.remove(it.root);
     this.items = [];
+    for (const g of this.grenadeDrops) this.scene.remove(g.root);
+    this.grenadeDrops = [];
   }
 
   dispose() {

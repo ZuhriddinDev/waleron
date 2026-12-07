@@ -153,8 +153,8 @@ export class Oper707Mission12 extends Oper707MissionBase {
         { x: 5.5, z: -196, role: 'rpg' },
         { x: -15.5, z: -236, role: 'sniper' },
         { x: 15.5, z: -236, role: 'sniper' },
-        { x: -4.8, z: -238, role: 'heavy' },
-        { x: 4.8, z: -238, role: 'assault' },
+        { x: -4.8, z: -238, role: 'juggernaut' },
+        { x: 4.8, z: -238, role: 'juggernaut' },
         { x: 0, z: -244, role: 'leader' },
       ]);
 
@@ -177,10 +177,10 @@ export class Oper707Mission12 extends Oper707MissionBase {
 
       this.spawner.spawnWave([
         { x: -6.5, z: -256, role: 'assault' },
-        { x: 6.5, z: -256, role: 'heavy' },
+        { x: 6.5, z: -256, role: 'juggernaut' },
         { x: -8.2, z: -264, role: 'cqb' },
         { x: 8.2, z: -264, role: 'rpg' },
-        { x: -4.2, z: -271, role: 'heavy' },
+        { x: -4.2, z: -271, role: 'juggernaut' },
         { x: 4.2, z: -271, role: 'assault' },
         { x: 0, z: -274.5, role: 'leader' },
       ]);

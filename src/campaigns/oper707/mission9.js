@@ -169,7 +169,7 @@ export class Oper707Mission9 extends Oper707MissionBase {
         { x: -5.5, z: -38, role: 'assault' },
         { x: 5.5, z: -48, role: 'assault' },
         { x: -12.0, z: -88, role: 'sniper' },
-        { x: 2, z: -20, role: 'heavy', yaw: Math.PI },
+        { x: 2, z: -20, role: 'juggernaut', yaw: Math.PI },
         { x: -2.5, z: -82, role: 'leader' },
       ]);
 
@@ -198,7 +198,8 @@ export class Oper707Mission9 extends Oper707MissionBase {
         { x: -6.2, z: -114, role: 'assault' },
         { x: 6.2, z: -122, role: 'rpg' },
         { x: 12.0, z: -156, role: 'sniper' },
-        { x: -4.5, z: -152, role: 'heavy' },
+        { x: -4.5, z: -152, role: 'juggernaut' },
+        { x: 4.5, z: -156, role: 'juggernaut' },
         { x: 0, z: -164, role: 'leader' },
         { x: -6.8, z: -168, role: 'assault' },
       ]);

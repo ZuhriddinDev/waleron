@@ -141,7 +141,7 @@ export class Oper707Mission11 extends Oper707MissionBase {
       this.spawner.spawnWave([
         { x: cx1 - 4.2, z: -56, role: 'assault' },
         { x: cx1 + 4.5, z: -62, role: 'assault' },
-        { x: cx1 - 2.5, z: -72, role: 'heavy' },
+        { x: cx1 - 2.5, z: -72, role: 'juggernaut' },
         { x: cx1 + 5.2, z: -78, role: 'sniper' },
         { x: cx1, z: -84, role: 'leader' },
       ]);
@@ -166,7 +166,7 @@ export class Oper707Mission11 extends Oper707MissionBase {
         { x: cx2 - 4.8, z: -136, role: 'assault' },
         { x: cx2 + 4.8, z: -140, role: 'rpg' },
         { x: cx2 + 8.5, z: -152, role: 'sniper' },
-        { x: cx2 - 3.8, z: -156, role: 'heavy' },
+        { x: cx2 - 3.8, z: -156, role: 'juggernaut' },
         { x: cx2 + 2.5, z: -164, role: 'assault' },
         { x: cx2, z: -170, role: 'leader' },
       ]);
@@ -194,7 +194,7 @@ export class Oper707Mission11 extends Oper707MissionBase {
         { x: getCanyonCenterX(-228) - 4.5, z: -228, role: 'assault' },
         { x: getCanyonCenterX(-234) + 4.5, z: -234, role: 'rpg' },
         { x: cx3 - 9.5, z: -278, role: 'sniper' },
-        { x: cx3 - 4.5, z: -274, role: 'heavy' },
+        { x: cx3 - 4.5, z: -274, role: 'juggernaut' },
         { x: cx3 + 4.8, z: -278, role: 'assault' },
         { x: cx3, z: -288, role: 'leader' },
       ]);

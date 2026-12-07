@@ -220,28 +220,28 @@ export function getWeaponBallistics(weaponId = 'ak74') {
   switch (weaponId) {
     case 'orsis':
     case 'sniper':
-      return { maxRange: 340, zeroDist: 120, muzzleSpeed: 910, dropFactor: 0.35, optimalDist: 180, falloffEnd: 330, minDmgMul: 0.90, impulse: 5.2 };
+      return { maxRange: 650, zeroDist: 160, muzzleSpeed: 930, dropFactor: 0.32, optimalDist: 260, falloffEnd: 600, minDmgMul: 0.90, impulse: 5.4 };
     case 'svd':
-      return { maxRange: 310, zeroDist: 95, muzzleSpeed: 830, dropFactor: 0.48, optimalDist: 145, falloffEnd: 295, minDmgMul: 0.84, impulse: 3.8 };
+      return { maxRange: 560, zeroDist: 130, muzzleSpeed: 840, dropFactor: 0.44, optimalDist: 220, falloffEnd: 520, minDmgMul: 0.84, impulse: 4.0 };
     case 'pkp':
     case 'pkm':
-      return { maxRange: 235, zeroDist: 75, muzzleSpeed: 825, dropFactor: 0.56, optimalDist: 95, falloffEnd: 220, minDmgMul: 0.74, impulse: 3.4 };
+      return { maxRange: 460, zeroDist: 95, muzzleSpeed: 830, dropFactor: 0.52, optimalDist: 155, falloffEnd: 420, minDmgMul: 0.74, impulse: 3.5 };
     case 'akm':
-      return { maxRange: 195, zeroDist: 60, muzzleSpeed: 715, dropFactor: 0.72, optimalDist: 68, falloffEnd: 185, minDmgMul: 0.68, impulse: 3.0 };
+      return { maxRange: 420, zeroDist: 85, muzzleSpeed: 725, dropFactor: 0.65, optimalDist: 130, falloffEnd: 390, minDmgMul: 0.68, impulse: 3.1 };
     case 'sr3m':
-      return { maxRange: 165, zeroDist: 45, muzzleSpeed: 295, dropFactor: 1.45, optimalDist: 52, falloffEnd: 150, minDmgMul: 0.64, impulse: 2.6 };
+      return { maxRange: 340, zeroDist: 60, muzzleSpeed: 310, dropFactor: 1.25, optimalDist: 105, falloffEnd: 310, minDmgMul: 0.64, impulse: 2.7 };
     case 'vityaz':
-      return { maxRange: 135, zeroDist: 35, muzzleSpeed: 380, dropFactor: 1.20, optimalDist: 32, falloffEnd: 115, minDmgMul: 0.52, impulse: 1.8 };
+      return { maxRange: 280, zeroDist: 45, muzzleSpeed: 390, dropFactor: 1.05, optimalDist: 75, falloffEnd: 250, minDmgMul: 0.54, impulse: 1.9 };
     case 'pm':
-      return { maxRange: 110, zeroDist: 25, muzzleSpeed: 355, dropFactor: 1.35, optimalDist: 22, falloffEnd: 95, minDmgMul: 0.48, impulse: 1.5 };
+      return { maxRange: 220, zeroDist: 35, muzzleSpeed: 365, dropFactor: 1.15, optimalDist: 55, falloffEnd: 195, minDmgMul: 0.50, impulse: 1.6 };
     case 'shotgun':
-      return { maxRange: 52, zeroDist: 18, muzzleSpeed: 410, dropFactor: 0.95, optimalDist: 14, falloffEnd: 46, minDmgMul: 0.34, impulse: 4.5 };
+      return { maxRange: 115, zeroDist: 22, muzzleSpeed: 420, dropFactor: 0.90, optimalDist: 22, falloffEnd: 88, minDmgMul: 0.34, impulse: 4.5 };
     case 'aksu':
-      return { maxRange: 165, zeroDist: 50, muzzleSpeed: 735, dropFactor: 0.78, optimalDist: 45, falloffEnd: 155, minDmgMul: 0.58, impulse: 2.1 };
+      return { maxRange: 350, zeroDist: 70, muzzleSpeed: 745, dropFactor: 0.70, optimalDist: 105, falloffEnd: 320, minDmgMul: 0.60, impulse: 2.2 };
     case 'm4':
     case 'ak74':
     default:
-      return { maxRange: 205, zeroDist: 68, muzzleSpeed: 890, dropFactor: 0.58, optimalDist: 75, falloffEnd: 195, minDmgMul: 0.66, impulse: 2.4 };
+      return { maxRange: 430, zeroDist: 90, muzzleSpeed: 900, dropFactor: 0.54, optimalDist: 140, falloffEnd: 400, minDmgMul: 0.68, impulse: 2.5 };
   }
 }
 
@@ -391,7 +391,13 @@ export function traceBallisticRay(origin, dir, maxDist, colliders, {
     }
 
     const maxLayers = weaponPower >= 4 ? 2 : 1;
-    const trans = getMaterialTransmission(h.tag, weaponPower);
+    // Binolar ichidagi devorlar, shift va qalin konstruksiyalar o'qni 100% to'sishi shart (faqat yupqa yog'och quti/to'siq teshib o'tiladi!)
+    const col = h.collider;
+    const isStructuralWall = col && col.maxx !== undefined && (
+      (col.maxy - col.miny) >= 2.15 ||
+      Math.min(col.maxx - col.minx, col.maxz - col.minz) >= 0.34
+    );
+    const trans = isStructuralWall ? 0.0 : getMaterialTransmission(h.tag, weaponPower);
     if (trans <= 0.01 || penetratedSolidLayers >= maxLayers) {
       return {
         blocked: true,

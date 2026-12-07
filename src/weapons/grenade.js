@@ -176,7 +176,60 @@ export class GrenadeSystem {
     this.scene.add(mesh);
     const vel = dir.clone().multiplyScalar(19);
     vel.y += 4.2;
-    this.active.push({ mesh, kind, vel, fuse: kind === 'flash' ? 1.6 : 2.5 });
+    this.active.push({ mesh, kind, vel, fuse: kind === 'flash' ? 1.6 : 2.5, fromEnemy: false });
+  }
+
+  /** Dushman AI tomonidan haqiqiy ballistik yoy bo'ylab qo'l granatasi (frag) yoki tutun (smoke) otish */
+  throwEnemyGrenade(origin, targetPos, kind = 'frag', colliders = null) {
+    const mesh = this.buildBody(kind);
+    if (kind === 'frag') {
+      const fallback = mesh.children[0];
+      assets.attachWhenReady('proj_f1_grenade', { mode: 'character', targetHeight: 0.145, rotY: 0 }, (glb) => {
+        fallback.visible = false;
+        glb.position.y = -0.072;
+        mesh.add(glb);
+      });
+    }
+    const dx = targetPos.x - origin.x;
+    const dz = targetPos.z - origin.z;
+    const dy = (targetPos.y + 0.3) - origin.y;
+    const hDist = Math.max(2.5, Math.hypot(dx, dz));
+    const flightT = THREE.MathUtils.clamp(hDist / 15.5, 0.65, 1.55);
+    const vx = (dx / flightT) + (Math.random() - 0.5) * 1.4;
+    const vz = (dz / flightT) + (Math.random() - 0.5) * 1.4;
+    const vy = (dy + 0.5 * 20 * flightT * flightT) / flightT;
+    const vel = new THREE.Vector3(vx, THREE.MathUtils.clamp(vy, 5.2, 14.5), vz);
+    const dir = vel.clone().normalize();
+    const nearWall = colliders && raycastWorld(origin, dir, 0.55, colliders, false);
+    mesh.position.copy(origin).addScaledVector(dir, nearWall ? 0.05 : 0.45);
+    this.scene.add(mesh);
+    sound.grenadePin?.();
+    this.active.push({
+      mesh,
+      kind,
+      vel,
+      fuse: kind === 'smoke' ? 1.55 : 2.85,
+      fromEnemy: true,
+    });
+  }
+
+  /** Tutun buluti (smoke) ikki nuqta orasidagi ko'rish chizig'ini to'sayotganini tekshiradi */
+  isLineBlockedBySmoke(a, b) {
+    if (!this.smokeClouds || this.smokeClouds.length === 0) return false;
+    const abx = b.x - a.x;
+    const abz = b.z - a.z;
+    const lenSq = abx * abx + abz * abz;
+    if (lenSq < 0.01) return false;
+    for (let i = 0; i < this.smokeClouds.length; i++) {
+      const sc = this.smokeClouds[i];
+      if (sc.life <= 0.6) continue;
+      const t = THREE.MathUtils.clamp(((sc.pos.x - a.x) * abx + (sc.pos.z - a.z) * abz) / lenSq, 0, 1);
+      const cx = a.x + abx * t;
+      const cz = a.z + abz * t;
+      const distSq = (cx - sc.pos.x) ** 2 + (cz - sc.pos.z) ** 2;
+      if (distSq < 4.6 * 4.6) return true;
+    }
+    return false;
   }
 
   _buildPG7VRocketMesh() {

@@ -456,7 +456,7 @@ export class SquadSystem {
       const gz = goal.z - m.pos.z;
       const gDist = Math.hypot(gx, gz);
 
-      let moveX = 0, moveZ = 0, topSpd = 5.2;
+      let moveX = 0, moveZ = 0, topSpd = 3.9;
       if (m.wounded) {
         m.crouched = true;
         topSpd = 0;
@@ -465,7 +465,7 @@ export class SquadSystem {
       } else if (gDist > 1.35) {
         moveX = gx / gDist;
         moveZ = gz / gDist;
-        topSpd = gDist > 10 ? 6.9 : 4.9;
+        topSpd = gDist > 11 ? 5.3 : 3.9;
         m.crouched = this.stealthHoldFire && player.crouched;
       } else {
         if (m.role === 'sniper' && targetEnemy) {
@@ -496,8 +496,8 @@ export class SquadSystem {
         }
       }
 
-      m.vel.x += (moveX * topSpd - m.vel.x) * Math.min(1, dt * 10);
-      m.vel.z += (moveZ * topSpd - m.vel.z) * Math.min(1, dt * 10);
+      m.vel.x += (moveX * topSpd - m.vel.x) * Math.min(1, dt * 5.8);
+      m.vel.z += (moveZ * topSpd - m.vel.z) * Math.min(1, dt * 5.8);
       moveBody(m.pos, m.vel, dt, 0.35, 1.7, colliders, 24, !!this.customTargets || m.wounded);
 
       if (targetEnemy) {
@@ -524,20 +524,11 @@ export class SquadSystem {
         if (m.roundsFired >= magCap) {
           m.roundsFired = 0;
           m.reloadCd = 2.0;
-          if (this.chatterCooldown <= 0) {
-            this.chatterCooldown = 13;
-            if (m.id === 'siroj') {
-              this.hud.showRadio("Siroj Po'latov", '"SVD magazin almashtiryapman — Tarpeda, soniya yopib tur!"', 3.4);
-            } else {
-              const spk = this.rosterType === 'oper707' ? 'Kapitan Ali' : 'Sardor';
-              this.hud.showRadio(spk, '"O‘q almashtiryapman, yopib tur!"', 3.4);
-            }
-          }
-        } else if (m.role === 'sniper' && !m.wounded && this.chatterCooldown <= 0 && Math.random() < 0.14) {
-          this.chatterCooldown = 14;
+        } else if (m.role === 'sniper' && !m.wounded && this.chatterCooldown <= 0 && Math.random() < 0.12) {
+          this.chatterCooldown = 16;
           this.hud.showRadio("Siroj Po'latov", '"Yuqori nuqtani tozalayapman, Tarpeda, oldinga siljiyver!"', 3.6);
-        } else if (m.id === 'ali' && !m.wounded && this.chatterCooldown <= 0 && Math.random() < 0.09) {
-          this.chatterCooldown = 14;
+        } else if (m.id === 'ali' && !m.wounded && this.chatterCooldown <= 0 && Math.random() < 0.08) {
+          this.chatterCooldown = 16;
           this.hud.showRadio('Kapitan Ali', '"OPER 707, qanotlardan siqib boringlar — to‘xtamang!"', 3.6);
         }
         if (m.role === 'sniper') {
@@ -548,7 +539,9 @@ export class SquadSystem {
       }
 
       const hSpd = Math.hypot(m.vel.x, m.vel.z);
-      if (hSpd > 0.2) m.walkPhase += dt * hSpd * 3.1;
+      // Realistik insoniy qadam chastotasi (multfilmdek tez oyoq silkitish yo'q!)
+      if (hSpd > 0.18) m.walkPhase += dt * Math.min(10.5, hSpd * 1.85);
+      m.shootKick = Math.max(0, (m.shootKick || 0) - dt * 7.5);
       const activeSpk = String(this.hud.activeSpeaker || '').toUpperCase();
       const isTalking = this.hud.radioTimer > 0 && (
         (m.id === 'ali' && activeSpk.includes('ALI')) ||
@@ -569,10 +562,10 @@ export class SquadSystem {
         speed: hSpd,
         walkPhase: m.walkPhase,
         crouched: m.crouched,
-        aiming: !!targetEnemy,
+        aiming: !!targetEnemy || hSpd < 1.2,
         aimPitch: allyAimPitch,
         reloading: m.reloadCd > 0,
-        shootKick: m.flashTimer > 0 ? 0.92 : 0,
+        shootKick: m.shootKick,
         talking: isTalking,
         idleSeed: idx * 1.7,
       });
@@ -584,13 +577,14 @@ export class SquadSystem {
 
       m.mesh.position.copy(m.pos);
       const rotDiff = ((m.yaw - m.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-      m.mesh.rotation.y += rotDiff * Math.min(1, dt * 11);
+      m.mesh.rotation.y += rotDiff * Math.min(1, dt * 7.2);
     }
   }
 
   _allyShoot(m, enemy, onAllyKilledEnemy, colliders = null) {
     m.mesh.userData.flash.visible = true;
     m.flashTimer = 0.045;
+    m.shootKick = 0.95;
     if (this.stealthHoldFire) sound.suppressedShot(m.pos, true);
     else if (m.role === 'sniper') sound.svdShot(m.pos, true);
     else if (m.role === 'heavy') sound.pkmShot(m.pos, true);

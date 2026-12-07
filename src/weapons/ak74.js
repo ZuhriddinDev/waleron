@@ -778,7 +778,7 @@ export class FirstPersonWeapons {
   constructor(worldScene) {
     this.worldScene = worldScene;
     this.vmScene = new THREE.Scene();
-    this.vmCamera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.02, 6);
+    this.vmCamera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.02, 6);
 
     this.hemi = new THREE.HemisphereLight(0xb9c9da, 0x4a3e34, 1.40);
     this.dir = new THREE.DirectionalLight(0xfff4e2, 2.30);
@@ -906,6 +906,25 @@ export class FirstPersonWeapons {
         targetGroup.userData.hasGLB = true;
         // RPG-7 GLB ichidagi Ojiva (granata kallagi) tugaganda yashirinishi uchun bog'lab qo'yamiz
         targetGroup.add(glb);
+        // GLB qurolning haqiqiy stvol uchini (minZ) hisoblab muzzle nuqtasini aniq stvol uchiga mahkamlaymiz!
+        if (muzzle) {
+          glb.updateMatrixWorld(true);
+          targetGroup.updateMatrixWorld(true);
+          const invParent = targetGroup.matrixWorld.clone().invert();
+          const gBox = new THREE.Box3();
+          const tmpBox = new THREE.Box3();
+          glb.traverse((n) => {
+            if (!n.isMesh || !n.geometry) return;
+            n.geometry.computeBoundingBox();
+            tmpBox.copy(n.geometry.boundingBox).applyMatrix4(n.matrixWorld).applyMatrix4(invParent);
+            gBox.union(tmpBox);
+          });
+          if (!gBox.isEmpty() && isFinite(gBox.min.z)) {
+            const supExtra = targetGroup.userData?.suppressor?.visible ? -0.14 : 0;
+            const barrelY = THREE.MathUtils.clamp(gBox.min.y + (gBox.max.y - gBox.min.y) * 0.62, -0.015, 0.048);
+            muzzle.position.set(0, barrelY, gBox.min.z - 0.012 + supExtra);
+          }
+        }
         if (id === 'rpg') {
           const warheadParts = [];
           glb.traverse((n) => {
@@ -949,8 +968,8 @@ export class FirstPersonWeapons {
         adsFov: 48, auto: true, rpm: 780, damage: 43, pellets: 1,
         mag: 30, magMax: 30, reserve: 150, reserveMax: 210, reloadTime: 1.95,
         hipSpread: 0.016, adsSpread: 0.0014, recoilUp: 0.015, recoilSide: 0.005,
-        hipPos: new THREE.Vector3(0.195, -0.188, -0.35),
-        adsPos: new THREE.Vector3(0, alignY(this.meshes.sr3m, 0.066), -0.25),
+        hipPos: new THREE.Vector3(0.168, -0.158, -0.31),
+        adsPos: new THREE.Vector3(0, alignY(this.meshes.sr3m, 0.066), -0.24),
         mesh: this.meshes.sr3m,
       };
     } else if (id === 'vityaz') {
@@ -959,8 +978,8 @@ export class FirstPersonWeapons {
         adsFov: 52, auto: true, rpm: 820, damage: 34, pellets: 1,
         mag: 30, magMax: 30, reserve: 150, reserveMax: 210, reloadTime: 1.75,
         hipSpread: 0.014, adsSpread: 0.0016, recoilUp: 0.013, recoilSide: 0.0045,
-        hipPos: new THREE.Vector3(0.192, -0.186, -0.34),
-        adsPos: new THREE.Vector3(0, alignY(this.meshes.vityaz, 0.072), -0.24),
+        hipPos: new THREE.Vector3(0.165, -0.156, -0.30),
+        adsPos: new THREE.Vector3(0, alignY(this.meshes.vityaz, 0.072), -0.23),
         mesh: this.meshes.vityaz,
       };
     } else if (id === 'aksu') {
@@ -969,8 +988,8 @@ export class FirstPersonWeapons {
         adsFov: 52, auto: true, rpm: 700, damage: 36, pellets: 1,
         mag: 30, magMax: 30, reserve: 150, reserveMax: 210, reloadTime: 2.00,
         hipSpread: 0.022, adsSpread: 0.0022, recoilUp: 0.021, recoilSide: 0.0085,
-        hipPos: new THREE.Vector3(0.198, -0.190, -0.35),
-        adsPos: new THREE.Vector3(0, alignY(this.meshes.aksu, 0.066), -0.25),
+        hipPos: new THREE.Vector3(0.172, -0.160, -0.31),
+        adsPos: new THREE.Vector3(0, alignY(this.meshes.aksu, 0.066), -0.24),
         mesh: this.meshes.aksu,
       };
     } else if (id === 'akm') {
@@ -979,8 +998,8 @@ export class FirstPersonWeapons {
         adsFov: 50, auto: true, rpm: 560, damage: 46, pellets: 1,
         mag: 30, magMax: 30, reserve: 120, reserveMax: 180, reloadTime: 2.35,
         hipSpread: 0.024, adsSpread: 0.0022, recoilUp: 0.023, recoilSide: 0.008,
-        hipPos: new THREE.Vector3(0.205, -0.195, -0.37),
-        adsPos: new THREE.Vector3(0, alignY(this.meshes.akm, 0.066), -0.27),
+        hipPos: new THREE.Vector3(0.176, -0.162, -0.33),
+        adsPos: new THREE.Vector3(0, alignY(this.meshes.akm, 0.066), -0.26),
         mesh: this.meshes.akm,
       };
     } else if (id === 'm4') {
@@ -989,8 +1008,8 @@ export class FirstPersonWeapons {
         adsFov: 48, auto: true, rpm: 740, damage: 36, pellets: 1,
         mag: 30, magMax: 30, reserve: 150, reserveMax: 210, reloadTime: 2.05,
         hipSpread: 0.018, adsSpread: 0.0015, recoilUp: 0.016, recoilSide: 0.0055,
-        hipPos: new THREE.Vector3(0.200, -0.192, -0.36),
-        adsPos: new THREE.Vector3(0, alignY(this.meshes.m4, 0.076), -0.25),
+        hipPos: new THREE.Vector3(0.172, -0.160, -0.32),
+        adsPos: new THREE.Vector3(0, alignY(this.meshes.m4, 0.076), -0.24),
         mesh: this.meshes.m4,
       };
     } else if (id === 'shotgun') {
@@ -999,8 +1018,8 @@ export class FirstPersonWeapons {
         adsFov: 54, auto: false, rpm: 92, damage: 24, pellets: 8,
         mag: 8, magMax: 8, reserve: 32, reserveMax: 48, reloadTime: 2.55,
         hipSpread: 0.050, adsSpread: 0.034, recoilUp: 0.052, recoilSide: 0.011,
-        hipPos: new THREE.Vector3(0.210, -0.198, -0.36),
-        adsPos: new THREE.Vector3(0, alignY(this.meshes.shotgun, 0.052), -0.26),
+        hipPos: new THREE.Vector3(0.180, -0.166, -0.32),
+        adsPos: new THREE.Vector3(0, alignY(this.meshes.shotgun, 0.052), -0.25),
         mesh: this.meshes.shotgun,
       };
     } else if (id === 'svd' || id === 'orsis' || id === 'sniper') {
@@ -1013,8 +1032,8 @@ export class FirstPersonWeapons {
         mag: isOrsis ? 5 : 10, magMax: isOrsis ? 5 : 10, reserve: isOrsis ? 30 : 50, reserveMax: isOrsis ? 45 : 70,
         reloadTime: isOrsis ? 2.75 : 2.65,
         hipSpread: 0.018, adsSpread: 0.00006, recoilUp: isOrsis ? 0.082 : 0.064, recoilSide: 0.006,
-        tracerSpeed: isOrsis ? 480 : 420, tracerWidth: 0.024, tracerColor: 0xffe8a3,
-        hipPos: new THREE.Vector3(0.215, -0.205, -0.39),
+        tracerSpeed: isOrsis ? 520 : 460, tracerWidth: 0.024, tracerColor: 0xffe8a3,
+        hipPos: new THREE.Vector3(0.182, -0.170, -0.35),
         adsPos: new THREE.Vector3(0, alignY(mesh, 0.078), -0.22),
         mesh,
       };
@@ -1026,8 +1045,8 @@ export class FirstPersonWeapons {
         adsFov: 51, auto: true, rpm: 650, damage: isPkp ? 48 : 44, pellets: 1,
         mag: 100, magMax: 100, reserve: 200, reserveMax: 300, reloadTime: 3.35,
         hipSpread: isPkp ? 0.025 : 0.030, adsSpread: isPkp ? 0.0028 : 0.0040, recoilUp: isPkp ? 0.018 : 0.021, recoilSide: 0.0085,
-        hipPos: new THREE.Vector3(0.225, -0.215, -0.39),
-        adsPos: new THREE.Vector3(0, alignY(mesh, 0.074), -0.28),
+        hipPos: new THREE.Vector3(0.192, -0.176, -0.35),
+        adsPos: new THREE.Vector3(0, alignY(mesh, 0.074), -0.27),
         mesh,
       };
     } else if (id === 'rpg') {
@@ -1036,8 +1055,8 @@ export class FirstPersonWeapons {
         adsFov: 54, auto: false, rpm: 40, damage: 220, pellets: 1,
         mag: 1, magMax: 1, reserve: 5, reserveMax: 6, reloadTime: 3.05,
         hipSpread: 0.010, adsSpread: 0.001, recoilUp: 0.088, recoilSide: 0.014,
-        hipPos: new THREE.Vector3(0.245, -0.195, -0.33),
-        adsPos: new THREE.Vector3(0, alignY(this.meshes.rpg, 0.078), -0.26),
+        hipPos: new THREE.Vector3(0.210, -0.168, -0.30),
+        adsPos: new THREE.Vector3(0, alignY(this.meshes.rpg, 0.078), -0.25),
         mesh: this.meshes.rpg,
       };
     } else if (id === 'pm') {
@@ -1046,8 +1065,8 @@ export class FirstPersonWeapons {
         suppressed, scoped: false, adsFov: 55, auto: false, rpm: 360, damage: 36, pellets: 1,
         mag: 14, magMax: 14, reserve: 56, reserveMax: 84, reloadTime: 1.50,
         hipSpread: 0.016, adsSpread: 0.0022, recoilUp: 0.020, recoilSide: 0.005,
-        hipPos: new THREE.Vector3(0.165, -0.168, -0.33),
-        adsPos: new THREE.Vector3(0, alignY(this.meshes.pm, 0.047), -0.25),
+        hipPos: new THREE.Vector3(0.142, -0.145, -0.29),
+        adsPos: new THREE.Vector3(0, alignY(this.meshes.pm, 0.047), -0.24),
         mesh: this.meshes.pm,
       };
     } else {
@@ -1056,8 +1075,8 @@ export class FirstPersonWeapons {
         suppressed, scoped: false, adsFov: 50, auto: true, rpm: 600, damage: 39, pellets: 1,
         mag: 30, magMax: 30, reserve: 150, reserveMax: 210, reloadTime: 2.25,
         hipSpread: 0.020, adsSpread: 0.0018, recoilUp: 0.019, recoilSide: 0.007,
-        hipPos: new THREE.Vector3(0.205, -0.195, -0.37),
-        adsPos: new THREE.Vector3(0, alignY(this.meshes.ak74, 0.066), -0.27),
+        hipPos: new THREE.Vector3(0.176, -0.162, -0.33),
+        adsPos: new THREE.Vector3(0, alignY(this.meshes.ak74, 0.066), -0.26),
         mesh: this.meshes.ak74,
       };
     }
@@ -1232,25 +1251,33 @@ export class FirstPersonWeapons {
   get isScopeOverlayActive() { return this.current.scoped && this.adsT > 0.78; }
 
   /**
-   * Faol qurolning haqiqiy stvol uchini (muzzle) o'yinchi kamerasi koordinatasidan
-   * 3D dunyo koordinatasiga aniq o'tkazib beradi (o'qlar va RPG aynan stvoldan chiqadi!).
+   * Faol qurolning haqiqiy stvol uchini (muzzle) vmCamera ekrandagi aniq pikselidan
+   * worldCamera 3D dunyo fazosiga proyeksiyalab o'tkazadi — o'q va chaqnash AYNAN stvol uchidan chiqadi!
    */
   getWorldMuzzlePosition(worldCamera, out = new THREE.Vector3()) {
     const w = this.current;
     const isScoped = this.isScopeOverlayActive;
-    if (isScoped) {
-      // Optik pritselda o'q markaziy stvol chizig'idan chiqadi
-      out.set(0, -0.04, -0.82);
-    } else {
-      const muzzle = w?.mesh?.userData?.muzzle;
-      if (muzzle) {
-        muzzle.getWorldPosition(out);
-      } else {
-        out.set(this.holder.position.x, this.holder.position.y, -0.72);
-      }
-    }
     worldCamera.updateMatrixWorld(true);
-    return out.applyMatrix4(worldCamera.matrixWorld);
+    if (isScoped) {
+      out.set(0, -0.03, -0.78).applyMatrix4(worldCamera.matrixWorld);
+      return out;
+    }
+
+    this.vmScene.updateMatrixWorld(true);
+    this.vmCamera.updateMatrixWorld(true);
+    const muzzle = w?.mesh?.userData?.muzzle;
+    if (muzzle) {
+      muzzle.getWorldPosition(out);
+    } else {
+      out.set(this.holder.position.x, this.holder.position.y, -0.72);
+    }
+
+    // vmCamera FOV (56°) bilan worldCamera FOV (74°/ADS) o'rtasidagi farqni 100% yo'qotish uchun NDC proyeksiya!
+    const ndc = out.clone().project(this.vmCamera);
+    const rayPoint = new THREE.Vector3(ndc.x, ndc.y, 0.5).unproject(worldCamera);
+    const camPos = new THREE.Vector3().setFromMatrixPosition(worldCamera.matrixWorld);
+    const rayDir = rayPoint.sub(camPos).normalize();
+    return out.copy(camPos).addScaledVector(rayDir, 0.82);
   }
 
   resize(w, h) {
@@ -1364,13 +1391,26 @@ export class FirstPersonWeapons {
     const w = this.current;
     if (this.reloadLeft > 0 || w.mag >= w.magMax || w.reserve <= 0) return false;
     this.inspectT = 0;
-    // Taktik Reload: magazinda o'q qolgan bo'lsa 25% tezroq almashadi
-    const isTactical = w.mag > 0 && w.id !== 'rpg';
-    this.activeReloadDuration = isTactical ? w.reloadTime * 0.75 : w.reloadTime;
+    // Call of Duty Taktik vs Bo'sh Reload: magazinda o'q qolgan bo'lsa zatvor tortilmaydi va 26% tezroq almashadi!
+    this.isTacticalReload = w.mag > 0 && w.id !== 'rpg' && w.id !== 'shotgun';
+    this.activeReloadDuration = this.isTacticalReload ? w.reloadTime * 0.74 : w.reloadTime;
     this.reloadLeft = this.activeReloadDuration;
     this.reloadStage = 0;
     sound.reloadStep('out');
     return true;
+  }
+
+  /** Zaxira va magazin to'liq bo'shaganda o'qli boshqa qurolga avtomatik o'tish */
+  autoSwitchLoadedWeapon() {
+    for (let i = 0; i < this.weapons.length; i++) {
+      if (i === this.activeIdx) continue;
+      const cand = this.weapons[i];
+      if (cand && cand.id !== 'rpg' && (cand.mag > 0 || cand.reserve > 0)) {
+        this.switchTo(i);
+        return cand;
+      }
+    }
+    return null;
   }
 
   tickFireCooldown(dt, carry) {
@@ -1393,7 +1433,16 @@ export class FirstPersonWeapons {
     if (w.mag <= 0) {
       this.cooldown = 0.25;
       sound.emptyClick();
-      this.startReload();
+      if (w.reserve > 0) {
+        this.startReload();
+      } else {
+        const switched = this.autoSwitchLoadedWeapon();
+        if (switched) {
+          this.onAmmoAutoSwitch?.(switched.name);
+        } else {
+          this.onAllAmmoEmpty?.();
+        }
+      }
       return null;
     }
 
@@ -1485,7 +1534,7 @@ export class FirstPersonWeapons {
       this.reloadLeft -= dt;
       const rDur = this.activeReloadDuration || w.reloadTime;
       reloadProgress = 1 - Math.max(0, this.reloadLeft) / rDur;
-      if (this.reloadStage === 0 && reloadProgress > (w.id === 'rpg' ? 0.72 : 0.54)) {
+      if (this.reloadStage === 0 && reloadProgress > (w.id === 'rpg' ? 0.72 : 0.62)) {
         this.reloadStage = 1;
         sound.reloadStep('in');
         // Yangi magazin joyiga o'tirgan lahzada o'q hisoblagichi animatsiya bilan sinxron yangilanadi!
@@ -1493,7 +1542,7 @@ export class FirstPersonWeapons {
         const take = Math.min(needed, w.reserve);
         w.mag += take;
         w.reserve -= take;
-      } else if (this.reloadStage === 1 && reloadProgress > 0.80) {
+      } else if (this.reloadStage === 1 && !this.isTacticalReload && reloadProgress > 0.80) {
         this.reloadStage = 2;
         if (w.id !== 'rpg') sound.reloadStep('bolt');
       }
@@ -1558,9 +1607,10 @@ export class FirstPersonWeapons {
     this.holder.position.y += bobY + breath + this.swayY - this.switchT * 0.26 - this.sprintT * 0.075 - this.slideT * 0.025;
     this.holder.position.z += this.kickZ * (1 - this.adsT * 0.42) - this.sprintT * 0.047;
 
+    const hipWeight = 1 - this.adsT;
     let rx = this.kickPitch * (1 - this.adsT * 0.45) + this.swayY * 1.4 - this.switchT * 0.65 + this.sprintT * 0.22;
-    let ry = this.swayX * 1.6 + this.sprintT * 0.24 - this.slideT * 0.08;
-    let rz = -this.swayX * 0.95 + this.kickRoll + this.sprintT * 0.16 + this.slideT * 0.34 + bobX * 1.6;
+    let ry = 0.032 * hipWeight + this.swayX * 1.6 + this.sprintT * 0.24 - this.slideT * 0.08;
+    let rz = -0.022 * hipWeight - this.swayX * 0.95 + this.kickRoll + this.sprintT * 0.16 + this.slideT * 0.34 + bobX * 1.6;
 
     // [I] Qurolni ko'zdan kechirish (Inspect) silliq burchak animatsiyasi
     if (this.inspectT > 0) {
@@ -1631,26 +1681,59 @@ export class FirstPersonWeapons {
       rz += lift * 0.14;
       this._placeHands(lift, 0);
     } else if (reloadProgress >= 0) {
-      const tilt = Math.sin(Math.min(1, reloadProgress / 0.85) * Math.PI);
-      this.holder.position.y -= tilt * 0.065;
-      rx += tilt * 0.26;
-      rz += tilt * 0.38;
-      ry -= tilt * 0.12;
+      // Call of Duty ko'p bosqichli taktik o'qlash xoreografiyasi!
+      const p = reloadProgress;
+      const inEase = THREE.MathUtils.smoothstep(p, 0.0, 0.16);
+      const outEase = 1 - THREE.MathUtils.smoothstep(p, 0.84, 1.0);
+      const holdCant = inEase * outEase;
 
+      // 1) Qurolni ko'krakka yaqinlashtirib magazin oynasini ko'rinadigan burchakka burish
+      this.holder.position.x -= holdCant * 0.038;
+      this.holder.position.y -= holdCant * 0.048;
+      this.holder.position.z += holdCant * 0.032;
+      rx += holdCant * 0.24;
+      ry -= holdCant * 0.18;
+      rz += holdCant * 0.46;
+
+      // 2) Magazinni sug'urib olish (0.14..0.34), taktik cho'ntakdan olish (0.34..0.52), kuch bilan urib joylash (0.52..0.70)
       let magDrop = 0;
-      if (reloadProgress < 0.34) magDrop = reloadProgress / 0.34;
-      else if (reloadProgress < 0.62) magDrop = 1 - (reloadProgress - 0.34) / 0.28;
+      if (p < 0.14) {
+        magDrop = 0;
+      } else if (p < 0.34) {
+        magDrop = THREE.MathUtils.smoothstep(p, 0.14, 0.34);
+      } else if (p < 0.50) {
+        magDrop = 1.0;
+      } else if (p < 0.68) {
+        magDrop = 1 - THREE.MathUtils.smoothstep(p, 0.50, 0.68);
+      }
 
+      // Magazin sug'urilganda pastga silkinish + yangi magazin urilganda yuqoriga "mag-slap" zarbasi!
+      if (p >= 0.22 && p <= 0.36) {
+        const pullKick = Math.sin(((p - 0.22) / 0.14) * Math.PI);
+        this.holder.position.y -= pullKick * 0.016;
+        rx -= pullKick * 0.045;
+      } else if (p >= 0.62 && p <= 0.76) {
+        const seatBump = Math.sin(((p - 0.62) / 0.14) * Math.PI);
+        this.holder.position.y += seatBump * 0.028;
+        this.holder.position.z -= seatBump * 0.012;
+        rx += seatBump * 0.095;
+        rz -= seatBump * 0.08;
+      }
+
+      // 3) Bo'sh reloadda zatvorni tortib qo'yib yuborish (0.74..0.94)
       let boltReach = 0;
-      if (reloadProgress > 0.74) {
-        boltReach = Math.sin(((reloadProgress - 0.74) / 0.26) * Math.PI);
-        ud.bolt.position.z = boltZ0 + boltReach * 0.072;
+      if (!this.isTacticalReload && p > 0.74 && p < 0.95) {
+        boltReach = Math.sin(((p - 0.74) / 0.21) * Math.PI);
+        ud.bolt.position.z = boltZ0 + boltReach * 0.085;
+        this.holder.position.z += boltReach * 0.022;
+        rz -= boltReach * 0.22;
+        rx += boltReach * 0.07;
       } else {
         ud.bolt.position.z = boltZ0;
       }
 
-      ud.mag.position.y = magY0 - magDrop * 0.23;
-      ud.mag.visible = w.id === 'shotgun' ? true : !(reloadProgress > 0.29 && reloadProgress < 0.45);
+      ud.mag.position.y = magY0 - magDrop * 0.24;
+      ud.mag.visible = w.id === 'shotgun' ? true : !(p > 0.33 && p < 0.49);
       if (ud.glbMagazine) {
         const { node, rest, drop } = ud.glbMagazine;
         node.position.copy(rest).addScaledVector(drop, magDrop);

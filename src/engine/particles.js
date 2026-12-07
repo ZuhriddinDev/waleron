@@ -53,7 +53,7 @@ export class ParticleSystem {
     // Tezkor o'q trasserlari (AK-74 sariq-olovrang, dushman qizil-olovrang)
     this.tracers = [];
     const tGeo = new THREE.BoxGeometry(1, 1, 1);
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < 72; i++) {
       const m = new THREE.Mesh(
         tGeo,
         new THREE.MeshBasicMaterial({
@@ -174,18 +174,18 @@ export class ParticleSystem {
     this.colorsChanged = true;
   }
 
-  spawnTracer(from, to, color = 0xffd478, speed = 220, width = 0.034) {
+  spawnTracer(from, to, color = 0xffd478, speed = 260, width = 0.034) {
     const t = this.tracers.find((x) => x.life <= 0) || this.tracers[0];
     const dist = from.distanceTo(to);
-    if (dist < 0.4) return;
+    if (dist < 0.35) return;
     t.from.copy(from);
     t.dir.subVectors(to, from).normalize();
     t.dist = dist;
-    t.head = Math.min(dist, 1.4);
-    t.speed = speed;
-    t.len = Math.min(dist, 5.2);
-    t.width = Math.max(0.032, width);
-    t.life = dist / speed + 0.065;
+    t.head = Math.min(dist, 1.8);
+    t.speed = Math.max(240, speed);
+    t.len = Math.min(dist, THREE.MathUtils.clamp(dist * 0.075, 5.2, 16.5));
+    t.width = Math.max(0.030, width);
+    t.life = dist / t.speed + 0.14;
     t.mesh.material.color.setHex(color);
     t.mesh.position.copy(from).addScaledVector(t.dir, t.head * 0.5);
     t.mesh.quaternion.setFromUnitVectors(tracerAxis, t.dir);

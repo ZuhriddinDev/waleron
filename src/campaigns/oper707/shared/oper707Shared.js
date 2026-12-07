@@ -321,6 +321,12 @@ export class Oper707MissionBase {
         pos: enemy.pos,
         yaw: enemy.yaw,
       });
+      if (enemy.fragCount > 0) {
+        this.pickups.spawnDroppedGrenade({ kind: 'frag', pos: enemy.pos });
+      }
+      if (enemy.smokeCount > 0) {
+        this.pickups.spawnDroppedGrenade({ kind: 'smoke', pos: enemy.pos });
+      }
     }
     this.spawner.onKilled();
     this._onEnemyKilledCustom?.(enemy, info);
@@ -508,6 +514,20 @@ export class Oper707MissionBase {
       },
       onEnemyLaunchRocket: (muzzle, dir) => {
         this.enemyRockets.launchRocket(muzzle, dir);
+      },
+      onEnemyThrowGrenade: (kind, from, targetPos) => {
+        this.enemyRockets.throwEnemyGrenade(from, targetPos, kind, this.colliders);
+        if (kind === 'frag') {
+          this.hud.showToast('⚠ DIQQAT: DUSHMAN GRANATA OTDI — QOCHING!');
+        }
+      },
+      isBlockedBySmoke: (a, b) => {
+        return this.enemyRockets.isLineBlockedBySmoke(a, b) ||
+          !!this.player?.grenades?.isLineBlockedBySmoke?.(a, b);
+      },
+      onJuggernautSpotted: () => {
+        sound.juggernautSting?.();
+        this.hud.showToast('⚠ DIQQAT: AZAM KARTELNING PO‘LAT ODAMI (JUGGERNAUT)!');
       },
       onEnemyRadioAlert: (alertPos) => {
         // Barcha dushmanlarni emas, faqat 25m atrofdagi yaqin bo'linmani taktik uyg'otish!
