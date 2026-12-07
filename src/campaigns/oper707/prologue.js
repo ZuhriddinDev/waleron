@@ -6,6 +6,7 @@ import { createStoryCharacter3D } from './shared/worldKit.js';
 import { buildAnatomicalSoldier, updateSoldierAnimation } from '../../entities/characterRig.js';
 import { buildMi24Mesh, buildMi8TransportMesh, spinHeliRotors } from '../../entities/helicopter.js';
 import { sound } from '../../audio/sound.js';
+import { createWorldWeaponMesh } from '../../weapons/ak74.js';
 import { PrologueFilm } from './shared/PrologueFilm.js';
 
 function faceNegZ(obj, target) {
@@ -365,11 +366,40 @@ export class Oper707Prologue extends Oper707MissionBase {
     this.map.addSandbagWall(getCanyonCenterX(-302) + 3.4, -302, 4.2, -0.10);
     this.ammoCrates.addCrate(getCanyonCenterX(-298) - 1.5, -296);
 
-    // 2-kun yakunidagi baland qoya snayper minorasi (z = -352)
+    // 2-kun yakunidagi baland qoya snayper minorasi (z = -352) — RPG tekkanda portlab parchalanadi!
     const snCx = getCanyonCenterX(-352) + 3.5;
     const snY = getTerrainHeight(snCx, -352);
-    this.sniperTargetPos.set(snCx, snY + 3.2, -352);
-    this.map.addWatchtower(snCx, -352, 4.8);
+    this.sniperTargetPos.set(snCx, snY + 4.4, -352);
+    this.sniperTowerGroup = new THREE.Group();
+    this.sniperTowerGroup.position.set(snCx, snY, -352);
+    const tWoodMat = new THREE.MeshStandardMaterial({ color: 0x6b4d32, roughness: 0.88 });
+    const tStoneMat = new THREE.MeshStandardMaterial({ color: 0x6d6a62, roughness: 0.92 });
+    const tRoofMat = new THREE.MeshStandardMaterial({ color: 0x3b4248, metalness: 0.55, roughness: 0.5 });
+    // 4 ta mustahkam tayanch ustun
+    for (const [ox, oz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.8, 0.32), tWoodMat);
+      post.position.set(ox, 2.4, oz);
+      post.castShadow = true;
+      this.sniperTowerGroup.add(post);
+    }
+    // Tosh-beton poydevor va 2-qavat snayper maydonchasi
+    const tBase = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.1, 3.8), tStoneMat);
+    tBase.position.y = 0.55;
+    const tDeck = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.32, 3.8), tWoodMat);
+    tDeck.position.y = 4.65;
+    const tFrontWall = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.15, 0.28), tStoneMat);
+    tFrontWall.position.set(0, 5.35, 1.76);
+    const tRoof = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.22, 4.2), tRoofMat);
+    tRoof.position.y = 6.95;
+    for (const [ox, oz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) {
+      const topPost = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.2, 0.22), tWoodMat);
+      topPost.position.set(ox, 5.8, oz);
+      this.sniperTowerGroup.add(topPost);
+    }
+    this.sniperTowerGroup.add(tBase, tDeck, tFrontWall, tRoof);
+    this.root.add(this.sniperTowerGroup);
+    this.sniperTowerCollider = makeBoxCollider(snCx, snY + 3.4, -352, 4.0, 6.8, 4.0, 'wood', this.sniperTowerGroup);
+    this.colliders.push(this.sniperTowerCollider);
     this.map.addSandbagWall(snCx, -346, 4.5, 0);
     this.map.addBarrel(snCx - 1.4, -350);
   }
@@ -1016,7 +1046,20 @@ export class Oper707Prologue extends Oper707MissionBase {
       this.helis.dispose();
       this.cutsceneCamera = null;
       this.sniperAmbushDone = false;
+      this.rpgPickedUp = false;
       this.rpgCinematicDone = false;
+      this.towerDestroyed = false;
+      this._identTriggered = false;
+      this.towerDebris = [];
+      this.flyingSniper = null;
+      this.towerBlastTimer = 0;
+      this.towerSniperShotCd = 2.6;
+      if (this.sniperTowerGroup) this.sniperTowerGroup.visible = true;
+      if (this.sniperTowerCollider) {
+        this.sniperTowerCollider.broken = false;
+        this.sniperTowerCollider.noSolid = false;
+        this.sniperTowerCollider.noShoot = false;
+      }
 
       this.scene.background = new THREE.Color(0x6b757e);
       this.scene.fog = new THREE.FogExp2(0x767f86, 0.0064);
@@ -1025,6 +1068,12 @@ export class Oper707Prologue extends Oper707MissionBase {
       this.player.reset(new THREE.Vector3(pCx, getTerrainHeight(pCx, -304), -304), 0);
       this.squad.deploy(this.player.pos, { rosterType: 'oper707', includeAli: false });
 
+      // Tepadagi minorada o'tirgan haqiqiy dushman snayperi (RPG tekkanda havoga uchib ketadi!)
+      this.towerSniperMesh = buildAnatomicalSoldier({ role: 'enemy_sniper', weaponId: 'orsis', cacheKey: 'prol_v7_enemy_tower_sniper' });
+      this.towerSniperMesh.position.set(this.sniperTargetPos.x, this.sniperTargetPos.y + 0.38, this.sniperTargetPos.z + 0.65);
+      this.towerSniperMesh.rotation.y = Math.PI;
+      this.root.add(this.towerSniperMesh);
+
       const casX = getCanyonCenterX(-318) - 1.2;
       const casY = getTerrainHeight(casX, -318);
       this.casualtySoldier = buildAnatomicalSoldier({ role: 'ally_assault', weaponId: 'ak74', cacheKey: 'prol_v6_casualty' });
@@ -1032,7 +1081,13 @@ export class Oper707Prologue extends Oper707MissionBase {
       this.root.add(this.casualtySoldier);
       this.casualtyPos = new THREE.Vector3(casX, casY, -318);
 
-      this.pickups.spawnDroppedWeapon({ weaponId: 'rpg', pos: new THREE.Vector3(pCx + 1.4, getTerrainHeight(pCx + 1.4, -312), -312), yaw: 0 });
+      // Pastda turgan haqiqiy 3D RPG-7 (o'yinchi [E] bosib qo'lga oladi!)
+      this.rpgPickupPos = new THREE.Vector3(pCx + 1.8, getTerrainHeight(pCx + 1.8, -314), -314);
+      this.rpgGroundMesh = createWorldWeaponMesh('rpg');
+      this.rpgGroundMesh.position.set(this.rpgPickupPos.x, this.rpgPickupPos.y + 0.22, this.rpgPickupPos.z);
+      this.rpgGroundMesh.rotation.set(0.08, 0.65, Math.PI * 0.48);
+      this.rpgGroundMesh.scale.setScalar(1.22);
+      this.root.add(this.rpgGroundMesh);
       this.ammoCrates.addCrate(pCx - 1.8, -312);
 
       this.film.show('2-KUN · TONG · UZUN DOVONI', 'Kul va tuman');
@@ -1085,47 +1140,67 @@ export class Oper707Prologue extends Oper707MissionBase {
     });
   }
 
-  _launchFinalRPGRocketCinematic(fromPos) {
+  /** O'yinchi o'zi RPG-7 bilan tepadagi snayper minorasini portlatganda ishga tushuvchi AAA kino finali! */
+  _triggerTowerDestructionFinale(hitPos) {
     if (this.rpgCinematicDone) return;
     this.rpgCinematicDone = true;
-    this.film.show('SARIOSIYO · 2000', 'Afsonaning tug‘ilishi');
+    this.towerDestroyed = true;
+    this.towerBlastTimer = 0;
     this.interactables = [];
     this.hud.setInteractPrompt(null);
-    this.hud.setObjective('SNAYPER MINORASIGA HAL QILUVCHI RPG ZARBASI!');
+    this.hud.setObjective('SNAYPER MINORASI YO‘Q QILINDI!');
+    this.film.show('SARIOSIYO · 2000', 'Afsonaning tug‘ilishi');
 
-    sound.rocketLaunch(fromPos);
-    const grp = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.07, 0.09, 0.95, 10),
-      new THREE.MeshStandardMaterial({ color: 0x3b4832, metalness: 0.5, roughness: 0.4 })
-    );
-    body.rotation.x = Math.PI / 2;
-    const flame = new THREE.Mesh(
-      new THREE.ConeGeometry(0.14, 0.55, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffaa33 })
-    );
-    flame.rotation.x = -Math.PI / 2;
-    flame.position.z = -0.65;
-    grp.add(body, flame);
-    grp.position.copy(fromPos);
-    grp.lookAt(this.sniperTargetPos);
-    this.root.add(grp);
+    const blastPos = this.sniperTargetPos.clone();
+    this.particles.spawnExplosion(blastPos, 4.1, 'rpg');
+    this.particles.spawnExplosion(blastPos.clone().add(new THREE.Vector3(0, 1.8, 0)), 2.8, 'rpg');
+    this.renderer?.triggerShockwave?.(1.55);
+    sound.explosion(blastPos);
+    this.player.addShake(1.35);
 
-    this.cutsceneCamera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 450);
-    this.rpgFollowRocket = {
-      mesh: grp,
-      start: fromPos.clone(),
-      target: this.sniperTargetPos.clone(),
-      t: 0,
-      flightDur: 2.45,
-      exploded: false,
-      postTimer: 0,
-    };
+    // Minora parchalanib g'oyib bo'ladi va o'rnidan 18 ta uchuvchi yog'och/tosh parchalari otiladi!
+    if (this.sniperTowerGroup) this.sniperTowerGroup.visible = false;
+    if (this.sniperTowerCollider) {
+      this.sniperTowerCollider.broken = true;
+      this.sniperTowerCollider.noSolid = true;
+      this.sniperTowerCollider.noShoot = true;
+    }
+
+    this.towerDebris = [];
+    const debWood = new THREE.MeshStandardMaterial({ color: 0x5c3f26, roughness: 0.9 });
+    const debStone = new THREE.MeshStandardMaterial({ color: 0x55524b, roughness: 0.94 });
+    for (let i = 0; i < 18; i++) {
+      const isWood = i % 2 === 0;
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(isWood ? 0.35 : 0.75, isWood ? 1.8 : 0.55, isWood ? 0.32 : 0.7),
+        isWood ? debWood : debStone
+      );
+      m.position.copy(blastPos).add(new THREE.Vector3((Math.random() - 0.5) * 3.0, (Math.random() - 0.3) * 2.4, (Math.random() - 0.5) * 3.0));
+      this.root.add(m);
+      this.towerDebris.push({
+        mesh: m,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 16, 6.5 + Math.random() * 11, 4.0 + Math.random() * 10),
+        rotVel: new THREE.Vector3((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10),
+      });
+    }
+
+    // Tepadagi snayper portlash to'lqinida slow-mo bilan havoga uchib ketadi!
+    if (this.towerSniperMesh) {
+      this.flyingSniper = {
+        mesh: this.towerSniperMesh,
+        vel: new THREE.Vector3(-5.8, 12.8, 10.2),
+        rotVel: new THREE.Vector3(6.8, 4.4, -5.2),
+      };
+    }
+
+    // Dramatik kino kamerasi: portlayotgan minora va havoda uchayotgan snayperni yaqindan oladi!
+    this.cutsceneCamera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 450);
+    this.cutsceneCamera.position.copy(blastPos).add(new THREE.Vector3(7.5, -0.8, 16.5));
+    this.cutsceneCamera.lookAt(blastPos.clone().add(new THREE.Vector3(-1.5, 2.2, 0)));
 
     this.radio.clear();
     this.radio.play([
-      { delay: 2550, speaker: 'SIROJ PO‘LATOV', text: 'O‘sha olovli avgustda biz Sariosiyo tog‘lariga oddiy askar bo‘lib kirgandik, do‘stim...', dur: 3.6 },
-      { delay: 6300, speaker: 'TARIXIY XRONIKA', text: 'Olov va sadoqat sinovidan esa Vatan qalqoni — maxsus «OPER 707» guruhi tug‘ildi.', dur: 4.0 },
+      { delay: 400, speaker: 'SIROJ PO‘LATOV', text: 'Boshiga yetding, Tarpeda!! Minora kulga aylandi!', dur: 3.2 },
     ]);
   }
 
@@ -1171,20 +1246,14 @@ export class Oper707Prologue extends Oper707MissionBase {
       this._recordRangeProgress(3);
     }
     if (this.sector === 5 && this.sniperAmbushDone && !this.rpgCinematicDone) {
-      if (center.distanceTo(this.sniperTargetPos) < radius + 14) {
-        this._launchFinalRPGRocketCinematic(this.player.pos.clone().add(new THREE.Vector3(0, 1.5, -1.2)));
+      if (center.distanceTo(this.sniperTargetPos) < radius + 16) {
+        this._triggerTowerDestructionFinale(center);
       }
     }
   }
 
   onPlayerFired() {
-    if (this.sector === 5 && this.sniperAmbushDone && !this.rpgCinematicDone) {
-      const curWep = this.player.weapons?.currentWeapon?.id || this.player.weapons?.current?.id;
-      if (curWep === 'rpg') {
-        const startP = this.player.camera.position.clone().add(new THREE.Vector3(0, -0.1, -1.0));
-        this._launchFinalRPGRocketCinematic(startP);
-      }
-    }
+    // 5-sektorda o'yinchi RPG-7 ni o'zi qo'lda nishonga olib otadi (avtomatik otib yuborilmaydi!)
   }
 
   _updateWavingFlag(worldTime) {
@@ -1699,23 +1768,28 @@ export class Oper707Prologue extends Oper707MissionBase {
           this.casualtySoldier.position.y = getTerrainHeight(this.casualtyPos.x, this.casualtyPos.z);
           updateSoldierAnimation(this.casualtySoldier.userData, { dt: 1.0, supineDown: true, headBow: 0.2 });
 
-          this.player.refillAllAmmo();
-          this.player.weapons?.selectSlot?.(4);
-
-          this.hud.showToast('DIQQAT: SHIMOLIY QOYADA DUSHMAN MERGANI! RPG-7 BILAN UCHIRIB YUBORING!');
-          this.hud.setObjective('SNAYPER MINORASIGA RPG-7 OTING (YOKI [E] BOSING)', this.sniperTargetPos);
+          this.hud.showToast('DIQQAT: TEPADA DUSHMAN SNAYPERI! YERDAGI RPG-7 NI [E] BILAN OLING!');
+          this.hud.setObjective('YERDAGI RPG-7 GRANATOMYOTINI OLING [E]', this.rpgPickupPos);
 
           this.radio.clear();
           this.radio.play([
-            { delay: 150, speaker: 'SIROJ PO‘LATOV', text: 'Snayper!! Razvedkachimiz yiqildi — boshni eg! Tarpeda, RPGni ol, qoyadagi minorani tag-tugi bilan uchirib yubor!', dur: 5.0 },
+            { delay: 150, speaker: 'SIROJ PO‘LATOV', text: 'Snayper!! Razvedkachimiz yiqildi — boshni eg! Tarpeda, pastdagi RPG-7 ni qo‘lingga olib tepadagi minorani portlatib yubor!', dur: 5.2 },
           ]);
 
           this.addInteractable({
-            pos: this.casualtyPos.clone().add(new THREE.Vector3(1.2, 0, 3.5)),
-            radius: 9.5,
-            label: 'SNAYPER MINORASIGA RPG-7 ZARBASINI BERISH',
+            pos: this.rpgPickupPos,
+            radius: 4.2,
+            label: 'RPG-7 GRANATOMYOTINI OLISH',
             onUse: () => {
-              this._launchFinalRPGRocketCinematic(this.player.pos.clone().add(new THREE.Vector3(0, 1.5, -1.0)));
+              this.rpgPickedUp = true;
+              if (this.rpgGroundMesh) this.rpgGroundMesh.visible = false;
+              // Haqiqiy 1-shaxs RPG-7 qurolini qo'lga beramiz (1 ta stvolda + 3 ta zaxira!)
+              this.player.weapons.pickupOrSwapWeapon('rpg', 1, 3);
+              const rpgIdx = this.player.weapons.weapons.findIndex((w) => w.id === 'rpg');
+              if (rpgIdx !== -1) this.player.weapons.switchTo(rpgIdx);
+              sound.weaponPickup?.();
+              this.hud.showToast('RPG-7 QO‘LDA! TEPADAGI SNAYPER MINORASIGA QARATIB OTING!');
+              this.hud.setObjective('TEPADAGI SNAYPER MINORASINI RPG-7 BILAN PORTLATING!', this.sniperTargetPos);
             },
           });
         }
@@ -1723,66 +1797,72 @@ export class Oper707Prologue extends Oper707MissionBase {
         updateSoldierAnimation(this.casualtySoldier.userData, { dt, supineDown: true, headBow: 0.22 });
       }
 
-      if (this.rpgFollowRocket && this.cutsceneCamera) {
-        const rf = this.rpgFollowRocket;
+      // Tepadagi snayper o'yinchi RPG bilan portlatgunicha bosim o'ti ochib turadi!
+      if (this.sniperAmbushDone && !this.towerDestroyed && this.towerSniperMesh) {
+        updateSoldierAnimation(this.towerSniperMesh.userData, { dt, speed: 0, aiming: true, idleSeed: 2.7 });
+        this.towerSniperShotCd -= dt;
+        if (this.towerSniperShotCd <= 0) {
+          this.towerSniperShotCd = 2.8 + Math.random() * 1.4;
+          const snOrigin = this.sniperTargetPos.clone().add(new THREE.Vector3(0, 1.35, 1.2));
+          const nearPlayer = this.player.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.6, 1.1 + Math.random() * 0.6, (Math.random() - 0.5) * 2.4));
+          sound.orsisShot ? sound.orsisShot(snOrigin) : sound.svdShot(snOrigin, false);
+          this.particles.spawnTracer(snOrigin, nearPlayer, 0xff5533, 360, 0.044);
+          this.particles.spawnImpact(nearPlayer, 'rock');
+          sound.bulletWhizSnap?.(this.player.camera.position, true);
+          this.player.addShake(0.14);
+        }
+      }
+
+      // Minora portlashi + Slow-Mo da uchib ketuvchi snayper + WALERON & ZS GAMES kino logosi!
+      if (this.towerDestroyed && this.cutsceneCamera) {
+        const slowDt = dt * 0.34;
+        this.towerBlastTimer += dt;
         this.cutsceneCamera.aspect = window.innerWidth / window.innerHeight;
         this.cutsceneCamera.updateProjectionMatrix();
 
-        if (!rf.exploded) {
-          rf.t += dt;
-          const p = Math.min(1, rf.t / rf.flightDur);
-          const ease = p * (1.15 - 0.15 * p);
-          rf.mesh.position.lerpVectors(rf.start, rf.target, ease);
-          rf.mesh.lookAt(rf.target);
-          rf.mesh.rotation.z += dt * 14.0;
+        // Portlash parchalari (yog'och va toshlar)
+        for (const d of this.towerDebris) {
+          d.vel.y -= 16 * slowDt;
+          d.mesh.position.addScaledVector(d.vel, slowDt);
+          d.mesh.rotation.x += d.rotVel.x * slowDt;
+          d.mesh.rotation.y += d.rotVel.y * slowDt;
+          d.mesh.rotation.z += d.rotVel.z * slowDt;
+        }
 
+        // Havoga uchib ketgan snayper fizikasi!
+        if (this.flyingSniper) {
+          const fs = this.flyingSniper;
+          fs.vel.y -= 14.5 * slowDt;
+          fs.mesh.position.addScaledVector(fs.vel, slowDt);
+          fs.mesh.rotation.x += fs.rotVel.x * slowDt;
+          fs.mesh.rotation.y += fs.rotVel.y * slowDt;
+          fs.mesh.rotation.z += fs.rotVel.z * slowDt;
+          this.cutsceneCamera.lookAt(fs.mesh.position.clone().lerp(this.sniperTargetPos, 0.45));
+        }
+
+        // Minora xarobasidan ko'tariluvchi olov va qora tutun
+        if (Math.random() < dt * 16) {
           this.particles.spawnOne({
-            pos: rf.mesh.position.clone(),
-            vel: new THREE.Vector3((Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.9, 1.5),
-            life: 0.65,
-            size: 0.28,
-            grow: 2.5,
-            grav: -0.15,
-            color: 0xdbe2ea,
+            pos: this.sniperTargetPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3.5, Math.random() * 1.8, (Math.random() - 0.5) * 3.5)),
+            vel: new THREE.Vector3((Math.random() - 0.5) * 1.8, 2.8 + Math.random() * 2.4, (Math.random() - 0.5) * 1.8),
+            life: 2.2,
+            size: 1.3,
+            grow: 2.2,
+            grav: -0.25,
+            color: Math.random() < 0.32 ? 0xff6b22 : 0x191d22,
           });
+        }
 
-          const dir = rf.target.clone().sub(rf.start).normalize();
-          const orbitSide = Math.cos(p * Math.PI) * 0.72;
-          const camPos = rf.mesh.position.clone()
-            .addScaledVector(dir, -3.2)
-            .add(new THREE.Vector3(orbitSide, 0.58, 0));
-          this.cutsceneCamera.position.copy(camPos);
-          this.cutsceneCamera.lookAt(rf.target);
-
-          if (p >= 1 || spaceSkip) {
-            rf.exploded = true;
-            this.root.remove(rf.mesh);
-            this.particles.spawnExplosion(rf.target, 3.6, 'rpg');
-            this.renderer?.triggerShockwave?.(1.4);
-            sound.explosion(rf.target);
-            for (let s = 0; s < 24; s++) {
-              this.particles.spawnOne({
-                pos: rf.target.clone().add(new THREE.Vector3((Math.random() - 0.5) * 4.2, Math.random() * 2.8, (Math.random() - 0.5) * 4.2)),
-                vel: new THREE.Vector3((Math.random() - 0.5) * 3.8, 1.8 + Math.random() * 3.2, (Math.random() - 0.5) * 3.8),
-                life: 3.6,
-                size: 1.4,
-                grow: 2.3,
-                grav: -0.25,
-                color: s % 4 === 0 ? 0xff7722 : 0x181c22,
-              });
-            }
-          }
-        } else {
-          rf.postTimer += dt;
-          const k = Math.min(1, rf.postTimer / 6.2);
-          const smokeStart = rf.target.clone().add(new THREE.Vector3(1.2, 1.4, 11.5));
-          const smokeThrough = rf.target.clone().add(new THREE.Vector3(-0.4, 2.8, -0.5));
-          this.cutsceneCamera.position.lerpVectors(smokeStart, smokeThrough, k * (2 - k));
-          this.cutsceneCamera.lookAt(rf.target.clone().add(new THREE.Vector3(0, 1.8, -14)));
-
-          if (rf.postTimer >= 6.4 || spaceSkip) {
-            this.rpgFollowRocket = null;
-            this.film.hide();
+        if ((this.towerBlastTimer >= 3.8 || spaceSkip) && !this._identTriggered) {
+          this._identTriggered = true;
+          this.film.hide();
+          this.hud.show(false);
+          sound.playWaleronTheme?.();
+          if (this.ui?.showSariosiyoIdent) {
+            this.ui.showSariosiyoIdent(() => {
+              this.completeMission(0.05, 'PROLOG YAKUNLANDI', 'SARIOSIYO YO‘LI — ASOSIY KAMPANIYAGA O‘TISH');
+            });
+          } else {
             this.completeMission(0.05, 'PROLOG YAKUNLANDI', 'SARIOSIYO YO‘LI — ASOSIY KAMPANIYAGA O‘TISH');
           }
         }

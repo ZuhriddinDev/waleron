@@ -422,23 +422,57 @@ export function traceBallisticRay(origin, dir, maxDist, colliders, {
   };
 }
 
-/** Dunyo to'siqlari va relyef bilan birinchi nur kesishuvi */
+/** Vizual 3D relyef va dara chetidagi tik tog' qoyalarining aniq sirt balandligi (terrainBuilder.js bilan 1:1 mos!) */
+export function getVisualSurfaceHeight(x, z, includeCliffs = true) {
+  let vy = getTerrainHeight(x, z);
+  if (!includeCliffs) return { y: vy, isCliff: false };
+
+  const bounds = activeTerrain.freeBounds;
+  const cx = getCanyonCenterX(z);
+  const hw = getCanyonHalfWidth(z);
+  const distOut = bounds
+    ? Math.max(bounds.minX - x, x - bounds.maxX, bounds.minZ - z, z - bounds.maxZ)
+    : Math.abs(x - cx) - hw;
+
+  if (distOut > 0) {
+    const cliffRise = activeTerrain.cliffRise ?? 1.85;
+    if (cliffRise > 0) {
+      const crag =
+        Math.abs(Math.sin(z * 0.13 + x * 0.18)) * 3.8 +
+        Math.cos(z * 0.33 - x * 0.27) * 1.65 +
+        Math.sin(z * 0.06 - x * 0.09) * 2.4;
+      const terrace = Math.floor(distOut * 0.42) * 0.62;
+      const t = Math.max(0, Math.min(1, distOut / 3.5));
+      const edgeBlend = t * t * (3 - 2 * t);
+      vy += edgeBlend * Math.max(0, Math.min(44, distOut * cliffRise + crag + terrace));
+      return { y: vy, isCliff: true };
+    }
+  }
+  return { y: vy, isCliff: false };
+}
+
+/** Dunyo to'siqlari, tog' qoyalari va relyef bilan birinchi nur kesishuvi (binar aniqlashtirish bilan) */
 function intersectTerrain(origin, dir, limit, checkCliffs) {
   for (let from = 0; from < limit;) {
-    const to = Math.min(from + 1.1, limit);
+    const step = Math.min(2.2, 0.9 + from * 0.006);
+    const to = Math.min(from + step, limit);
     const x = origin.x + dir.x * to;
     const z = origin.z + dir.z * to;
-    if (checkCliffs && !activeTerrain.freeBounds && Math.abs(x - getCanyonCenterX(z)) > getCanyonHalfWidth(z) + 18)
-      return { t: to, tag: 'cliff' };
-    if (origin.y + dir.y * to <= getTerrainHeight(x, z)) {
+    const surf = getVisualSurfaceHeight(x, z, checkCliffs);
+    if (origin.y + dir.y * to <= surf.y) {
       let lo = from, hi = to;
+      let hitCliff = surf.isCliff;
       for (let i = 0; i < 9; i++) {
-        const mid = (lo + hi) / 2;
-        const ground = getTerrainHeight(origin.x + dir.x * mid, origin.z + dir.z * mid);
-        if (origin.y + dir.y * mid > ground) lo = mid;
-        else hi = mid;
+        const mid = (lo + hi) * 0.5;
+        const sMid = getVisualSurfaceHeight(origin.x + dir.x * mid, origin.z + dir.z * mid, checkCliffs);
+        if (origin.y + dir.y * mid > sMid.y) {
+          lo = mid;
+        } else {
+          hi = mid;
+          hitCliff = sMid.isCliff;
+        }
       }
-      return { t: hi, tag: 'ground' };
+      return { t: hi, tag: hitCliff ? 'rock' : 'ground' };
     }
     from = to;
   }

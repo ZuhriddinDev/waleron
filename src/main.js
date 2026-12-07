@@ -688,7 +688,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     ? Math.max(3, getWeaponBallisticPower(weapon.id) + 1)
     : getWeaponBallisticPower(weapon.id);
   // Uzoq masofada kalibrga mos haqiqiy o'q pasayishi (Bullet Drop): zeroDist ichida tekis, undan olisda parabolik egilish!
-  const probeHit = raycastWorld(origin, dir, maxRange, activeMission.colliders, false);
+  const probeHit = raycastWorld(origin, dir, maxRange, activeMission.colliders, true);
   const estDist = probeHit ? probeHit.t : Math.min(maxRange, 95);
   const effectiveDir = dir.clone();
   if (estDist > balSpec.zeroDist && weapon.id !== 'shotgun') {
@@ -717,7 +717,7 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     vehHit?.t ?? Infinity, heliHit?.t ?? Infinity);
   const ballistic = traceBallisticRay(origin, effectiveDir, firstActor, activeMission.colliders, {
     weaponPower: ballisticPower,
-    checkCliffWalls: false,
+    checkCliffWalls: true,
     particles,
   });
   if (!isExtraPellet && ballistic.firstHit) activeMission.onRangeImpact?.(ballistic.firstHit.collider);
