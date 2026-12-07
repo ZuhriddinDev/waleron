@@ -513,7 +513,10 @@ export class UIManager {
         <button class="mg-back" type="button" data-action="back-main" aria-label="Asosiy menyuga qaytish">‹ Orqaga</button>
         <section class="mg-selection">
           <h1 aria-live="polite"></h1>
-          <button class="mg-play" type="button"></button>
+          <div class="mg-actions">
+            <button class="mg-play" type="button"></button>
+            <button class="mg-restart hidden" type="button">Boshidan boshlash</button>
+          </div>
         </section>
         <nav class="mg-nav" aria-label="Missiyalar">
           <button class="mg-arrow" data-carousel-step="-1" aria-label="Oldingi missiya">‹</button>
@@ -561,12 +564,25 @@ export class UIManager {
     this.root.querySelector('.mg-art').style.backgroundImage = `url("${campaignArtwork(mission)}")`;
     this.root.querySelector('.mg-selection h1').textContent = mission.title;
     const play = this.root.querySelector('.mg-play');
+    const restart = this.root.querySelector('.mg-restart');
+    const unlocked = isMissionUnlocked(mission.id);
     const resume = this.getSavedCheckpointInfo?.(mission.id);
     delete play.dataset.launch;
     delete play.dataset.resumeCp;
     play.dataset[resume ? 'resumeCp' : 'launch'] = mission.id;
-    play.disabled = !isMissionUnlocked(mission.id);
+    play.disabled = !unlocked;
     play.textContent = resume ? 'Davom ettirish' : 'Boshlash';
+    if (restart) {
+      if (resume && unlocked) {
+        restart.dataset.launch = mission.id;
+        restart.disabled = false;
+        restart.classList.remove('hidden');
+      } else {
+        delete restart.dataset.launch;
+        restart.disabled = true;
+        restart.classList.add('hidden');
+      }
+    }
     this.root.querySelectorAll('.mg-card').forEach((card, index) => {
       const selected = index === this.carouselIndex;
       card.setAttribute('aria-current', String(selected));

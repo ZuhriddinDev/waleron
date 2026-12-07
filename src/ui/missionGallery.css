@@ -7,7 +7,11 @@
 .mg-back {position:absolute;right:4vw;top:4vh;padding:.6em 1em;font:600 .95rem var(--font-ui,sans-serif);}
 .mg-selection {margin:0 6vw clamp(12px,4vh,45px);}
 .mg-selection h1 {max-width:80vw;margin:0 0 .18em;font:700 clamp(30px,5.8vw,100px)/.99 var(--font-display,sans-serif);text-align:left;text-wrap:balance;text-shadow:0 2px 18px #0009;}
+.mg-actions {display:flex;flex-wrap:wrap;align-items:center;gap:10px;}
 .mg-play {border:0;padding:.7em 1.8em;background:#e7e9d8;color:#17201b!important;font:700 clamp(14px,1vw,19px) var(--font-ui,sans-serif);}
+.mg-restart {border:1px solid #e7e9d880;padding:.68em 1.45em;background:#101414b8;color:#f1f5ec!important;font:600 clamp(14px,1vw,18px) var(--font-ui,sans-serif);backdrop-filter:blur(4px);transition:background .15s,border-color .15s;}
+.mg-restart:hover {background:#1c231ee0;border-color:#e7e9d8;}
+.mg-restart.hidden {display:none;}
 .mg-nav {display:flex;align-items:center;gap:.6vw;padding:0 2vw max(3vh,env(safe-area-inset-bottom));}
 .mg-strip {display:flex;gap:10px;flex:1;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#879589 #101414;overscroll-behavior-x:contain;padding:3px 0 6px;}
 .mg-card {flex:0 0 clamp(140px,16vw,300px);aspect-ratio:2.12;position:relative;overflow:hidden;border:1px solid #ffffff35;background:#171d1d;text-align:left;}
