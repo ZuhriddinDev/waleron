@@ -485,11 +485,31 @@ export class Oper707MissionBase {
     if (customPrompt) this.hud.setInteractPrompt(customPrompt);
     else if (!nearAmmo) this.hud.setInteractPrompt(null);
 
-    this.enemyRockets.update(dt, (pos, rad) => {
+    this.enemyRockets.update(dt, (pos, rad, dmg = 165, sourceTag = 'enemy_frag') => {
+      if (sourceTag === 'throwback') {
+        // O'yinchi qaytarib otgan granata dushmanlarga to'liq portlash zarari beradi!
+        for (const e of this.enemies) {
+          if (!e || !e.alive || e.disposed) continue;
+          const de = e.pos.distanceTo(pos);
+          if (de < rad) {
+            const falloff = 1 - de / rad;
+            const push = e.pos.clone().sub(pos).normalize();
+            const killed = e.takeDamage(Math.round(dmg * (0.45 + 0.95 * falloff)), push, 'blast', 5.2);
+            e.applyExplosionForce(push, falloff, killed);
+            if (killed) {
+              this.player.stats.kills++;
+              sound.killConfirm(false);
+              this.hud.showKillScore(false);
+              this.onEnemyKilled(e, { headshot: false, byPlayer: true });
+            }
+          }
+        }
+      }
       const dp = this.player.pos.distanceTo(pos);
       if (dp < rad && !this.vehicles.controlled) {
         this.player.addShake(0.75);
-        enemyCallbacks?.onHitPlayer?.(Math.round(34 * (1 - dp / rad)), pos);
+        const selfMul = sourceTag === 'throwback' ? 0.55 : 1.0;
+        enemyCallbacks?.onHitPlayer?.(Math.round(36 * (1 - dp / rad) * selfMul), pos);
       } else if (this.vehicles.controlled && this.vehicles.controlled.pos.distanceTo(pos) < rad + 2) {
         this.vehicles.controlled.takeDamage(95, true);
         this.player.addShake(0.65);

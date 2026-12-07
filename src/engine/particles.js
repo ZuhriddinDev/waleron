@@ -227,6 +227,50 @@ export class ParticleSystem {
     });
   }
 
+  /** Po'lat Odam (Juggernaut) zirhiga o'q tekkanda ko'k-olovrang uchqun va zirh sinish parchalari */
+  spawnArmorSparks(pos, shattered = false) {
+    const sparkCount = Math.max(4, Math.round((shattered ? 22 : 10) * this.effectsMul));
+    for (let i = 0; i < sparkCount; i++) {
+      const spd = shattered ? (4.5 + Math.random() * 6.5) : (3.2 + Math.random() * 4.5);
+      const col = shattered
+        ? (i % 3 === 0 ? 0x38bdf8 : i % 3 === 1 ? 0xfacc15 : 0xff7b22)
+        : (i % 2 === 0 ? 0x7dd3fc : 0xffb347);
+      this.spawnOne({
+        pos,
+        vel: new THREE.Vector3(
+          (Math.random() - 0.5) * spd * 2,
+          1.2 + Math.random() * spd * 0.9,
+          (Math.random() - 0.5) * spd * 2
+        ),
+        life: shattered ? (0.36 + Math.random() * 0.34) : (0.18 + Math.random() * 0.18),
+        size: shattered ? 0.048 : 0.032,
+        grav: 15,
+        color: col,
+      });
+    }
+    if (shattered) {
+      // Siniq po'lat zirh va vizor bo'laklari
+      for (let s = 0; s < 8; s++) {
+        this.spawnOne({
+          pos,
+          vel: new THREE.Vector3(
+            (Math.random() - 0.5) * 6.8,
+            2.2 + Math.random() * 3.4,
+            (Math.random() - 0.5) * 6.8
+          ),
+          life: 0.65 + Math.random() * 0.45,
+          size: 0.075,
+          grav: 19,
+          color: s % 2 === 0 ? 0x1e293b : 0x94a3b8,
+        });
+      }
+      this.flashLight.color.setHex(0x7dd3fc);
+      this.flashLight.position.copy(pos);
+      this.flashLight.intensity = 10;
+      this.flashTimer = 0.12;
+    }
+  }
+
   spawnImpact(pos, tag = 'rock', collider = null) {
     const isMetal = tag === 'metal' || tag === 'thick_metal' || tag === 'sheet_metal' || tag === 'barrel';
     const isGlass = tag === 'glass';

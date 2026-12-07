@@ -392,7 +392,11 @@ export class Player {
       const mode = this.weapons.toggleFireMode();
       if (mode) callbacks.onFireModeChanged?.(mode);
     }
-    if (inp.wasPressed(kb.grenade)) this.grenades.beginThrow('frag');
+    if (inp.wasPressed(kb.grenade)) {
+      if (!callbacks.onTryThrowbackGrenade?.()) {
+        this.grenades.beginThrow('frag');
+      }
+    }
     if (inp.wasPressed(kb.flash)) this.grenades.beginThrow('flash');
     if (inp.wasPressed('KeyV')) this.grenades.beginThrow('smoke');
     const throwing = this.grenades.pendingThrow && this.grenades.updateThrow(dt, this.camera.position, this.getAimDirection(), colliders);

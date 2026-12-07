@@ -71,9 +71,19 @@ export class HUD {
           <div class="squad-cmd-hint">[M] XARITA</div>
         </div>
 
-        <!-- Yashirin razvedka (Stealth) va Zarba Yo'nalishi (Damage Arc) yoylari -->
+        <!-- Yashirin razvedka (Stealth), Zarba Yo'nalishi (Damage Arc) va 360° Granata Xavf Indikatori -->
         <div id="stealth-arc" class="stealth-arc hidden"></div>
         <div id="damage-arc" class="damage-arc hidden"></div>
+        <div id="hud-grenade-danger" class="grenade-danger hidden" aria-hidden="true">
+          <div id="hud-gd-orbit" class="gd-orbit">
+            <div class="gd-badge">
+              <span class="gd-arrow">▲</span>
+              <span class="gd-icon">${EQUIPMENT_SVGS.frag}</span>
+              <span id="hud-gd-dist" class="gd-dist">4m</span>
+            </div>
+          </div>
+          <div id="hud-gd-throwback" class="gd-throwback hidden">[G] QAYTARIB OTISH</div>
+        </div>
 
         <div class="vehicle-sight" aria-hidden="true">
           <svg viewBox="0 0 160 160" fill="none" stroke="currentColor" stroke-width="1.5">
@@ -222,6 +232,10 @@ export class HUD {
       callsign: q('#hud-callsign'),
       stealthArc: q('#stealth-arc'),
       damageArc: q('#damage-arc'),
+      grenadeDanger: q('#hud-grenade-danger'),
+      gdOrbit: q('#hud-gd-orbit'),
+      gdDist: q('#hud-gd-dist'),
+      gdThrowback: q('#hud-gd-throwback'),
       crosshair: q('#hud-crosshair'),
       hitmarker: q('#hud-hitmarker'),
       interact: q('#hud-interact'),
@@ -383,14 +397,50 @@ export class HUD {
     this.dmgArcTimer = 0.75;
   }
 
-  triggerHitmarker(headshot = false, killed = false) {
+  /** Call of Duty uslubidagi 360° yaqin granata xavf indikatori + [G] Qaytarib otish ko'rsatmasi */
+  updateGrenadeDanger(player, nearestFrag = null) {
+    if (!this.el.grenadeDanger) return;
+    if (!nearestFrag || !player?.alive || this.minimalMode) {
+      this.el.grenadeDanger.classList.add('hidden');
+      return;
+    }
+    const { pos, dist, grenade } = nearestFrag;
+    const dx = pos.x - player.pos.x;
+    const dz = pos.z - player.pos.z;
+    const fwd = dx * -Math.sin(player.yaw) + dz * -Math.cos(player.yaw);
+    const rgt = dx * Math.cos(player.yaw) + dz * -Math.sin(player.yaw);
+    const angDeg = (Math.atan2(rgt, fwd) * 180) / Math.PI;
+
+    this.el.grenadeDanger.classList.remove('hidden');
+    this.el.grenadeDanger.classList.toggle('is-critical', dist < 5.0 || (grenade?.fuse ?? 2) < 1.15);
+    if (this.el.gdOrbit) {
+      this.el.gdOrbit.style.transform = `translate(-50%, -50%) rotate(${angDeg.toFixed(1)}deg)`;
+    }
+    if (this.el.gdDist) {
+      const mTxt = `${Math.max(1, Math.round(dist))}m`;
+      if (this.el.gdDist.textContent !== mTxt) this.el.gdDist.textContent = mTxt;
+    }
+    if (this.el.gdThrowback) {
+      const canThrowback = dist <= 2.95;
+      this.el.gdThrowback.classList.toggle('hidden', !canThrowback);
+      if (canThrowback) {
+        const gKey = formatKeyCode(settings.current.controls.grenade || 'KeyG');
+        const tbTxt = `[${gKey}] GRANATANI QAYTARIB OTISH`;
+        if (this.el.gdThrowback.textContent !== tbTxt) this.el.gdThrowback.textContent = tbTxt;
+      }
+    }
+  }
+
+  triggerHitmarker(headshot = false, killed = false, kind = null) {
     if (settings.current.gameplay.hitmarker === false) return;
     const hm = this.el.hitmarker;
-    hm.classList.remove('head', 'active');
+    hm.classList.remove('head', 'active', 'armor', 'armor-break');
     void hm.offsetWidth;
     hm.classList.add('active');
-    if (headshot || killed) hm.classList.add('head');
-    this.hitTimer = (headshot || killed) ? 0.24 : 0.14;
+    if (kind === 'armor-break') hm.classList.add('armor-break');
+    else if (kind === 'armor') hm.classList.add('armor');
+    else if (headshot || killed) hm.classList.add('head');
+    this.hitTimer = (headshot || killed || kind === 'armor-break') ? 0.26 : 0.14;
   }
 
   showKillScore(headshot = false) {
@@ -446,7 +496,7 @@ export class HUD {
 
     if (this.hitTimer > 0) {
       this.hitTimer -= dt;
-      if (this.hitTimer <= 0) this.el.hitmarker.classList.remove('active', 'head');
+      if (this.hitTimer <= 0) this.el.hitmarker.classList.remove('active', 'head', 'armor', 'armor-break');
     }
     if (this.killScoreTimer > 0) {
       this.killScoreTimer -= dt;

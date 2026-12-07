@@ -253,7 +253,7 @@ export class Enemy {
     this.isJuggernaut = role === 'juggernaut';
 
     const hpByRole = {
-      juggernaut: 440,
+      juggernaut: 240,
       heavy: 215,
       commander: 155,
       rpg: 110,
@@ -266,6 +266,11 @@ export class Enemy {
     };
     this.maxHp = hpByRole[role] || 100;
     this.hp = this.maxHp;
+    this.armorMax = this.isJuggernaut ? 260 : 0;
+    this.armor = this.armorMax;
+    this.armorBroken = !this.isJuggernaut;
+    this.lastHitWasArmor = false;
+    this.lastHitBrokeArmor = false;
     this.alive = true;
     this.surrendered = false;
     this.disposed = false;
@@ -402,20 +407,40 @@ export class Enemy {
 
   takeDamage(amount, hitDir = null, hitZone = 'thorax', weaponImpulse = 2.4) {
     if (!this.alive || this.disposed) return false;
-    this.hp -= amount;
-    if (!this.isJuggernaut) {
-      this.hitFlinch = 1.0;
-      this.suppressedTimer = Math.max(this.suppressedTimer, 0.95);
-      this.fireCooldown = Math.max(this.fireCooldown, hitZone === 'limb_arm' ? 0.52 : 0.28);
-      if (hitZone === 'limb_arm') {
+    this.lastHitWasArmor = false;
+    this.lastHitBrokeArmor = false;
+
+    if (this.isJuggernaut && this.armor > 0) {
+      // Po'lat Odam zirhi zarbani yutadi — bosh/vizorga otish zirhni tezroq yoradi!
+      this.lastHitWasArmor = true;
+      const armorDrain = hitZone === 'head' ? amount * 1.45 : amount * 0.95;
+      this.armor = Math.max(0, this.armor - armorDrain);
+      this.hp -= amount * 0.15;
+      if (this.armor <= 0 && !this.armorBroken) {
+        this.armorBroken = true;
+        this.lastHitBrokeArmor = true;
+        this.hitFlinch = 1.4;
+        this.fireCooldown = Math.max(this.fireCooldown, 1.35);
         this.burstLeft = 0;
-        this.aimFocus = Math.max(0.25, this.aimFocus - 0.35);
-      } else if (hitZone === 'limb_leg') {
-        this.legHitSlowTimer = Math.max(this.legHitSlowTimer, 1.9);
+        if (this.mesh?.userData?.glbVisor) this.mesh.userData.glbVisor.visible = false;
+      } else {
+        this.hitFlinch = hitZone === 'head' ? 0.50 : 0.14;
       }
     } else {
-      // Po'lat Odam (Juggernaut) zirhi oddiy o'qqa titramaydi, faqat boshiga tegsa biroz silkinadi
-      this.hitFlinch = hitZone === 'head' ? 0.55 : 0.14;
+      this.hp -= amount;
+      if (!this.isJuggernaut) {
+        this.hitFlinch = 1.0;
+        this.suppressedTimer = Math.max(this.suppressedTimer, 0.95);
+        this.fireCooldown = Math.max(this.fireCooldown, hitZone === 'limb_arm' ? 0.52 : 0.28);
+        if (hitZone === 'limb_arm') {
+          this.burstLeft = 0;
+          this.aimFocus = Math.max(0.25, this.aimFocus - 0.35);
+        } else if (hitZone === 'limb_leg') {
+          this.legHitSlowTimer = Math.max(this.legHitSlowTimer, 1.9);
+        }
+      } else {
+        this.hitFlinch = hitZone === 'head' ? 0.95 : 0.42;
+      }
     }
     this.detectedOnMapTimer = 12.0;
 

@@ -1479,6 +1479,50 @@ export class SoundEngine {
     }
   }
 
+  /** Po'lat Odam (Juggernaut) zirhiga urilish (metall ping) va zirh sinish (shatter) ovozi */
+  armorHitClang(pos = null, shattered = false) {
+    this.init();
+    if (!this.ctx || !this.master) return;
+    const now = this.ctx.currentTime;
+    const bus = this.buses?.sfx || this.master;
+
+    const ping = this.ctx.createOscillator();
+    const pg = this.ctx.createGain();
+    ping.type = 'triangle';
+    ping.frequency.setValueAtTime(shattered ? 2200 : 1780, now);
+    ping.frequency.exponentialRampToValueAtTime(shattered ? 420 : 880, now + (shattered ? 0.32 : 0.11));
+    pg.gain.setValueAtTime(shattered ? 0.34 : 0.18, now);
+    pg.gain.exponentialRampToValueAtTime(0.0001, now + (shattered ? 0.36 : 0.13));
+    ping.connect(pg).connect(bus);
+    ping.start(now);
+    ping.stop(now + (shattered ? 0.38 : 0.14));
+
+    if (shattered) {
+      // Og'ir po'lat plastina + vizor sinish zarbasi
+      const crunch = this.ctx.createOscillator();
+      const cg = this.ctx.createGain();
+      crunch.type = 'sawtooth';
+      crunch.frequency.setValueAtTime(340, now);
+      crunch.frequency.exponentialRampToValueAtTime(62, now + 0.42);
+      cg.gain.setValueAtTime(0.32, now);
+      cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.46);
+      crunch.connect(cg).connect(bus);
+      crunch.start(now);
+      crunch.stop(now + 0.48);
+
+      const glass = this.ctx.createOscillator();
+      const gg = this.ctx.createGain();
+      glass.type = 'sine';
+      glass.frequency.setValueAtTime(3650, now + 0.02);
+      glass.frequency.exponentialRampToValueAtTime(1450, now + 0.24);
+      gg.gain.setValueAtTime(0.18, now + 0.02);
+      gg.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+      glass.connect(gg).connect(bus);
+      glass.start(now + 0.02);
+      glass.stop(now + 0.28);
+    }
+  }
+
   /** MW3 uslubidagi dahshatli "Po'lat Odam" (Juggernaut) kirib kelish vahimali musiqa zarbasi */
   juggernautSting() {
     this.init();

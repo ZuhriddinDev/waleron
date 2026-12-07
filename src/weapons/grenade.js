@@ -213,6 +213,41 @@ export class GrenadeSystem {
     });
   }
 
+  /** Eng yaqin tirik (portlamagan) frag granatasini qaytaradi (HUD xavf indikatori va qaytarib otish uchun) */
+  getNearestLiveFrag(pos, maxDist = 11.5) {
+    let best = null;
+    let bestDist = maxDist;
+    for (let i = 0; i < this.active.length; i++) {
+      const g = this.active[i];
+      if (!g || g.kind !== 'frag' || g.fuse <= 0) continue;
+      const d = g.mesh.position.distanceTo(pos);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { grenade: g, dist: d, pos: g.mesh.position };
+      }
+    }
+    return best;
+  }
+
+  /** Call of Duty Throwback: oyoq ostidagi granatani olib dushman tomonga qaytarib otish! */
+  tryThrowbackGrenade(playerPos, aimDir, colliders = null, maxDist = 2.95) {
+    const found = this.getNearestLiveFrag(playerPos, maxDist);
+    if (!found) return false;
+    const g = found.grenade;
+    g.fromEnemy = false;
+    g.thrownBack = true;
+    g.fuse = Math.max(1.35, Math.min(2.15, g.fuse + 0.55));
+    const dir = aimDir.clone().normalize();
+    const nearWall = colliders && raycastWorld(playerPos, dir, 0.7, colliders, false);
+    g.mesh.position.set(playerPos.x, playerPos.y + 1.45, playerPos.z)
+      .addScaledVector(dir, nearWall ? 0.1 : 0.55);
+    g.vel.copy(dir).multiplyScalar(21.5);
+    g.vel.y += 4.6;
+    sound.weaponPickup?.();
+    sound.grenadePin?.();
+    return true;
+  }
+
   /** Tutun buluti (smoke) ikki nuqta orasidagi ko'rish chizig'ini to'sayotganini tekshiradi */
   isLineBlockedBySmoke(a, b) {
     if (!this.smokeClouds || this.smokeClouds.length === 0) return false;
@@ -384,7 +419,7 @@ export class GrenadeSystem {
         } else {
           this.particles.spawnExplosion(pos, 1.15, 'grenade');
           sound.explosion(pos);
-          onDetonate?.(pos, 9.8, 165);
+          onDetonate?.(pos, 9.8, 165, g.thrownBack ? 'throwback' : (g.fromEnemy ? 'enemy_frag' : 'frag'));
         }
       }
     }

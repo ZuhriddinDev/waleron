@@ -820,18 +820,29 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     const dmg = weapon.damage * zoneMul * distMul * penScale;
     const killed = closestEnemy.takeDamage(dmg, effectiveDir, closestHit.zone || (closestHit.headshot ? 'head' : 'thorax'), balSpec.impulse);
 
-    hud.triggerHitmarker(closestHit.headshot, killed);
-    if (!isExtraPellet) {
-      if (killed) {
-        sound.killConfirm(closestHit.headshot);
-        hud.showKillScore(closestHit.headshot);
-      } else {
-        sound.hitmarker(closestHit.headshot);
+    if (closestEnemy.lastHitBrokeArmor) {
+      hud.triggerHitmarker(false, false, 'armor-break');
+      sound.armorHitClang?.(hitPoint, true);
+      particles.spawnArmorSparks(hitPoint, true);
+      hud.showToast('✦ PO‘LAT ODAM ZIRHI SINDI — BOSHIGA OTING!');
+    } else if (closestEnemy.lastHitWasArmor) {
+      hud.triggerHitmarker(false, false, 'armor');
+      if (!isExtraPellet) sound.armorHitClang?.(hitPoint, false);
+      particles.spawnArmorSparks(hitPoint, false);
+    } else {
+      hud.triggerHitmarker(closestHit.headshot, killed);
+      if (!isExtraPellet) {
+        if (killed) {
+          sound.killConfirm(closestHit.headshot);
+          hud.showKillScore(closestHit.headshot);
+        } else {
+          sound.hitmarker(closestHit.headshot);
+        }
       }
-    }
-    particles.spawnBlood(hitPoint, closestHit.headshot);
-    if ((closestEnemy.role === 'heavy' && !closestHit.headshot) || (closestHit.headshot && closestEnemy.role === 'heavy')) {
-      particles.spawnImpact(hitPoint, 'metal');
+      particles.spawnBlood(hitPoint, closestHit.headshot);
+      if (closestEnemy.role === 'heavy') {
+        particles.spawnImpact(hitPoint, 'metal');
+      }
     }
     particles.spawnTracer(_muzzleWorld, hitPoint, tracerColor, tracerSpeed, tracerWidth);
 
@@ -1133,6 +1144,16 @@ function gameLoop(now) {
         fireDelta: Math.min(elapsedMs / 1000, 0.16),
         movementDelta: Math.min(elapsedMs / 1000, 0.10),
         onPlayerShot: handlePlayerShot,
+        onTryThrowbackGrenade: () => {
+          const aimDir = player.getAimDirection();
+          const threwEnemy = activeMission.enemyRockets?.tryThrowbackGrenade?.(player.pos, aimDir, activeMission.colliders);
+          const threwOwn = !threwEnemy && grenades.tryThrowbackGrenade(player.pos, aimDir, activeMission.colliders);
+          if (threwEnemy || threwOwn) {
+            hud.showToast('✦ GRANATA QAYTARIB OTILDI!');
+            return true;
+          }
+          return false;
+        },
         onFireModeChanged: (mode) => hud.showToast(`O‘T OCHISH REJIMI: ${mode === 'SINGLE' ? 'YAKKA (ANIQ)' : 'AVTOMATIK'}`),
         onArmorFeedback: (status, left) => {
           if (status === 'used') {
@@ -1208,6 +1229,12 @@ function gameLoop(now) {
     sound.updateListener(activeCam.position, player.yaw);
     sound.updateGeneratorHum();
     hud.update(dt, player, activeCam === activeMission.sightCamera ? activeMission.vehicles.controlled : null);
+    const nearEnemyFrag = activeMission.enemyRockets?.getNearestLiveFrag?.(player.pos, 11.5);
+    const nearOwnFrag = grenades.getNearestLiveFrag(player.pos, 11.5);
+    const nearestFrag = (nearEnemyFrag && nearOwnFrag)
+      ? (nearEnemyFrag.dist <= nearOwnFrag.dist ? nearEnemyFrag : nearOwnFrag)
+      : (nearEnemyFrag || nearOwnFrag);
+    hud.updateGrenadeDanger(player, !inVehicle && !inCutscene ? nearestFrag : null);
     if (!input.locked && !inCutscene) {
       hud.setInteractPrompt('[SICHQONCHA CHAP TUGMASINI BOSING] — NISHON VA HARAKATNI YOQISH');
     }
