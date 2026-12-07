@@ -9,7 +9,7 @@ function buildAllyModel(memberId = 'temur', role = 'leader', suppressed = false)
     return buildAnatomicalSoldier({ role: 'ali', weaponId: 'sr3m', cacheKey: 'waleron_v4_ally_ali' });
   }
   if (memberId === 'siroj') {
-    return buildAnatomicalSoldier({ role: 'siroj', weaponId: 'svd', cacheKey: 'waleron_v4_ally_siroj_svd' });
+    return buildAnatomicalSoldier({ role: 'siroj', weaponId: 'pkp', cacheKey: 'waleron_v4_ally_siroj_pkp' });
   }
   const rigRole = role === 'heavy' ? 'ally_heavy' : role === 'leader' ? 'ally_leader' : 'ally_assault';
   const wep = role === 'heavy' ? 'pkp' : role === 'sniper' ? 'svd' : suppressed ? 'sr3m' : 'ak74';
@@ -86,7 +86,7 @@ export class SquadSystem {
       if (includeAli) {
         roster.push({ id: 'ali', name: 'Kapitan Ali', role: 'leader', offset: new THREE.Vector3(-2.8, 0, -3.2) });
       }
-      roster.push({ id: 'siroj', name: "Siroj Po'latov", role: 'sniper', offset: new THREE.Vector3(3.8, 0, -1.4) });
+      roster.push({ id: 'siroj', name: "Siroj Po'latov", role: 'heavy', offset: new THREE.Vector3(3.8, 0, -1.4) });
     } else {
       roster = [
         { id: 'temur', name: 'Kapitan Temur', role: 'leader', offset: new THREE.Vector3(-2.4, 0, -2.6) },
@@ -132,7 +132,7 @@ export class SquadSystem {
     if (this.members.some((m) => m.id === id)) return;
     const p = worldPos.clone();
     p.y = getTerrainHeight(p.x, p.z);
-    const role = id === 'siroj' ? 'sniper' : 'leader';
+    const role = id === 'siroj' ? 'heavy' : 'leader';
     const name = id === 'siroj' ? "Siroj Po'latov" : 'Kapitan Ali';
     const mesh = buildAllyModel(id, role, false);
     mesh.position.copy(p);
@@ -377,9 +377,9 @@ export class SquadSystem {
         if (this.rosterType === 'oper707') {
           const eRole = String(targetEnemy.role || targetEnemy.weaponId || '').toLowerCase();
           if (eRole.includes('sniper') || eRole.includes('orsis')) {
-            this.hud.showRadio("Siroj Po'latov", '"Tarpeda, tepada dushman mergani! Optikamda ushladim!"', 3.8);
+            this.hud.showRadio("Siroj Po'latov", '"Tarpeda, tepada dushman mergani! Pulemyotim bilan boshini ko‘tartirmayman!"', 3.8);
           } else if (eRole.includes('rpg')) {
-            this.hud.showRadio("Siroj Po'latov", '"Diqqat, RPG hisobi! Uni men olaman, panaga o‘t!"', 3.8);
+            this.hud.showRadio("Siroj Po'latov", '"Diqqat, RPG hisobi! Uni PKP bilan bostirib turaman, panaga o‘t!"', 3.8);
           } else {
             this.hud.showRadio("Siroj Po'latov", '"Tarpeda, oldinda qurolli guruh! Masofani ushlanglar!"', 3.6);
           }
@@ -405,26 +405,36 @@ export class SquadSystem {
           m.marchTimer = 0.18;
         }
         goal.copy(m.marchGoal);
-      } else if (m.role === 'sniper' && targetEnemy && this.order !== 'ATTACK') {
-        // Siroj o'yinchining ketidan ko'r-ko'rona chopib yurmaydi — u balandroq qanot nuqtada tizzalab snayperlik qiladi!
+      } else if ((m.role === 'sniper' || m.role === 'heavy') && targetEnemy && this.order !== 'ATTACK') {
+        // Siroj (PKP pulemyotchi) dushmanni bostirib turish uchun qanotdagi mustahkam pozitsiya / panani egallaydi!
         if (!m.overwatchPos || m.overwatchTimer <= 0 || m.overwatchPos.distanceTo(player.pos) > 22) {
           const rightX = Math.cos(player.yaw);
           const rightZ = -Math.sin(player.yaw);
           const fwdX = -Math.sin(player.yaw);
           const fwdZ = -Math.cos(player.yaw);
           let bestOw = null;
-          let bestH = -999;
-          for (const side of [4.8, -4.8, 6.4, -6.4]) {
-            const cx = player.pos.x + rightX * side + fwdX * (-2.2);
-            const cz = player.pos.z + rightZ * side + fwdZ * (-2.2);
+          let bestScore = -999;
+          for (const side of [4.6, -4.6, 6.2, -6.2]) {
+            const cx = player.pos.x + rightX * side + fwdX * (-1.8);
+            const cz = player.pos.z + rightZ * side + fwdZ * (-1.8);
             const cy = getTerrainHeight(cx, cz);
-            if (cy > bestH) {
-              bestH = cy;
+            // Yaqin atrofda pana (cover) bo'lsa qo'shimcha ball!
+            let coverBonus = 0;
+            for (let ci = 0; ci < colliders.length; ci++) {
+              const b = colliders[ci];
+              if (!b || b.noSolid || b.broken) continue;
+              const bx = (b.minx + b.maxx) * 0.5;
+              const bz = (b.minz + b.maxz) * 0.5;
+              if (Math.hypot(cx - bx, cz - bz) < 3.6) { coverBonus = 2.5; break; }
+            }
+            const score = cy + coverBonus;
+            if (score > bestScore) {
+              bestScore = score;
               bestOw = new THREE.Vector3(cx, cy, cz);
             }
           }
           m.overwatchPos = bestOw || m.pos.clone();
-          m.overwatchTimer = 5.5;
+          m.overwatchTimer = 5.0;
         }
         goal.copy(m.overwatchPos);
       } else {
@@ -515,24 +525,30 @@ export class SquadSystem {
       m.fireCd -= dt;
       if (targetEnemy && !this.stealthHoldFire && m.recoverTimer <= 0 && m.reloadCd <= 0 && m.fireCd <= 0) {
         if (m.burstLeft <= 0) {
-          m.burstLeft = m.role === 'sniper' ? 1 : m.role === 'heavy' ? 5 : 3;
+          m.burstLeft = m.role === 'sniper' ? 1 : m.role === 'heavy' ? 6 : 3;
         }
         this._allyShoot(m, targetEnemy, onAllyKilledEnemy, colliders);
+        // Sirojning PKP pulemyoti dushmanni haqiqatdan bostiradi (suppression -> dushman panaga qochadi!)
+        if (m.role === 'heavy' && targetEnemy.alive && !targetEnemy.isJuggernaut) {
+          targetEnemy.suppressedTimer = Math.max(targetEnemy.suppressedTimer || 0, 1.85);
+        }
         m.burstLeft--;
         m.roundsFired++;
-        const magCap = m.role === 'sniper' ? 10 : 26;
+        const magCap = m.role === 'sniper' ? 10 : m.role === 'heavy' ? 80 : 28;
         if (m.roundsFired >= magCap) {
           m.roundsFired = 0;
-          m.reloadCd = 2.0;
-        } else if (m.role === 'sniper' && !m.wounded && this.chatterCooldown <= 0 && Math.random() < 0.12) {
+          m.reloadCd = m.role === 'heavy' ? 2.6 : 2.0;
+        } else if (m.id === 'siroj' && !m.wounded && this.chatterCooldown <= 0 && Math.random() < 0.10) {
           this.chatterCooldown = 16;
-          this.hud.showRadio("Siroj Po'latov", '"Yuqori nuqtani tozalayapman, Tarpeda, oldinga siljiyver!"', 3.6);
+          this.hud.showRadio("Siroj Po'latov", '"PKP bilan bostirib turaman, Tarpeda — qanotdan olg‘a silji!"', 3.6);
         } else if (m.id === 'ali' && !m.wounded && this.chatterCooldown <= 0 && Math.random() < 0.08) {
           this.chatterCooldown = 16;
           this.hud.showRadio('Kapitan Ali', '"OPER 707, qanotlardan siqib boringlar — to‘xtamang!"', 3.6);
         }
         if (m.role === 'sniper') {
           m.fireCd = m.burstLeft > 0 ? 0.38 : (1.45 + Math.random() * 0.65);
+        } else if (m.role === 'heavy') {
+          m.fireCd = m.burstLeft > 0 ? 0.095 : (m.wounded ? 1.5 : 0.72 + Math.random() * 0.65);
         } else {
           m.fireCd = m.burstLeft > 0 ? 0.11 : (m.wounded ? 1.6 : 0.75 + Math.random() * 0.85);
         }

@@ -393,9 +393,27 @@ export function buildAaaTacticalArena(root, colliders, partNum) {
     addBox(cfg.wallMat, wallX, y + 1.45, fl.z - fl.len * 0.28, 0.62, 2.9, segLen, true);
     // Tuynuk ichida past pana (deraza / o't ochish uyasi)
     addBox('sandbag', wallX, y + 0.54, fl.z, 0.72, 1.08, fl.len * 0.22, true);
-    // Flank yo'lagi ichidagi taktik yashik/pana
-    addBox('wood', cx + s * (fl.offset + 0.6), y + 0.62, fl.z + 2.4, 1.6, 1.24, 1.4, true);
-    addBox('wood', cx + s * (fl.offset + 0.2), y + 0.56, fl.z - 3.2, 1.4, 1.12, 1.8, true);
+    // Flank yo'lagi ichidagi o'qdan parchalanadigan (Destructible!) yog'och yashiklar
+    const crateMat = new THREE.MeshStandardMaterial({
+      color: PALETTES.wood.color,
+      map: (envPBR.wood?.() || pbr.woodTextures(1, 1))?.map || null,
+      roughness: 0.84,
+      metalness: 0.04,
+    });
+    for (const [ox, oz, cw, ch, cd] of [[0.6, 2.4, 1.5, 1.18, 1.35], [0.2, -3.2, 1.35, 1.08, 1.65]]) {
+      const cxPos = cx + s * (fl.offset + ox);
+      const czPos = fl.z + oz;
+      const cyPos = y + ch * 0.5;
+      const crateMesh = new THREE.Mesh(new THREE.BoxGeometry(cw, ch, cd), crateMat);
+      crateMesh.position.set(cxPos, cyPos, czPos);
+      crateMesh.castShadow = true;
+      crateMesh.receiveShadow = true;
+      group.add(crateMesh);
+      const col = makeBoxCollider(cxPos, cyPos, czPos, cw, ch, cd, 'wood', crateMesh);
+      col.destructible = true;
+      col.hp = 68;
+      colliders.push(col);
+    }
   }
 
   // 4. KO'CHA USTIDAN O'TUVCHI OSMA KO'PRIKLAR / ARKALAR (Overhead Bridges & Gantries, +4.8m balandlik!)

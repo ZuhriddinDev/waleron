@@ -858,6 +858,29 @@ function handlePlayerShot(origin, dir, weapon, isExtraPellet = false) {
     if (!isExtraPellet) sound.bulletImpact(worldHit.point, worldHit.tag);
     particles.spawnTracer(_muzzleWorld, worldHit.point, tracerColor, tracerSpeed, tracerWidth);
 
+    // Vayron bo'luvchi yog'och yashik va to'siqlar (Destructible Props)
+    const wCol = worldHit.collider;
+    if (wCol?.destructible && !wCol.broken) {
+      wCol.hp = (wCol.hp ?? 70) - weapon.damage;
+      if (wCol.hp <= 0) {
+        wCol.broken = true;
+        wCol.noSolid = true;
+        wCol.noShoot = true;
+        if (wCol.mesh) wCol.mesh.visible = false;
+        sound.woodBreak?.(worldHit.point);
+        for (let sp = 0; sp < 14; sp++) {
+          particles.spawnOne({
+            pos: worldHit.point,
+            vel: new THREE.Vector3((Math.random() - 0.5) * 6.4, 1.4 + Math.random() * 4.2, (Math.random() - 0.5) * 6.4),
+            life: 0.45 + Math.random() * 0.35,
+            size: 0.068,
+            grav: 17,
+            color: sp % 2 === 0 ? 0x8b6239 : 0x5c3d22,
+          });
+        }
+      }
+    }
+
     if (worldHit.collider?.shootableLight?.shatter?.()) {
       particles.spawnImpact(worldHit.point, 'glass', worldHit.collider);
       sound.bulletImpact(worldHit.point, 'glass');

@@ -2,8 +2,8 @@ import { getCamoTexture } from '../entities/operatorCamo.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-const rightElbow = new THREE.Vector3(0.21, -0.33, 0.46);
-const leftElbow = new THREE.Vector3(-0.25, -0.33, 0.43);
+const rightElbow = new THREE.Vector3(0.16, -0.26, 0.36);
+const leftElbow = new THREE.Vector3(-0.21, -0.26, 0.34);
 const limbDirection = new THREE.Vector3();
 const limbAxis = new THREE.Vector3(0, 0, 1);
 import { assets } from '../engine/assets.js';
@@ -923,6 +923,8 @@ export class FirstPersonWeapons {
             const supExtra = targetGroup.userData?.suppressor?.visible ? -0.14 : 0;
             const barrelY = THREE.MathUtils.clamp(gBox.min.y + (gBox.max.y - gBox.min.y) * 0.62, -0.015, 0.048);
             muzzle.position.set(0, barrelY, gBox.min.z - 0.012 + supExtra);
+            // GLB qurolning aniq pritsel balandligi — ADS (metkalab otish) aynan ekran markaziga tushadi!
+            targetGroup.userData.sightY = THREE.MathUtils.clamp(gBox.max.y - 0.008, 0.046, 0.108);
           }
         }
         if (id === 'rpg') {
@@ -1336,44 +1338,41 @@ export class FirstPersonWeapons {
     const left = this.lHand.position;
     const isPistol = id === 'pm';
     const rPos = isPistol
-      ? right.set(0, -0.052, 0.016)
+      ? right.set(0.006, -0.050, 0.018)
       : id === 'rpg'
-        ? right.set(0, -0.072, -0.08)
-        : right.set(0, -0.072, 0.052);
+        ? right.set(0.010, -0.068, -0.075)
+        : right.set(0.008, -0.068, 0.048);
 
-    const baseZ = (id === 'svd' || id === 'sniper' || id === 'pkm' || id === 'pkp' || id === 'orsis' || id === 'shotgun') ? -0.30 : (id === 'aksu' || id === 'vityaz' || id === 'sr3m') ? -0.19 : -0.25;
+    const baseZ = (id === 'svd' || id === 'sniper' || id === 'pkm' || id === 'pkp' || id === 'orsis' || id === 'shotgun')
+      ? -0.29
+      : (id === 'aksu' || id === 'vityaz' || id === 'sr3m')
+        ? -0.19
+        : -0.24;
     const lPos = isPistol
-      ? left.set(-0.012, -0.058 - magDrop * 0.18, 0.022)
+      ? left.set(-0.012, -0.054 - magDrop * 0.16, 0.022 - boltReach * 0.08)
       : id === 'rpg'
-        ? left.set(-0.012, -0.065 - magDrop * 0.18, -0.26 - magDrop * 0.16)
+        ? left.set(-0.010, -0.062 - magDrop * 0.16, -0.25 - magDrop * 0.14)
         : left.set(
-            -0.014 - magDrop * 0.02 + boltReach * 0.045,
-            -0.030 - magDrop * 0.22 + boltReach * 0.05,
-            baseZ + magDrop * 0.12 + boltReach * 0.17
+            -0.010 - magDrop * 0.015 + boltReach * 0.040,
+            -0.036 - magDrop * 0.20 + boltReach * 0.055,
+            baseZ + magDrop * 0.11 + boltReach * 0.16
           );
-
-    // The GLB replaces the weapon only. Keep its separate hands in the same viewmodel.
-    rPos.x += isPistol ? 0.016 : 0.021;
-    if (this.current.mesh.userData.hasGLB) {
-      rPos.y -= 0.015;
-      lPos.x -= isPistol ? 0.01 : 0.025;
-      lPos.y -= 0.018;
-      if (id === 'orsis' || id === 'pkp') lPos.z -= 0.045;
-    }
 
     const grip = this.current.mesh.userData.supportGrip;
     const contact = (1 - magDrop) * (1 - boltReach);
     if (grip && !isPistol) {
-      lPos.x += (grip.x - 0.018 - lPos.x) * contact;
-      lPos.y += (grip.y - 0.055 - lPos.y) * contact;
-      lPos.z += (grip.z + 0.018 - lPos.z) * contact;
-    } else if (isPistol) {
-      lPos.x = rPos.x - 0.033;
-      lPos.z = rPos.z + 0.012 - boltReach * 0.10;
+      lPos.x += (grip.x - 0.010 - lPos.x) * contact;
+      lPos.y += (grip.y - 0.046 - lPos.y) * contact;
+      lPos.z += (grip.z + 0.012 - lPos.z) * contact;
     }
-    this.rHand.rotation.set(isPistol ? 0.55 : 0.69, -0.16, 0.75);
-    this.lHand.rotation.set(0.28 - magDrop * 0.48, 0.40 + boltReach * 0.25,
-      isPistol ? -0.92 : grip ? -0.85 : -1.25);
+
+    // Tabiiy, sinmagan bilak va kaft burchaklari (o'ng qo'l dastada, chap qo'l tirsak/handguard ostida!)
+    this.rHand.rotation.set(isPistol ? 0.18 : 0.22, -0.08, 0.14);
+    this.lHand.rotation.set(
+      0.14 - magDrop * 0.32 + boltReach * 0.12,
+      0.18 + boltReach * 0.20,
+      isPistol ? -0.35 : -0.44
+    );
     this._limbBetween(this.rArm, rPos, rightElbow);
     this._limbBetween(this.lArm, lPos, leftElbow);
   }
@@ -1602,13 +1601,13 @@ export class FirstPersonWeapons {
 
     w.adsPos.y = -(w.mesh.userData.sightY ?? -w.adsPos.y);
     this.holder.position.lerpVectors(w.hipPos, w.adsPos, this.adsT);
-    // MW2019 High-Ready Taktik Sprint + Slide Canted Aim
+    // MW2019 High-Ready Taktik Sprint + Slide Canted Aim + Barqaror ADS
     this.holder.position.x += bobX + this.swayX + this.sprintT * 0.045 - this.slideT * 0.045;
     this.holder.position.y += bobY + breath + this.swayY - this.switchT * 0.26 - this.sprintT * 0.075 - this.slideT * 0.025;
-    this.holder.position.z += this.kickZ * (1 - this.adsT * 0.42) - this.sprintT * 0.047;
+    this.holder.position.z += this.kickZ * (1 - this.adsT * 0.68) - this.sprintT * 0.047;
 
     const hipWeight = 1 - this.adsT;
-    let rx = this.kickPitch * (1 - this.adsT * 0.45) + this.swayY * 1.4 - this.switchT * 0.65 + this.sprintT * 0.22;
+    let rx = this.kickPitch * (1 - this.adsT * 0.68) + this.swayY * 1.4 - this.switchT * 0.65 + this.sprintT * 0.22;
     let ry = 0.032 * hipWeight + this.swayX * 1.6 + this.sprintT * 0.24 - this.slideT * 0.08;
     let rz = -0.022 * hipWeight - this.swayX * 0.95 + this.kickRoll + this.sprintT * 0.16 + this.slideT * 0.34 + bobX * 1.6;
 

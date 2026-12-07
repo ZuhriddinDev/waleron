@@ -1134,7 +1134,8 @@ export class Enemy {
     }
 
     const speed = Math.hypot(moveX, moveZ);
-    this.walkPhase += dt * (2.2 + speed * 2.5);
+    // Realistik insoniy qadam chastotasi (multfilmdek tez oyoq silkitish yo'q!)
+    if (speed > 0.18) this.walkPhase += dt * Math.min(10.5, speed * 1.95);
     const hDistAim = Math.max(1.5, Math.hypot(dx, dz));
     const aimPitch = (this.state === 'COMBAT' && canSeeFromPeek)
       ? THREE.MathUtils.clamp(Math.atan2((targetPos.y + 1.32) - (this.pos.y + 1.42), hDistAim), -0.55, 0.55)
@@ -1279,6 +1280,23 @@ export class Enemy {
         _endPt.copy(_rayStart).addScaledVector(_shotDir, tPlayerHit);
         const finalDmg = Math.max(1, Math.round(this.wepSpec.damage * ballistic.damageScale));
         callbacks?.onHitPlayer?.(finalDmg, this.pos);
+      } else if (targetIsPlayer && p === 0 && player.alive) {
+        // Boshingiz yonidan o'q uchib o'tsa — supersonic "Snap / Whiz" ovozi va yengil kamera silkinishi!
+        const toCamX = player.camera.position.x - _rayStart.x;
+        const toCamY = player.camera.position.y - _rayStart.y;
+        const toCamZ = player.camera.position.z - _rayStart.z;
+        const proj = toCamX * _shotDir.x + toCamY * _shotDir.y + toCamZ * _shotDir.z;
+        if (proj > 1.0 && proj < maxRange) {
+          const px = _rayStart.x + _shotDir.x * proj - player.camera.position.x;
+          const py = _rayStart.y + _shotDir.y * proj - player.camera.position.y;
+          const pz = _rayStart.z + _shotDir.z * proj - player.camera.position.z;
+          const passDistSq = px * px + py * py + pz * pz;
+          if (passDistSq < 2.35 * 2.35) {
+            const isHeavy = this.weaponId === 'pkp' || this.weaponId === 'pkm' || this.weaponId === 'orsis' || this.weaponId === 'svd';
+            sound.bulletWhizSnap?.(player.camera.position, isHeavy);
+            player.addShake?.(isHeavy ? 0.08 : 0.042);
+          }
+        }
       } else if (!targetIsPlayer && p === 0) {
         callbacks?.onSuppressSquad?.();
       }
@@ -1332,6 +1350,20 @@ export class Enemy {
       _endPt.copy(_muzzle).addScaledVector(_shotDir, tPlayerHit);
       const finalDmg = Math.max(1, Math.round(this.wepSpec.damage * ballistic.damageScale));
       callbacks?.onHitPlayer?.(finalDmg, this.pos);
+    } else if (targetIsPlayer && player.alive) {
+      const toCamX = player.camera.position.x - _muzzle.x;
+      const toCamY = player.camera.position.y - _muzzle.y;
+      const toCamZ = player.camera.position.z - _muzzle.z;
+      const proj = toCamX * _shotDir.x + toCamY * _shotDir.y + toCamZ * _shotDir.z;
+      if (proj > 1.0 && proj < maxRange) {
+        const px = _muzzle.x + _shotDir.x * proj - player.camera.position.x;
+        const py = _muzzle.y + _shotDir.y * proj - player.camera.position.y;
+        const pz = _muzzle.z + _shotDir.z * proj - player.camera.position.z;
+        if (px * px + py * py + pz * pz < 3.0 * 3.0) {
+          sound.bulletWhizSnap?.(player.camera.position, true);
+          player.addShake?.(0.11);
+        }
+      }
     }
     particles?.spawnTracer?.(_muzzle, _endPt, this.wepSpec.tracerColor, this.wepSpec.tracerSpeed, this.wepSpec.tracerWidth);
   }

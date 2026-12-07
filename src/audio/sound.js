@@ -1539,6 +1539,29 @@ export class SoundEngine {
     }
   }
 
+  /** O'q o'yinchi boshi yonidan uchib o'tganda supersonic "Snap / Whiz" ovozi */
+  bulletWhizSnap(pos = null, isHeavy = false) {
+    if (!this.ctx || !this.master) return;
+    const nowMs = performance.now();
+    if (this._lastWhizAt && nowMs - this._lastWhizAt < 160) return;
+    this._lastWhizAt = nowMs;
+
+    const out = this._spatialOut(pos, isHeavy ? 0.62 : 0.44);
+    // 1. O'tkir supersonic chirsillash ("SNAP!")
+    this._burstNoise(out, isHeavy ? 2600 : 3400, 1.8, 0.042, 0.65, 'bandpass', 0);
+    // 2. Havo yorish Doppler "VIZZZ" to'lqini
+    this._tone(out, isHeavy ? 680 : 940, isHeavy ? 180 : 260, 0.13, 0.36, 'triangle', 0.015);
+  }
+
+  /** Yog'och quti / to'siq o'qdan parchalanganda sinish ovozi */
+  woodBreak(pos = null) {
+    if (!this.ctx || !this.master) return;
+    const out = this._spatialOut(pos, 0.65);
+    this._burstNoise(out, 950, 1.2, 0.14, 0.72, 'bandpass', 0);
+    this._tone(out, 210, 72, 0.16, 0.58, 'sawtooth', 0.01);
+    this._burstNoise(out, 1950, 1.8, 0.10, 0.45, 'highpass', 0.06);
+  }
+
   /** Po'lat Odam (Juggernaut) zirhiga urilish (metall ping) va zirh sinish (shatter) ovozi */
   armorHitClang(pos = null, shattered = false) {
     this.init();

@@ -41,6 +41,7 @@ export class Player {
     this.lastVelX = 0;
     this.lastVelY = 0;
     this.crouched = false;
+    this.prone = false;
     this.sprinting = false;
     this.eyeHeight = 1.65;
     this.currentFov = 75;
@@ -88,6 +89,7 @@ export class Player {
     this.alive = true;
     this.timeSinceHit = 10;
     this.crouched = false;
+    this.prone = false;
     this.sprinting = false;
     this.eyeHeight = 1.65;
     this.currentFov = this.baseFov || 75;
@@ -127,6 +129,7 @@ export class Player {
     this.hp = 100;
     this.timeSinceHit = 10;
     this.crouched = false;
+    this.prone = false;
     this.sprinting = false;
     this.sliding = false;
     this.slideTimer = 0;
@@ -292,15 +295,25 @@ export class Player {
     const str = (inp.isDown(kb.moveRight) ? 1 : 0) - (inp.isDown(kb.moveLeft) ? 1 : 0);
     const crouchHeld = inp.isDown(kb.crouch) || inp.isDown('ControlLeft') || inp.isDown('ControlRight');
     const crouchPressed = inp.wasPressed(kb.crouch) || inp.wasPressed('ControlLeft') || inp.wasPressed('ControlRight');
+    const pronePressed = inp.wasPressed('KeyZ');
 
     if (this.slideCooldown > 0) this.slideCooldown -= dt;
     if (this.slideTimer > 0) this.slideTimer = Math.max(0, this.slideTimer - dt);
 
+    if (pronePressed && this.onGround && !this.sliding) {
+      this.prone = !this.prone;
+      sound.footstep(false);
+    }
+    if (crouchPressed && this.prone) this.prone = false;
+    if (inp.wasPressed(kb.jump) && this.prone) this.prone = false;
+
     const adsWanted = inp.isMouseDown(2);
     const wantSprint = inp.isDown(kb.sprint) && fwd > 0 && !crouchHeld && !adsWanted && !inp.isMouseDown(0) && !this.weapons.isReloading && this.slideTimer <= 0;
+    if (wantSprint && this.prone) this.prone = false;
 
     // Yugurish paytida [C] bosilsa — Call of Duty Taktik Sirpanish (Slide)!
     if (crouchPressed && this.sprinting && this.onGround && this.slideCooldown <= 0) {
+      this.prone = false;
       this.slideTimer = 0.56;
       this.slideCooldown = 0.95;
       this.slideDir.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).normalize();
@@ -308,14 +321,14 @@ export class Player {
     }
 
     this.sliding = this.slideTimer > 0;
-    const blockedOverhead = this.crouched && colliders.some((box) =>
+    const blockedOverhead = (this.crouched || this.prone) && colliders.some((box) =>
       !box.noSolid && !box.broken &&
       this.pos.x + 0.38 > box.minx && this.pos.x - 0.38 < box.maxx &&
       this.pos.z + 0.38 > box.minz && this.pos.z - 0.38 < box.maxz &&
       this.pos.y + 1.75 > box.miny && this.pos.y + 1.15 < box.maxy
     );
-    this.crouched = crouchHeld || this.sliding || blockedOverhead;
-    this.sprinting = wantSprint && !this.crouched;
+    this.crouched = !this.prone && (crouchHeld || this.sliding || blockedOverhead);
+    this.sprinting = wantSprint && !this.crouched && !this.prone;
 
     let mx = -Math.sin(this.yaw) * fwd + Math.cos(this.yaw) * str;
     let mz = -Math.cos(this.yaw) * fwd - Math.sin(this.yaw) * str;
@@ -328,6 +341,8 @@ export class Player {
       topSpeed = 3.2 + slideT * 7.6;
       mx = this.slideDir.x;
       mz = this.slideDir.z;
+    } else if (this.prone) {
+      topSpeed = 1.75;
     } else if (this.sprinting) {
       topSpeed = 7.35;
     } else if (this.crouched) {
@@ -336,14 +351,14 @@ export class Player {
     if (this.weapons.adsT > 0.3 && !this.sliding) topSpeed *= 0.68;
     if (this.adrenalineTimer > 0) topSpeed *= 1.12;
 
-    if (this.onGround && inp.wasPressed(kb.jump) && !this.crouched) {
+    if (this.onGround && inp.wasPressed(kb.jump) && !this.crouched && !this.prone) {
       this.vel.y = 7.4;
       this.onGround = false;
       sound.footstep(true);
     }
 
     this.wasOnGround = this.onGround;
-    const bodyH = this.crouched ? 1.15 : 1.75;
+    const bodyH = this.prone ? 0.68 : this.crouched ? 1.15 : 1.75;
     const movementDelta = callbacks.movementDelta ?? dt;
     const steps = Math.max(1, Math.ceil(movementDelta * 60));
     const stepTime = movementDelta / steps;
@@ -440,7 +455,8 @@ export class Player {
         this.consecutiveShots = (this.consecutiveShots || 0) + 1;
 
         const adsMul = 1 - this.weapons.adsT * 0.44;
-        const crouchMul = this.crouched ? 0.68 : 1.0;
+        // Yotib otish (Prone [Z]) snayper va pulemyot tepkisini 50% kamaytiradi!
+        const crouchMul = this.prone ? 0.50 : this.crouched ? 0.68 : 1.0;
         const singleMul = (fired.canToggleFireMode && fired.fireMode === 'SINGLE') ? 0.58 : 1.0;
 
         // Dastlabki 1-2 o'q juda barqaror (taktik yakka/qisqa navbat mukofotlanadi!), uzun navbatda tepki va tebranish kuchayadi
@@ -493,7 +509,7 @@ export class Player {
     const headBobOffset = this.headBob && this.onGround && hSpeed > 0.6
       ? Math.sin(this.weapons.bobPhase * 0.5) * 0.022 * Math.min(1.2, hSpeed / 5.0) * (1 - this.weapons.adsT * 0.8)
       : 0;
-    const targetEye = (this.sliding ? 0.84 : this.crouched ? 1.06 : 1.65) - this.landDip;
+    const targetEye = (this.prone ? 0.54 : this.sliding ? 0.84 : this.crouched ? 1.06 : 1.65) - this.landDip;
     this.eyeHeight += (targetEye - this.eyeHeight) * (1 - Math.exp(-14 * dt));
 
     const baseFov = this.baseFov || 75;

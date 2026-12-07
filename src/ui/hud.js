@@ -686,7 +686,7 @@ export class HUD {
       let gap = baseGap;
       if (chStyle === 'DYNAMIC') {
         const moveSpd = Math.hypot(player.vel?.x || 0, player.vel?.z || 0);
-        const crouchTight = player.crouched ? -3.0 : 0;
+        const crouchTight = player.prone ? -4.5 : player.crouched ? -3.0 : 0;
         const airSpread = player.onGround === false ? 9.5 : 0;
         const bloomSpread = (player.burstBloom || 0) * 340 + (player.weapons.kickZ || 0) * 135;
         gap = Math.max(5, Math.min(34, baseGap + moveSpd * 1.45 + crouchTight + airSpread + bloomSpread));
@@ -695,9 +695,9 @@ export class HUD {
     }
     const holoEl = this.root.querySelector('#hud-holo-sight');
     if (holoEl) {
-      const showHolo = !scoped && ads > 0.55;
+      const showHolo = !scoped && !optic && ads > 0.45 && player.alive;
       holoEl.dataset.iron = String(w.opticType === 'iron' && w.id !== 'm4');
-      holoEl.style.opacity = showHolo ? Math.min(1, (ads - 0.35) * 2.2).toFixed(2) : '0';
+      holoEl.style.opacity = showHolo ? Math.min(1, (ads - 0.42) * 2.4).toFixed(2) : '0';
       holoEl.classList.toggle('reddot-only', w.opticType === 'reddot' || (w.opticType === 'iron' && w.id !== 'm4'));
     }
     // Taktik kompas
