@@ -12,6 +12,7 @@ import { configureEnvPBRAnisotropy } from '../env/pbrTextures.js';
 const CinematicGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
+    uWeather: { value: new THREE.Vector3(1,1,1) },
     uAO: { value: 1.0 },
     uTime: { value: 0.0 },
     uGradeStrength: { value: 1.0 },
@@ -31,6 +32,7 @@ const CinematicGradeShader = {
   `,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
+    uniform vec3 uWeather;
     uniform float uAO;
     uniform float uTime;
     uniform float uGradeStrength;
@@ -113,7 +115,7 @@ const CinematicGradeShader = {
       float vig = 1.0 - dot(d, d) * mix(0.18, 0.36, uDoF);
       col.rgb *= clamp(vig, 0.60, 1.0);
 
-      gl_FragColor = vec4(col.rgb, col.a);
+      gl_FragColor = vec4(col.rgb * uWeather, col.a);
     }
   `,
 };

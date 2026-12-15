@@ -1,3 +1,4 @@
+import { updateFall } from '../engine/ragdoll.js';
 import { Patrol } from './patrol.js';
 import * as THREE from 'three';
 import {
@@ -659,6 +660,7 @@ export class Enemy {
     if (!this.alive) {
       // Call of Duty uslubi: dushman jasadi sektor oxirigacha yerda qoladi (o'chib ketmaydi!)
       this.deadTimer += dt;
+      if (updateFall(this, colliders, dt)) return;
       if (!this.fixedPos && this.deadTimer < 2.2) {
         this.vel.x *= Math.exp(-5.2 * dt);
         this.vel.z *= Math.exp(-5.2 * dt);
@@ -885,9 +887,10 @@ export class Enemy {
       this.crouched = false;
 
       if (!this.fixedPos && !this.stealthGuard) {
-        const wish = this.patrol.update(dt, this.pos, this.home, this.patrolRadius);
-        moveX = wish.x;
-        moveZ = wish.z;
+        const pace = this.mind?.pace ?? 1;
+        const wish = this.patrol.update(dt, this.pos, this.home, this.patrolRadius, colliders, pace);
+        moveX = wish.x * pace;
+        moveZ = wish.z * pace;
         if (moveX || moveZ) {
           this.yaw = lerpAngle(this.yaw, Math.atan2(-moveX, -moveZ), turnSpeed * 0.7);
         }
@@ -1232,14 +1235,20 @@ export class Enemy {
       if (this.flashTimer <= 0) ud.flash.visible = false;
     }
 
-    const speed = Math.hypot(moveX, moveZ);
+    const speed = this.fixedPos ? 0 : Math.min(8,
+      Math.hypot(this.pos.x-this.mesh.position.x, this.pos.z-this.mesh.position.z) / Math.max(dt,0.001));
     // Realistik insoniy qadam chastotasi (multfilmdek tez oyoq silkitish yo'q!)
-    if (speed > 0.18) this.walkPhase += dt * Math.min(10.5, speed * 1.95);
+    if (speed > 0.18) {
+      if (this.state === 'PATROL' && this.patrol.stepPhase != null) this.walkPhase = this.patrol.stepPhase;
+      else this.walkPhase += dt * Math.min(10.5, speed * 1.95);
+    }
     const hDistAim = Math.max(1.5, Math.hypot(dx, dz));
     const aimPitch = (this.state === 'COMBAT' && canSeeFromPeek)
       ? THREE.MathUtils.clamp(Math.atan2((targetPos.y + 1.32) - (this.pos.y + 1.42), hDistAim), -0.55, 0.55)
       : 0;
 
+    ud.walker = this.nearViewer === false ? null : this.pos;
+    ud.walkYaw = this.yaw;
     updateSoldierAnimation(ud, {
       dt,
       speed,
@@ -1489,6 +1498,7 @@ export class Enemy {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.fall?.stop();
     ACTIVE_ENEMIES.delete(this);
     this.scene.remove(this.mesh);
     recycleSoldier(this.mesh);

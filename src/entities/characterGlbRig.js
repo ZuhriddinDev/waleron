@@ -1,3 +1,5 @@
+import { makeLevels } from './detail.js';
+import { extendRig, weightExtremities, articulate } from './humanoid.js';
 import * as THREE from 'three';
 import { assets } from '../engine/assets.js';
 import { pbr } from '../engine/pbr.js';
@@ -444,6 +446,7 @@ function buildSkinnedData(rawScene, spec) {
       hasBuiltInWeapon: !!spec.hasBuiltInWeapon,
       isJuggernautPolat: !!spec.isJuggernautPolat,
       muzzleOffset: spec.muzzleOffset || null,
+      wrist: wrPos,
       bindUpperR,
       bindLowerR,
       bindUpperL,
@@ -461,7 +464,11 @@ function getSkinnedDataSync(spec) {
   }
   if (assets.cache.has(spec.key)) {
     const data = buildSkinnedData(assets.cache.get(spec.key), spec);
-    if (data) SKINNED_DATA_CACHE.set(cacheKey, data);
+    if (data) {
+      weightExtremities(data.geo, data.rigMeta);
+      data.levels = makeLevels(data.geo);
+      SKINNED_DATA_CACHE.set(cacheKey, data);
+    }
     return data;
   }
   return null;
@@ -511,6 +518,7 @@ function mountTemplateOnSoldier(ud, tplData, variant = 0) {
   bLArm.add(bLElbow);
 
   const bones = [bHips, bTorso, bHead, bLLeg, bLKnee, bRLeg, bRKnee, bRArm, bRElbow, bLArm, bLElbow];
+  const detail = extendRig(bones, tplData.rigMeta);
   const mat = getVariantMaterial(tplData, ud.role, variant);
 
   const instance = new THREE.Group();
@@ -596,6 +604,8 @@ function mountTemplateOnSoldier(ud, tplData, variant = 0) {
 
   ud._glbCharacterAttached = true;
   ud.glbRig = {
+    detail,
+    levels: tplData.levels,
     instance,
     skinned,
     bones: bonesByName,
@@ -635,9 +645,9 @@ const _localBindLow = new THREE.Vector3();
 const _ikUpperScaled = new THREE.Vector3();
 
 function solveGlbArmIK(armBone, elbowBone, bindUpper, bindLower, upperLen, lowerLen, targetInTorso, side) {
-  _ikTarget.copy(targetInTorso).sub(armBone.position);
+  _ikTarget.copy(targetInTorso).sub(armBone.parent.position).sub(armBone.position);
   const maxReach = upperLen + lowerLen - 0.004;
-  const dist = THREE.MathUtils.clamp(_ikTarget.length(), 0.04, maxReach);
+  const dist = THREE.MathUtils.clamp(_ikTarget.length(), Math.max(0.04, Math.abs(upperLen - lowerLen) + 0.001), maxReach);
   _ikDir.copy(_ikTarget).normalize();
 
   _ikBend.set(side * 0.55, -1.0, 0.12);
@@ -688,6 +698,7 @@ export function syncGlbSkeleton(ud, opts = {}) {
   const rig = ud?.glbRig;
   if (!rig) return;
   const { bones, meta } = rig;
+  articulate(rig, ud, opts);
 
   if (opts.supineDown) {
     // Chalqancha yaralanib yotgan holat: yerga kirmasdan aynan pol ustida yotadi!
@@ -737,6 +748,7 @@ export function syncGlbSkeleton(ud, opts = {}) {
 
   bones.torso.rotation.copy(ud.torso.rotation);
   bones.head.rotation.copy(ud.head.rotation);
+  bones.head.rotation.y -= rig.detail.neck.rotation.y;
 
   if (meta.hasBuiltInWeapon) {
     if (ud.weapon) {
@@ -778,7 +790,7 @@ export function syncGlbSkeleton(ud, opts = {}) {
   }
 
   if (ud.weapon && ud.weapon.visible && ud.rGripInTorso && ud.lGripInTorso) {
-    const yShift = 0.94 - (meta.torsoBindY || 0.965);
+    const yShift = ud.torso.position.y - (groundedHipsY + meta.torsoBindY - meta.hipsBaseY);
     _rGripPt.copy(ud.rGripInTorso); _rGripPt.y += yShift;
     _lGripPt.copy(ud.lGripInTorso); _lGripPt.y += yShift;
     if (opts.throwing) {

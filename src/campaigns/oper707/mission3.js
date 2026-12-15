@@ -1,3 +1,4 @@
+import { chapterTrack } from '../../env/chapterTracks.js';
 import * as THREE from 'three';
 import { setActiveTerrain, getTerrainHeight, getCanyonCenterX, makeBoxCollider } from '../../engine/physics.js';
 import { createMapHelpers } from '../../level/mapBuilder.js';
@@ -46,6 +47,8 @@ export class Oper707Mission3 extends Oper707MissionBase {
         return Math.sin(z * 0.024) * 17.5 + Math.cos(z * 0.052) * 4.8;
       },
       halfWidth(z) {
+        const trail = chapterTrack(3, z);
+        if (trail && Math.abs(trail.offset)>18) return Math.max(32, Math.abs(trail.offset)+8);
         if (z < -195) return 30;
         return 24;
       },

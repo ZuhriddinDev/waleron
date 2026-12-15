@@ -187,8 +187,8 @@ export function createMapHelpers(root, colliders, opts = {}) {
     if (!root.getObjectByName('waleron_hisor_vista_ring')) {
       buildMountainVistaRing(root, {
         zCenter,
-        innerRadius: Math.max(195, length * 0.56),
-        outerRadius: Math.max(310, length * 0.82),
+        innerRadius: Math.max(195, length * 0.56, width * 0.76),
+        outerRadius: Math.max(310, length * 0.82, width * 0.94),
         partNum: opts.partNum ?? 0,
         snow: Boolean(opts.snow),
       });

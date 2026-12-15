@@ -1,3 +1,4 @@
+import { steerAround } from './walkMesh.js';
 import * as THREE from 'three';
 import { moveBody, rayAABB, hasLineOfSight, traceBallisticRay, getTerrainHeight } from '../engine/physics.js';
 import { sound } from '../audio/sound.js';
@@ -462,8 +463,9 @@ export class SquadSystem {
         );
       }
 
-      const gx = goal.x - m.pos.x;
-      const gz = goal.z - m.pos.z;
+      const waypoint = steerAround(m, goal, colliders, dt);
+      const gx = waypoint.x - m.pos.x;
+      const gz = waypoint.z - m.pos.z;
       const gDist = Math.hypot(gx, gz);
 
       let moveX = 0, moveZ = 0, topSpd = 3.9;
@@ -472,7 +474,7 @@ export class SquadSystem {
         topSpd = 0;
       } else if (m.recoverTimer > 0) {
         m.crouched = true;
-      } else if (gDist > 1.35) {
+      } else if (gDist > (waypoint === goal ? 1.35 : 0.35)) {
         moveX = gx / gDist;
         moveZ = gz / gDist;
         topSpd = gDist > 11 ? 5.3 : 3.9;
@@ -506,6 +508,7 @@ export class SquadSystem {
         }
       }
 
+      if (m.mind && m.pos.distanceToSquared(player.pos) < 49) topSpd *= m.mind.pace;
       m.vel.x += (moveX * topSpd - m.vel.x) * Math.min(1, dt * 5.8);
       m.vel.z += (moveZ * topSpd - m.vel.z) * Math.min(1, dt * 5.8);
       moveBody(m.pos, m.vel, dt, 0.35, 1.7, colliders, 24, !!this.customTargets || m.wounded);
@@ -573,6 +576,11 @@ export class SquadSystem {
           )
         : 0;
 
+      ud.walker = m.nearViewer === false ? null : m.pos;
+      ud.walkYaw = m.yaw;
+      const look = Math.atan2(toPlayerX, toPlayerZ) - m.yaw;
+      ud.lookYaw = !targetEnemy && pDist < 5 && hSpd < 0.7
+        ? THREE.MathUtils.clamp(Math.atan2(Math.sin(look), Math.cos(look)), -0.72, 0.72) : null;
       updateSoldierAnimation(ud, {
         dt,
         speed: hSpd,

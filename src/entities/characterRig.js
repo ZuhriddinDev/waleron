@@ -1,4 +1,5 @@
 import { getCamoTexture } from './operatorCamo.js';
+import { matchPose, fitFeet } from './locomotion.js';
 import * as THREE from 'three';
 import { assets } from '../engine/assets.js';
 import { pbr } from '../engine/pbr.js';
@@ -278,6 +279,25 @@ function poseHeldWeapon(ud, blend, { aiming = false, sprint = false, shootKick =
   if (!ud.rGripInTorso) ud.rGripInTorso = new THREE.Vector3();
   if (!ud.lGripInTorso) ud.lGripInTorso = new THREE.Vector3();
 
+  // Keep both contact points within the current character's reach as one rigid prop.
+  const rig = ud.glbRig;
+  if (rig && !throwing && (ud.detailDistance ?? 0) < 40) {
+    const reach = rig.meta.upperLen + rig.meta.lowerLen - 0.009;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < 2; i++) {
+        const shoulder = i ? rig.bones.lArm : rig.bones.rArm;
+        armTarget.fromArray(grips, i * 3).applyMatrix4(weapon.matrix)
+          .sub(shoulder.position).sub(shoulder.parent.position);
+        armTarget.y += 0.94 - rig.meta.torsoBindY;
+        const d = armTarget.length();
+        if (d > reach) {
+          weapon.position.addScaledVector(armTarget, reach / d - 1);
+          weapon.updateMatrix();
+        }
+      }
+    }
+  }
+
   gripOffset.fromArray(grips);
   ud.rGripInTorso.copy(gripOffset).applyMatrix4(weapon.matrix);
   if (!throwing) gripWeapon(ud.rArm, weapon, gripOffset, 1);
@@ -291,6 +311,18 @@ function poseHeldWeapon(ud, blend, { aiming = false, sprint = false, shootKick =
 
 export function recycleSoldier(root) {
   if (!root || !root.userData?._poolKey) return false;
+  const rig = root.userData.glbRig;
+  if (rig) {
+    rig.skinned.skeleton.pose();
+    rig.skinned.geometry = rig.levels[0];
+    rig.near = undefined;
+    rig.skinned.castShadow = true;
+  }
+  root.userData.detailDistance = 0;
+  root.userData.animTime = 0;
+  root.userData.lookYaw = null;
+  root.userData.walker = null;
+  root.userData.pose = null;
   const key = root.userData._poolKey;
   const ud = root.userData;
   if (ud.body) {
@@ -1211,6 +1243,12 @@ export function updateSoldierAnimation(rigOrUd, {
   const ud = rigOrUd?.isObject3D ? rigOrUd.userData : rigOrUd;
   if (!ud || !ud.torso || !ud.lLeg || !ud.rLeg || !ud.rArm || !ud.lArm || !ud.head) return;
 
+  const interval = ud.detailDistance > 150 ? 0.2 : ud.detailDistance > 80 ? 0.1 : ud.detailDistance > 40 ? 0.05 : 0;
+  ud.animTime = (ud.animTime || 0) + dt;
+  if (ud.animTime < interval && !supineDown && !surrendered) return;
+  dt = ud.animTime;
+  ud.animTime = 0;
+  ud.glbRig?.detail.mixer.update(dt);
   const blend = Math.min(1, dt * 12);
   const t = (typeof performance !== 'undefined' ? performance.now() : 0) * 0.001 + idleSeed;
   const cadence = ud.strideStyle || 1.0;
@@ -1304,10 +1342,14 @@ export function updateSoldierAnimation(rigOrUd, {
   const targetTorsoX = (inCover ? 0.22 : isLow ? 0.14 : speed > 4.4 ? 0.22 : speed > 1.5 ? 0.09 : 0) + pitchAimOffset - hitFlinch * 0.34 - shootKick * 0.09;
   const targetTorsoZ = (inCover ? 0.10 : 0) + Math.sin(hitFlinch * Math.PI) * 0.16;
 
+  if (!isLow && ud.walker && ud.lLeg.userData.knee && ud.rLeg.userData.knee) {
+    fitFeet(ud, matchPose(ud, speed * cadence, walkPhase, dt), blend);
+  } else {
   ud.lLeg.rotation.x = THREE.MathUtils.lerp(ud.lLeg.rotation.x, stride + (isLow ? -0.96 : 0), blend);
   ud.rLeg.rotation.x = THREE.MathUtils.lerp(ud.rLeg.rotation.x, -stride + (isLow ? -0.82 : 0), blend);
   if (ud.lLeg.userData.knee) ud.lLeg.userData.knee.rotation.x = THREE.MathUtils.lerp(ud.lLeg.userData.knee.rotation.x, kneeL, blend);
   if (ud.rLeg.userData.knee) ud.rLeg.userData.knee.rotation.x = THREE.MathUtils.lerp(ud.rLeg.userData.knee.rotation.x, kneeR, blend);
+  }
 
   ud.torso.position.y = THREE.MathUtils.lerp(ud.torso.position.y, targetTorsoY, blend);
   ud.torso.rotation.x = THREE.MathUtils.lerp(ud.torso.rotation.x, targetTorsoX, blend);
@@ -1353,7 +1395,7 @@ export function updateSoldierAnimation(rigOrUd, {
   ud.lArm.rotation.y = THREE.MathUtils.lerp(ud.lArm.rotation.y, sprintSwing ? 0.52 : 0.34, blend);
   ud.head.rotation.y = THREE.MathUtils.lerp(
     ud.head.rotation.y,
-    aiming ? -0.06 : Math.sin(t * 0.85) * 0.24,
+    ud.lookYaw ?? (aiming ? -0.06 : Math.sin(t * 0.85) * 0.24),
     blend * 0.65
   );
   ud.head.rotation.x = THREE.MathUtils.lerp(ud.head.rotation.x, aiming ? 0.06 : 0, blend * 0.65);

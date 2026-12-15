@@ -1,3 +1,5 @@
+import { fitInterior } from './interior.js';
+import { wind } from './livingWorld.js';
 import * as THREE from 'three';
 import {
   getTerrainHeight,
@@ -501,6 +503,7 @@ export function buildEnterableMilitaryBuilding(root, colliders, x, z, {
   stepMesh.receiveShadow = true;
   g.add(stepMesh);
 
+  const wallStart = colliders.length;
   const addWallPiece = (lx, ly, lz, bw, bh, bd, mat = mats.concrete, tag = 'concrete') => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mat);
     m.position.set(lx, ly, lz);
@@ -554,6 +557,7 @@ export function buildEnterableMilitaryBuilding(root, colliders, x, z, {
 
   // Tom plitasi va parapetlar
   addWallPiece(0, floorH + h + 0.16, 0, w + 0.36, 0.32, d + 0.36, mats.darkConcrete);
+  colliders.at(-1).roof = true;
   const parH = 0.42;
   for (const sz of [-1, 1]) {
     const p = new THREE.Mesh(new THREE.BoxGeometry(w + 0.42, parH, 0.22), mats.concrete);
@@ -571,7 +575,8 @@ export function buildEnterableMilitaryBuilding(root, colliders, x, z, {
   // Bino ichidagi taktik ustunlar va harbiy o'q-dori yashiklari (CQB pana!)
   addWallPiece(-w * 0.24, floorH + h * 0.5, -d * 0.12, 0.44, h, 0.44, mats.darkConcrete, 'concrete');
   addWallPiece(w * 0.24, floorH + h * 0.5, d * 0.12, 0.44, h, 0.44, mats.darkConcrete, 'concrete');
-  addWallPiece(w * 0.22, floorH + 0.46, -d * 0.22, 1.15, 0.92, 0.85, mats.ammoCrate, 'wood');
+  const crate = addWallPiece(w * 0.22, floorH + 0.46, -d * 0.22, 1.15, 0.92, 0.85, mats.ammoCrate, 'wood');
+  fitInterior(g, colliders, colliders.slice(wallStart), crate, doorW, frontZ, floorH, mats);
 
   root.add(g);
   return g;
@@ -1051,8 +1056,8 @@ export function buildInstancedMountainLandscape(root, colliders, {
       // Shamolda yengil tebranuvchi tog' archalari
       for (let i = 0; i < swayTrees.length; i++) {
         const tr = swayTrees[i];
-        const swayX = Math.sin(time * 1.45 + tr.phase) * 0.028;
-        const swayZ = Math.cos(time * 1.15 + tr.phase) * 0.022;
+        const swayX = Math.sin(time * 1.45 + tr.phase) * 0.028 * wind.strength;
+        const swayZ = Math.cos(time * 1.15 + tr.phase) * 0.022 * wind.strength;
         dummy.position.set(tr.x, tr.y, tr.z);
         dummy.rotation.set(swayX, tr.ry, swayZ);
         dummy.scale.setScalar(tr.sc);

@@ -1,3 +1,4 @@
+import { vaultImpulse } from './vault.js';
 import * as THREE from 'three';
 import { moveBody } from '../engine/physics.js';
 import { sound } from '../audio/sound.js';
@@ -353,7 +354,9 @@ export class Player {
     if (this.adrenalineTimer > 0) topSpeed *= 1.12;
 
     if (this.onGround && inp.wasPressed(kb.jump) && !this.crouched && !this.prone) {
-      this.vel.y = 7.4;
+      const impulse = fwd > 0 ? vaultImpulse(this.pos, this.yaw, colliders) : 0;
+      this.vaultTime = impulse ? 0.52 : 0;
+      this.vel.y = impulse || 7.4;
       this.onGround = false;
       sound.footstep(true);
     }
@@ -532,10 +535,12 @@ export class Player {
     const sx = (Math.random() - 0.5) * this.shake * 0.045;
     const sy = (Math.random() - 0.5) * this.shake * 0.045;
     const critSway = isCriticalState ? Math.sin(performance.now() * 0.0024) * 0.018 : 0;
-    const targetRoll = (this.sliding ? -0.068 : -str * 0.016) + critSway;
+    this.vaultTime = Math.max(0, (this.vaultTime || 0) - dt);
+    const vault = this.headBob ? Math.sin(this.vaultTime * Math.PI / 0.52) : 0;
+    const targetRoll = -vault * 0.075 + (this.sliding ? -0.068 : -str * 0.016) + critSway;
     this.slideRoll = (this.slideRoll || 0) + (targetRoll - (this.slideRoll || 0)) * (1 - Math.exp(-12 * dt));
 
-    this.camera.position.set(this.pos.x, this.pos.y + this.eyeHeight + headBobOffset, this.pos.z);
+    this.camera.position.set(this.pos.x, this.pos.y + this.eyeHeight + headBobOffset - vault * 0.09, this.pos.z);
     this.camera.rotation.set(THREE.MathUtils.clamp(this.pitch + this.recoilPitch, -1.46, 1.46) + sy - this.landDip * 0.35, this.yaw + this.recoilYaw + sx, this.slideRoll);
 
     this.weapons.update(dt, {

@@ -33,6 +33,7 @@ export class CheckpointManager {
   }
 
   save({ sector, player, squad, extra = {}, hud }) {
+    if (this.restoring) return;
     const payload = {
       missionId: this.activeMissionId,
       sector,
@@ -53,6 +54,20 @@ export class CheckpointManager {
     this.data = payload;
     this._saveToDisk(this.activeMissionId, payload);
     hud?.showCheckpointBanner('NAZORAT NUQTASI SAQLANDI');
+  }
+
+  resume(mission, player, squad) {
+    const snapshot = this.data || this._loadFromDisk(this.activeMissionId);
+    if (!snapshot?.playerPos) return false;
+    this.restoring = true;
+    try {
+      mission.startFromSector(Number(snapshot.sector) || 1, structuredClone(snapshot.extra || {}));
+      this.data = snapshot;
+      this.restore({ player, squad });
+      return true;
+    } finally {
+      this.restoring = false;
+    }
   }
 
   restore({ player, squad }) {

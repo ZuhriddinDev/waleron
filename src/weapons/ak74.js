@@ -689,7 +689,12 @@ function buildTacticalHand(isLeft, gloveMat, guardMat, watchFaceMat) {
       new THREE.Vector3(x + side * 0.006, extended ? -0.012 : -0.032, -0.026 - length * (extended ? 1.12 : 0.72)),
     ]);
     const finger = new THREE.Mesh(new THREE.TubeGeometry(path, 8, 0.0067, 8, false), gloveMat);
-    hand.add(finger);
+    const joint = new THREE.Group();
+    joint.position.set(x, 0.001, -0.026);
+    finger.position.copy(joint.position).negate();
+    joint.add(finger);
+    (hand.userData.fingers ??= []).push(joint);
+    hand.add(joint);
   }
   const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0075, 0.028, 3, 6), gloveMat);
   thumb.position.set(side * 0.032, 0.006, -0.018);
@@ -1374,6 +1379,18 @@ export class FirstPersonWeapons {
       isPistol ? -0.35 : -0.44
     );
     this._limbBetween(this.rArm, rPos, rightElbow);
+    const reach = Math.sin(Math.PI * Math.min(1, (this.interactTime || 0) / 0.54));
+    if (reach > 0) {
+      lPos.x -= 0.19 * reach;
+      lPos.y += 0.095 * reach;
+      lPos.z -= 0.18 * reach;
+      this.lHand.rotation.z -= 0.75 * reach;
+    }
+    for (let i = 0; i < 4; i++) {
+      const flex = (0.24 + i * 0.055) * (contact - 0.6);
+      this.lHand.userData.fingers[i].rotation.x = flex - reach * (i ? -0.32 : 0.36);
+      this.rHand.userData.fingers[i].rotation.x = i ? 0.08 : 0;
+    }
     this._limbBetween(this.lArm, lPos, leftElbow);
   }
 
@@ -1510,6 +1527,7 @@ export class FirstPersonWeapons {
   }
 
   update(dt, { adsWanted, moveSpeed, onGround, sprinting, sliding = false, lookDX, lookDY }) {
+    this.interactTime = Math.max(0, (this.interactTime || 0) - dt);
     const w = this.current;
     const previousReady = this.readyTime;
     this.readyTime = Math.max(0, this.readyTime - dt);

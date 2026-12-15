@@ -1,3 +1,4 @@
+import { Valley, valleyHeight } from '../level/valley.js';
 import * as THREE from 'three';
 import { setActiveTerrain, makeBoxCollider, rayAABB } from '../engine/physics.js';
 import { createMapHelpers } from '../level/mapBuilder.js';
@@ -154,15 +155,17 @@ export class Mission0 {
 
     this._setupTerrain();
     this._buildBaseMap();
+    this.valley = new Valley(this.root, this.colliders);
   }
 
   _setupTerrain() {
     setActiveTerrain({
-      minZ: -192,
-      maxZ: 20,
+      minZ: -330,
+      maxZ: 170,
+      freeBounds: { minX:-250, maxX:250, minZ:-330, maxZ:170 },
       centerX() { return 0; },
-      halfWidth() { return 24.5; },
-      height() { return 0; }, // Tekis harbiy poligon maydoni
+      halfWidth() { return 250; },
+      height: valleyHeight, // Tekis harbiy poligon maydoni
     });
   }
 
@@ -189,13 +192,13 @@ export class Mission0 {
     this.barrels = this.map.barrels;
 
     // Poligon tuproq/beton maydoni + uzoq Chirchiq tog'lari
-    this.map.buildTerrainMesh({ width: 110, length: 245, zCenter: -88, groundColor: 0x7d735d, cliffRise: 1.6 });
+    this.map.buildTerrainMesh({ width: 504, length: 504, segX: 252, segZ: 252, zCenter: -80, groundColor: 0x7d735d, cliffRise: 1.6 });
 
     const mtMat = new THREE.MeshStandardMaterial({ color: 0x5d7694, roughness: 0.9, flatShading: true });
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2;
       const cone = new THREE.Mesh(new THREE.ConeGeometry(32, 62, 5), mtMat);
-      cone.position.set(Math.cos(a) * 210, 26, -90 + Math.sin(a) * 210);
+      cone.position.set(Math.cos(a) * 390, 26, -80 + Math.sin(a) * 390);
       this.root.add(cone);
     }
 
@@ -547,6 +550,21 @@ export class Mission0 {
   getActiveCamera() { return this.player.camera; }
 
   update(dt, worldTime) {
+    this.valley.update(this.player.pos, this.hud);
+    this.exploreHintTime = (this.exploreHintTime || 0) + dt;
+    if (!this.exploreHintShown && this.exploreHintTime > 7 && this.stage === 1) {
+      this.exploreHintShown = true;
+      this.hud.showToast('Erkin sayohat ? Xarita orqali 6 ta manzilni istalgan tartibda toping');
+    }
+    if (!this.exploring && this.stage < 4 && (Math.abs(this.player.pos.x)>33 || this.player.pos.z>30)) {
+      this.exploring = true;
+      this.savedTargets = this.squad.customTargets;
+      this.squad.setCustomAdvanceTargets(null);
+      this.hud.showToast('Erkin sayohat ? Xaritada 6 ta manzil belgilangan');
+    } else if (this.exploring && Math.abs(this.player.pos.x)<24 && this.player.pos.z<23 && this.player.pos.z>-193) {
+      this.exploring = false;
+      if (this.stage < 4) this.squad.setCustomAdvanceTargets(this.savedTargets);
+    }
     // Nishonlarning ko'tarilish va yiqilish animatsiyasi
     const allTargets = [...this.rangeTargets, ...(this.bunkerTarget ? [this.bunkerTarget] : []), ...this.killhouseTargets];
     for (const t of allTargets) {
@@ -619,6 +637,7 @@ export class Mission0 {
   }
 
   dispose() {
+    this.valley.dispose();
     clearTimeout(this._alarmTimer);
     sound.stopBaseSiren();
     this.hud.setStopwatch(null);

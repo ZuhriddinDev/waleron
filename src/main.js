@@ -1,3 +1,5 @@
+import { preparePhysics, clearFalls } from './engine/ragdoll.js';
+import { LivingWorld } from './env/livingWorld.js';
 import { PlayableOperator } from './player/PlayableOperator.js';
 import * as THREE from 'three';
 import { Renderer } from './engine/renderer.js';
@@ -164,6 +166,14 @@ function closeGunsmithStudio() {
 }
 
 let activeMission = null;
+let livingWorld;
+let deathTime = 0;
+function resetDeathView() {
+  if (!deathTime) return;
+  deathTime = 0;
+  renderer.canvas.style.filter = '';
+  sound.applyAudioSettings(settings.current.audio);
+}
 let currentMissionId = 'oper707_01';
 let launchToken = 0;
 let state = 'MENU'; // 'MENU' | 'BRIEFING' | 'INTRO' | 'PLAYING' | 'PAUSED' | 'DEAD' | 'VICTORY'
@@ -205,12 +215,16 @@ renderer.onResize = (w, h) => {
 };
 
 function clearActiveMission() {
+  resetDeathView();
+  clearFalls();
   playableOperator.hide();
   sound.stopBaseSiren();
   sound.stopGeneratorHum();
   sound.stopVehicleEngine();
   classicPickups.clear();
   if (activeMission) {
+    livingWorld?.dispose();
+    livingWorld = null;
     const oldRoot = activeMission.root;
     activeMission.dispose();
     if (oldRoot) disposeSceneGraph(oldRoot);
@@ -345,6 +359,7 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
   const [MissionCls] = await Promise.all([
     loader().then(module => { progress?.(35); return module; }),
     preloadMissionCharacters(missionId),
+    preparePhysics(),
   ]);
   if (myToken !== launchToken) return;
 
@@ -391,11 +406,7 @@ async function launchMission(rawMissionId, { fromSavedCheckpoint = false, withCo
 
   if (fromSavedCheckpoint && checkpoints.hasCheckpoint(missionId)) {
     ui.hideAll();
-    activeMission.startFromSector(1);
-    const restored = checkpoints.restore({ player, squad });
-    if (restored) {
-      activeMission.startFromSector(restored.sector, restored.extra);
-    }
+    if (!checkpoints.resume(activeMission, player, squad)) activeMission.startFromSector(1);
     state = 'PLAYING';
     input.enabled = true;
     hud.show(true);
@@ -491,14 +502,14 @@ function continueFromCheckpoint() {
     launchMission(currentMissionId, { withColdOpen: false });
     return;
   }
-  const restored = checkpoints.restore({ player, squad });
-  if (restored) {
+  if (checkpoints.resume(activeMission, player, squad)) {
     ui.hideAll();
-    activeMission.startFromSector(restored.sector, restored.extra);
     state = 'PLAYING';
     input.enabled = true;
     hud.show(true);
     input.lock();
+  } else {
+    respawnAtDeathSpot();
   }
 }
 
@@ -610,7 +621,10 @@ ui.callbacks = {
     input.lock();
   },
   onContinueCheckpoint: () => continueFromCheckpoint(),
-  onRespawnAtDeathSpot: () => respawnAtDeathSpot(),
+  onRespawnAtDeathSpot: () => {
+    if (checkpoints.hasCheckpoint(currentMissionId)) continueFromCheckpoint();
+    else respawnAtDeathSpot();
+  },
   onRetry: () => launchMission(currentMissionId, { fromSavedCheckpoint: false, withColdOpen: false }),
   onMainMenu: () => {
     closeGunsmithStudio();
@@ -1087,6 +1101,7 @@ let lastFpsCap = 0;
 function gameLoop(now) {
   requestAnimationFrame(gameLoop);
 
+  if (state !== 'DEAD' && deathTime) resetDeathView();
   const fpsCap = settings.current.graphics.fpsLimit;
   const elapsedMs = now - lastNow;
   if (fpsCap !== lastFpsCap) {
@@ -1162,6 +1177,10 @@ function gameLoop(now) {
       }
     }
     renderer.trackGameplayFrame(elapsedMs, fpsCap);
+    if (!inCutscene && !inVehicle) {
+      livingWorld ??= new LivingWorld(scene, renderer, activeMission, settings.current.graphics.effectsQuality === 'LOW');
+      livingWorld.update(dt, activeMission, squad, player, hud, input);
+    }
     if (!inVehicle && !inCutscene) {
       player.update(dt, activeMission.colliders, {
         fireDelta: Math.min(elapsedMs / 1000, 0.16),
@@ -1235,7 +1254,12 @@ function gameLoop(now) {
       input.enabled = false;
       input.unlock();
       hud.show(false);
-      ui.showDeathScreen();
+      deathTime = 0.001;
+      if (sound.master && sound.ctx) {
+        const gain = sound.master.gain;
+        gain.cancelScheduledValues(sound.ctx.currentTime);
+        gain.setTargetAtTime(0.03, sound.ctx.currentTime, 0.32);
+      }
       input.endFrame();
       renderer.render(scene, player.camera);
       return;
@@ -1264,6 +1288,12 @@ function gameLoop(now) {
     }
   } else if (state === 'DEAD' && activeMission) {
     player.update(dt, activeMission.colliders, {});
+    if (deathTime < 1.55) {
+      deathTime += dt;
+      const fade = THREE.MathUtils.smoothstep(deathTime, 0.25, 1.55);
+      renderer.canvas.style.filter = 'brightness(' + (1 - fade * 0.92) + ') blur(' + (fade * 5) + 'px)';
+      if (deathTime >= 1.55) ui.showDeathScreen();
+    }
   }
 
   const cam = activeMission ? activeMission.getActiveCamera() : player.camera;

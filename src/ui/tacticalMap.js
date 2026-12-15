@@ -68,11 +68,11 @@ export class TacticalMap {
     ctx.fillRect(0, 0, w, h);
 
     // Xarita masshtabi: o'yinchi markazda, 1 metr = 4.2 piksel (~185m x 105m ko'rinish)
-    const scale = 4.2;
+    const scale = mission.valley ? Math.min(w,h)/535 : 4.2;
     const cx = w * 0.5;
     const cy = h * 0.5;
-    const px = player.pos.x;
-    const pz = player.pos.z;
+    const px = mission.valley ? 0 : player.pos.x;
+    const pz = mission.valley ? -80 : player.pos.z;
 
     const toScreenX = (wx) => cx + (wx - px) * scale;
     const toScreenY = (wz) => cy + (wz - pz) * scale;
@@ -103,12 +103,12 @@ export class TacticalMap {
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
     for (const rMeters of [25, 50]) {
       ctx.beginPath();
-      ctx.arc(cx, cy, rMeters * scale, 0, Math.PI * 2);
+      ctx.arc(toScreenX(player.pos.x), toScreenY(player.pos.z), rMeters * scale, 0, Math.PI * 2);
       ctx.stroke();
     }
 
     // 1.5 Topografik balandlik izoliniyalari (Elevation Contours)
-    const stepW = 6;
+    const stepW = mission.valley ? 15 : 6;
     ctx.strokeStyle = 'rgba(134, 239, 172, 0.11)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -169,6 +169,30 @@ export class TacticalMap {
     }
 
     // 3. Faol nishon (Objective)
+    if (mission.valley) {
+      ctx.save();
+      ctx.strokeStyle = '#9b8663';
+      ctx.lineWidth = 2;
+      for (const road of mission.valley.roads) {
+        ctx.beginPath();
+        for (const [x,z] of road) ctx.lineTo(toScreenX(x),toScreenY(z));
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#3687ac';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      for (let z=-260;z<=100;z+=4) ctx.lineTo(toScreenX(66+5*Math.sin(z*0.034)),toScreenY(z));
+      ctx.stroke();
+      ctx.font='bold 13px monospace';
+      ctx.textAlign='center';
+      for (const site of mission.valley.sites) {
+        const x=toScreenX(site.x),y=toScreenY(site.z);
+        ctx.fillStyle=site.seen?'#68ebaa':'#ffb538';
+        ctx.fillRect(x-4,y-4,8,8);
+        ctx.fillText(site.name,x,y-10);
+      }
+      ctx.restore();
+    }
     if (objectivePos) {
       let ox = toScreenX(objectivePos.x);
       let oy = toScreenY(objectivePos.z);
@@ -261,7 +285,7 @@ export class TacticalMap {
 
     // 6. O'yinchi (Tarpeda) va uning ko'rish konusi
     ctx.save();
-    ctx.translate(cx, cy);
+    ctx.translate(toScreenX(player.pos.x), toScreenY(player.pos.z));
     // Three.js da yaw=0 -> -Z (xaritada yuqoriga)
     ctx.rotate(-player.yaw);
 
