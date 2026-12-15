@@ -1,3 +1,4 @@
+import { Patrol } from './patrol.js';
 import * as THREE from 'three';
 import {
   moveBody,
@@ -239,6 +240,7 @@ export class Enemy {
     this.vel = new THREE.Vector3();
     this.home = this.pos.clone();
     this.patrolOffset = patrolOffset;
+    this.patrol = new Patrol(patrolOffset);
     this.patrolRadius = patrolRadius;
     this.yaw = yaw;
 
@@ -883,15 +885,10 @@ export class Enemy {
       this.crouched = false;
 
       if (!this.fixedPos && !this.stealthGuard) {
-        const t = performance.now() * 0.00065 + this.patrolOffset;
-        const goalX = this.home.x + Math.sin(t) * this.patrolRadius;
-        const goalZ = this.home.z + Math.cos(t * 0.7) * (this.patrolRadius * 0.65);
-        const gx = goalX - this.pos.x;
-        const gz = goalZ - this.pos.z;
-        const gl = Math.hypot(gx, gz);
-        if (gl > 0.25) {
-          moveX = (gx / gl) * 1.45;
-          moveZ = (gz / gl) * 1.45;
+        const wish = this.patrol.update(dt, this.pos, this.home, this.patrolRadius);
+        moveX = wish.x;
+        moveZ = wish.z;
+        if (moveX || moveZ) {
           this.yaw = lerpAngle(this.yaw, Math.atan2(-moveX, -moveZ), turnSpeed * 0.7);
         }
       }

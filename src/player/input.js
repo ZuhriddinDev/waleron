@@ -14,9 +14,9 @@ export class InputManager {
     this.onLockChange = null;
 
     window.addEventListener('keydown', (e) => {
-      if (!this.enabled) return;
+      if (!this.enabled || e.repeat) return;
       if (['Space', 'ControlLeft', 'Tab'].includes(e.code)) e.preventDefault();
-      if (!e.repeat) this.justPressed.add(e.code);
+      this.justPressed.add(e.code);
       this.keys.add(e.code);
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -40,18 +40,22 @@ export class InputManager {
     });
 
     window.addEventListener('blur', () => {
-      this.keys.clear();
-      this.mouseDown.clear();
+      this.reset();
     });
 
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === this.canvas;
       if (!this.locked) {
-        this.keys.clear();
-        this.mouseDown.clear();
+        this.reset();
       }
       this.onLockChange?.(this.locked);
     });
+  }
+
+  reset() {
+    this.keys.clear();
+    this.mouseDown.clear();
+    this.endFrame();
   }
 
   lock() {

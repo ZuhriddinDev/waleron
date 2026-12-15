@@ -330,10 +330,11 @@ export class Player {
     this.crouched = !this.prone && (crouchHeld || this.sliding || blockedOverhead);
     this.sprinting = wantSprint && !this.crouched && !this.prone;
 
-    let mx = -Math.sin(this.yaw) * fwd + Math.cos(this.yaw) * str;
-    let mz = -Math.cos(this.yaw) * fwd - Math.sin(this.yaw) * str;
-    const mLen = Math.hypot(mx, mz);
-    if (mLen > 0) { mx /= mLen; mz /= mLen; }
+    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+    const scale = fwd && str ? Math.SQRT1_2 : 1;
+    let mx = (-sin * fwd + cos * str) * scale;
+    let mz = (-cos * fwd - sin * str) * scale;
+    const mLen = fwd || str ? 1 : 0;
 
     let topSpeed = 4.75;
     if (this.sliding) {

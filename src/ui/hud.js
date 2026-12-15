@@ -706,21 +706,33 @@ export class HUD {
     const dirName = COMPASS_POINTS[Math.round(heading / 45) % 8].label;
     const roundedHeading = Math.round(heading) % 360;
     const objectiveAngle = (Math.atan2(this.objectiveX - player.pos.x, -(this.objectiveZ - player.pos.z)) * 180) / Math.PI;
-    const compassKey = `${roundedHeading}:${Math.round(objectiveAngle)}`;
+    const compassKey = `${!!this.objectivePos}:${roundedHeading}:${Math.round(objectiveAngle)}`;
     if (compassKey === this.lastCompass) return;
     this.lastCompass = compassKey;
     this.el.compassDeg.textContent = `${String(roundedHeading).padStart(3, '0')}° ${dirName}`;
 
-    let html = '';
-    for (const cp of COMPASS_POINTS) {
-      const diff = ((cp.deg - heading + 540) % 360) - 180;
-      if (Math.abs(diff) <= 95) {
-        html += `<span class="c-mark" style="left:${140 + diff * 1.45}px">${cp.label}</span>`;
-      }
+    // Reuse compass nodes while turning instead of parsing HTML every frame.
+    const strip = this.el.compassStrip;
+    if (strip !== this.compassHost) {
+      this.compassHost = strip;
+      const mark = (cls, text) => {
+        const node = document.createElement('span');
+        node.className = cls;
+        node.textContent = text;
+        return node;
+      };
+      this.marks = COMPASS_POINTS.map(cp => mark('c-mark', cp.label));
+      this.goalMark = mark('c-obj', '\u25c6');
+      strip.replaceChildren(...this.marks, this.goalMark);
     }
-    let objDiff = ((objectiveAngle - heading + 540) % 360) - 180;
-    objDiff = Math.max(-92, Math.min(92, objDiff));
-    if (this.objectivePos) html += `<span class="c-obj" style="left:${140 + objDiff * 1.45}px">◆</span>`;
-    this.el.compassStrip.innerHTML = html;
+    for (let i = 0; i < this.marks.length; i++) {
+      const diff = ((COMPASS_POINTS[i].deg - heading + 540) % 360) - 180;
+      const node = this.marks[i];
+      node.style.display = Math.abs(diff) <= 95 ? '' : 'none';
+      if (Math.abs(diff) <= 95) node.style.left = (140 + diff * 1.45) + 'px';
+    }
+    const diff = ((objectiveAngle - heading + 540) % 360) - 180;
+    this.goalMark.style.display = this.objectivePos ? '' : 'none';
+    this.goalMark.style.left = (140 + Math.max(-92, Math.min(92, diff)) * 1.45) + 'px';
   }
 }
